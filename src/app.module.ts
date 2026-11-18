@@ -1,9 +1,34 @@
-import { Module } from '@nestjs/common';
+import { Module, type NestModule, type MiddlewareConsumer, RequestMethod, type ExecutionContext } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
-import { AppController } from './app.controller.js';
-import { AppService } from './app.service.js';
+import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
+import { CsrfGuard } from './common/guards/csrf.guard.js';
+import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
+import { PermissionsGuard } from './common/guards/permissions.guard.js';
+import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
+import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
+import { AccessModule } from './modules/access/access.module.js';
+import { AuditModule } from './modules/audit/audit.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { DashboardModule } from './modules/dashboard/dashboard.module.js';
+import { HealthModule } from './modules/health/health.module.js';
+import { MenusModule } from './modules/menus/menus.module.js';
+import { PermissionsModule } from './modules/permissions/permissions.module.js';
+import { ProductsModule } from './modules/products/products.module.js';
+import { RolesModule } from './modules/roles/roles.module.js';
+import { RbacModule } from './modules/rbac/rbac.module.js';
+import { UsersModule } from './modules/users/users.module.js';
+import { DatabaseModule } from './database/database.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
+
+const READ_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function isMutation(context: ExecutionContext): boolean {
+  const request = context.switchToHttp().getRequest<{ method?: string }>();
+  return !READ_METHODS.has((request.method ?? 'GET').toUpperCase());
+}
 
 @Module({
   imports: [
@@ -12,11 +37,52 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     ObserveModule.forRoot({
       appKey: process.env.OBSERVE_APP_KEY ?? '',
       appSecret: process.env.OBSERVE_APP_SECRET ?? '',
-      runtimeMetrics: !Boolean(process.versions?.['webcontainer']),
-      serviceId: 'nest-typescript-starter',
+      runtimeMetrics: !process.versions?.['webcontainer'],
+      serviceId: 'starter-api',
     }),
+    ThrottlerModule.forRoot({
+      // PRD §5.11: 120/menit untuk mutasi, 300/menit untuk GET.
+      throttlers: [
+        {
+          name: 'default',
+          ttl: 60_000,
+          limit: 120,
+          skipIf: (context) => !isMutation(context),
+        },
+        {
+          name: 'read',
+          ttl: 60_000,
+          limit: 300,
+          skipIf: (context) => isMutation(context),
+        },
+      ],
+    }),
+    DatabaseModule,
+    AuditModule,
+    RbacModule,
+    AuthModule,
+    HealthModule,
+    ProductsModule,
+    UsersModule,
+    RolesModule,
+    PermissionsModule,
+    AccessModule,
+    MenusModule,
+    DashboardModule,
   ],
-  controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: CsrfGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: PermissionsGuard },
+    { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
+  ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer
+      .apply(RequestIdMiddleware)
+      .forRoutes({ path: '*', method: RequestMethod.ALL });
+  }
+}
