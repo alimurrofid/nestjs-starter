@@ -1,114 +1,324 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Starter API — NestJS
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Backend API untuk starter admin. Frontend berada di repo terpisah (`shadcn-vue-starter`) dan berkomunikasi hanya lewat kontrak OpenAPI.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+- Kontrak API: [`../API-CONTRACT.md`](../API-CONTRACT.md)
+- Rencana implementasi backend: [`../PRD-BACKEND-NEST.md`](../PRD-BACKEND-NEST.md)
+- Rencana frontend: [`../PRD-FRONTEND.md`](../PRD-FRONTEND.md)
 
-## Description
+> Status: backend API v1 selesai diimplementasikan — auth cookie/CSRF, RBAC, menu tree, seluruh modul CRUD (products, users, roles, permissions, menus, access, dashboard), OpenAPI export, dan e2e test. `contract/openapi.json` siap disalin ke frontend.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+---
 
-## Project setup
+## Stack
 
-```bash
-$ npm install
-```
+- NestJS 12 (ESM)
+- TypeScript 6 (`NodeNext`, strict)
+- PostgreSQL 16/17
+- Drizzle ORM + Drizzle Kit
+- pnpm 11
+- Vitest 4
+- OpenAPI (`@nestjs/swagger`)
 
-## Compile and run the project
+---
+
+## Prasyarat
+
+- Node.js 22+
+- pnpm 11+
+- PostgreSQL 16/17
+- Git
+
+Cek versi:
 
 ```bash
-# development
-$ npm run start
-
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
+node --version
+pnpm --version
+psql --version
 ```
 
-## Run tests
+---
+
+## Database lokal
+
+Database sudah dibuat di laptop:
+
+| Item | Nilai |
+|---|---|
+| Database | `nestjs_starter` |
+| Host | `localhost` |
+| Port | `5432` |
+| User | `postgres` |
+| Password | `postgres` |
+| URL | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` |
+
+Verifikasi koneksi:
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+psql "postgresql://postgres:postgres@localhost:5432/nestjs_starter" -c "select current_database(), current_user;"
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+Jika database belum ada di mesin lain:
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+psql -U postgres -c "CREATE DATABASE nestjs_starter;"
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Jangan membuat database baru jika `nestjs_starter` sudah ada.
 
-## Observability
+> Kredensial di atas hanya untuk lokal. Jangan memakai `postgres/postgres` di production.
 
-In production applications, observability is essential for understanding how your system behaves, detecting issues early, and maintaining reliable performance.
+---
 
-[NestJS Observe](https://observe.nestjs.com) automatically instruments your NestJS application, giving you deep visibility into your system with minimal setup:
+## Setup
 
-- **Distributed tracing:** Follow requests across services and understand how they flow through your system.
-- **Waterfall analysis:** Visualize request execution and identify slow operations, bottlenecks, and unexpected delays.
-- **Performance analysis:** Analyze application performance in real time and quickly pinpoint areas that need optimization.
-- **Metrics:** Track key application and infrastructure metrics to understand system health and performance trends.
-- **Logging:** Centralize and correlate logs with traces and other telemetry to make debugging easier.
-- **Error tracking:** Detect errors quickly and investigate their root causes with the surrounding context.
-- **SLA monitoring:** Track service-level objectives and identify when your application is approaching or exceeding defined thresholds.
-- **Alarms and alerts:** Set up alerts for critical errors, performance degradation, SLA violations, and other anomalies so your team can react quickly.
+1. Install dependency:
 
-## Resources
+   ```bash
+   pnpm install
+   ```
 
-Check out a few resources that may come in handy when working with NestJS:
+2. Siapkan environment:
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Auto-instrument your application with [NestJS Observe](https://observe.nestjs.com). Distributed tracing, metrics, and logging made easy. Error tracking and performance monitoring for your NestJS applications.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+   ```bash
+   cp .env.example .env
+   ```
 
-## Support
+   File `.env` sudah dibuat untuk mesin lokal ini dan di-ignore oleh git. Jangan commit `.env`.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+3. Pastikan `DATABASE_URL` di `.env`:
 
-## Stay in touch
+   ```env
+   DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter
+   ```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+4. Siapkan database (migration + seed):
+
+   ```bash
+   pnpm db:migrate
+   pnpm db:seed
+   ```
+
+   `pnpm db:generate` dipakai saat schema Drizzle berubah untuk membuat file migration baru.
+
+5. Jalankan aplikasi:
+
+   ```bash
+   pnpm start:dev
+   ```
+
+   API berjalan di `http://localhost:3000`, endpoint di `/api/v1`, Swagger UI di `http://localhost:3000/api/docs`.
+
+---
+
+## Environment
+
+Salin dari `.env.example`. Variabel utama:
+
+| Variabel | Default lokal | Keterangan |
+|---|---|---|
+| `NODE_ENV` | `development` | Mode aplikasi |
+| `PORT` | `3000` | Port API |
+| `FRONTEND_URL` | `http://localhost:5173` | URL frontend |
+| `CORS_ORIGINS` | `http://localhost:5173` | Allowlist CORS, pisahkan dengan koma |
+| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | Koneksi PostgreSQL |
+| `DATABASE_SSL` | `false` | `true` untuk database yang mewajibkan SSL |
+| `JWT_ACCESS_SECRET` | — | Minimal 32 byte; generate random |
+| `CSRF_SECRET` | — | Minimal 32 byte; generate random |
+| `ACCESS_TOKEN_TTL` | `15m` | Umur access token |
+| `REFRESH_TOKEN_TTL` | `7d` | Umur refresh token |
+| `COOKIE_SECURE` | `false` | `true` di production/HTTPS |
+| `COOKIE_SAME_SITE` | `lax` | `none` jika frontend/backend beda site (wajib HTTPS) |
+| `SEED_ADMIN_PASSWORD` | `ChangeMe!12345` | Password seed; ganti di production |
+| `OBSERVE_APP_KEY` | kosong | Opsional, untuk NestJS Observe |
+| `OBSERVE_APP_SECRET` | kosong | Opsional |
+
+Generate secret:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+---
+
+## Scripts
+
+### Tersedia sekarang
+
+```bash
+pnpm start:dev      # Development watch mode
+pnpm start          # Start tanpa watch
+pnpm start:prod     # Jalankan hasil build
+pnpm build          # Build ke dist/
+pnpm typecheck      # TypeScript check tanpa emit
+pnpm lint           # Oxlint
+pnpm test           # Unit test (Vitest)
+pnpm test:watch     # Unit test watch
+pnpm test:cov       # Coverage
+pnpm test:e2e       # E2E test
+pnpm format         # Prettier
+```
+
+### Database dan kontrak
+
+```bash
+pnpm db:generate    # Generate migration dari schema Drizzle
+pnpm db:migrate     # Jalankan migration (drizzle-kit)
+pnpm db:migrate:prod # Jalankan migration dari hasil build (untuk Docker)
+pnpm db:seed        # Seed permission, role, user, menu, product (idempotent)
+pnpm openapi:export # Build lalu tulis contract/openapi.json
+```
+
+### Docker
+
+```bash
+docker compose up --build
+```
+
+Compose menjalankan PostgreSQL 16, service `migrate` (migration via `dist/scripts/migrate.js`, hanya butuh dependency production), lalu `api` di port `3000`. Set `JWT_ACCESS_SECRET` dan `CSRF_SECRET` di `.env` sebelum menjalankan.
+
+Image produksi multi-stage: `node dist/scripts/migrate.js` untuk migrasi, `node dist/main.js` untuk API.
+
+---
+
+## Struktur target
+
+```text
+src/
+├── common/          # filter, guard, interceptor, pipe, query helper
+├── config/          # validasi env
+├── database/        # schema, migration, seed, view/trigger
+├── modules/
+│   ├── auth/
+│   ├── users/
+│   ├── roles/
+│   ├── permissions/
+│   ├── menus/
+│   ├── products/
+│   ├── dashboard/
+│   ├── access/
+│   └── health/
+├── app.module.ts
+└── main.ts
+```
+
+---
+
+## Aturan backend
+
+- Semua endpoint berada di `/api/v1`.
+- Response sukses/error mengikuti `API-CONTRACT.md`.
+- Nama field API memakai `snake_case`.
+- Auth memakai HttpOnly cookie + CSRF double-submit.
+- Password memakai Argon2id.
+- Permission dicek di server; frontend hanya untuk UX.
+- Tidak ada soft delete. `DELETE` bersifat permanen.
+- Audit `created_by`/`updated_by` diisi server, bukan dari client.
+- Semua mutasi database memakai transaksi bila menyentuh lebih dari satu tabel.
+- Jangan menambah library baru jika package first-party NestJS sudah cukup.
+
+Detail lengkap ada di [`../PRD-BACKEND-NEST.md`](../PRD-BACKEND-NEST.md).
+
+---
+
+## Menghubungkan frontend
+
+Frontend berada di `../shadcn-vue-starter`.
+
+Konfigurasi `.env` frontend:
+
+```env
+VITE_SERVER_API_URL=http://localhost:3000
+VITE_SERVER_API_PREFIX=/api/v1
+VITE_SERVER_API_TIMEOUT=10000
+```
+
+Pastikan `CORS_ORIGINS` di backend memuat origin frontend, misalnya `http://localhost:5173`.
+
+---
+
+## Kontrak OpenAPI
+
+Backend adalah pemilik `contract/openapi.json`.
+
+Alur:
+
+1. Implementasi endpoint + DTO Swagger.
+2. Jalankan `pnpm openapi:export` (setelah script tersedia).
+3. Jalankan contract test.
+4. Salin `openapi.json` ke repo frontend.
+5. Frontend menjalankan `pnpm api:generate`.
+
+Jangan mengubah `openapi.json` manual.
+
+---
+
+## CI
+
+`.github/workflows/ci.yml` menjalankan di setiap push/PR: install, lint, typecheck, unit test, build, migrate + seed ke PostgreSQL service, e2e test, dan `openapi:export`.
+
+---
+
+## Testing
+
+- Unit: Vitest.
+- E2E: Supertest dengan cookie/CSRF asli ke PostgreSQL (`test/*.e2e-spec.ts`).
+- Contract: `test/contract.spec.ts` memvalidasi `contract/openapi.json` (operationId stabil, tanpa duplikat).
+
+Minimal sebelum merge:
+
+```bash
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+```
+
+---
+
+## AI agent workflow
+
+Baca [`AGENTS.md`](./AGENTS.md) sebelum mengubah kode. Aturan utama:
+
+- Baca kontrak dan PRD di root repo.
+- Gunakan pnpm, bukan npm/yarn.
+- ESM: relative import berakhiran `.js`.
+- Jangan memakai `__dirname`; gunakan `import.meta.dirname`.
+- Vitest: `vi.fn()`, bukan `jest.fn()`.
+- Jangan mengubah kontrak tanpa update `API-CONTRACT.md` dan `openapi.json`.
+- Jangan commit `.env` atau secret.
+- Jalankan lint, typecheck, test, dan build setelah perubahan non-trivial.
+
+Skill agent backend ada di [`.agents/skills/nestjs-api/SKILL.md`](./.agents/skills/nestjs-api/SKILL.md).
+
+---
+
+## Troubleshooting
+
+### `ECONNREFUSED 127.0.0.1:5432`
+
+PostgreSQL belum berjalan. Jalankan service PostgreSQL, lalu cek:
+
+```bash
+psql "postgresql://postgres:postgres@localhost:5432/nestjs_starter" -c "select 1;"
+```
+
+### `password authentication failed for user "postgres"`
+
+Periksa password di `.env`. Untuk lokal ini passwordnya `postgres`.
+
+### CORS error di frontend
+
+Tambahkan origin frontend ke `CORS_ORIGINS`, lalu restart backend.
+
+### Cookie tidak terkirim
+
+- Frontend harus memakai `credentials: 'include'`.
+- Jika beda site, set `COOKIE_SAME_SITE=none` dan `COOKIE_SECURE=true` dengan HTTPS.
+- Pastikan `FRONTEND_URL`/`CORS_ORIGINS` benar.
+
+---
 
 ## License
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+MIT.
