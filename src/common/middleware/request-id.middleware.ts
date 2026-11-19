@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, type NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
+import { requestContext } from '../request-context/request-context.js';
 
 @Injectable()
 export class RequestIdMiddleware implements NestMiddleware {
@@ -12,6 +13,6 @@ export class RequestIdMiddleware implements NestMiddleware {
 
     (request as Request & { requestId: string }).requestId = requestId;
     response.setHeader('X-Request-ID', requestId);
-    next();
+    requestContext.run(request, next);
   }
 }

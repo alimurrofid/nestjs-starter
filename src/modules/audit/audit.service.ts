@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import type { Request } from 'express';
 import { DatabaseService } from '../../database/database.service.js';
 import { auditLogs } from '../../database/schema/index.js';
+import { requestContext } from '../../common/request-context/request-context.js';
 
 export interface AuditEvent {
   actorUserId?: number | null;
@@ -20,6 +21,7 @@ export class AuditService {
   constructor(private readonly database: DatabaseService) {}
 
   async record(event: AuditEvent): Promise<void> {
+    const request = event.request ?? requestContext.getStore();
     try {
       await this.database.db.insert(auditLogs).values({
         actorUserId: event.actorUserId ?? null,
@@ -28,10 +30,10 @@ export class AuditService {
         entityId: event.entityId === null || event.entityId === undefined ? null : String(event.entityId),
         before: event.before ?? null,
         after: event.after ?? null,
-        ipAddress: event.request?.ip ?? null,
-        userAgent: event.request?.get('user-agent') ?? null,
+        ipAddress: request?.ip ?? null,
+        userAgent: request?.get('user-agent') ?? null,
         requestId:
-          (event.request as (Request & { requestId?: string }) | undefined)?.requestId ?? null,
+          (request as (Request & { requestId?: string }) | undefined)?.requestId ?? null,
       });
     } catch (error) {
       // Audit must not turn a successful business operation into a failure.
