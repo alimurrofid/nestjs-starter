@@ -137,10 +137,9 @@ export class AuthService {
         request,
       });
       throw new BusinessException({
-        status: 429,
-        code: 'RATE_LIMITED',
-        message: 'Terlalu banyak percobaan login. Coba lagi nanti.',
-        headers: { 'Retry-After': String(LOCKOUT_MINUTES * 60) },
+        status: 401,
+        code: 'UNAUTHENTICATED',
+        message: 'Username atau password salah.',
       });
     }
 
@@ -305,6 +304,16 @@ export class AuthService {
       });
     }
 
+    const hasField =
+      dto.name !== undefined ||
+      dto.username !== undefined ||
+      dto.email !== undefined ||
+      dto.phone !== undefined ||
+      dto.address !== undefined;
+    if (!hasField) {
+      throw validationError('body', 'Minimal satu field harus diisi.');
+    }
+
     const updates: Partial<typeof users.$inferInsert> = {};
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
@@ -331,7 +340,7 @@ export class AuthService {
       }
     }
     if (dto.email !== undefined) {
-      const email = dto.email.trim().toLowerCase() || null;
+      const email = dto.email?.trim().toLowerCase() || null;
       if (email !== current.email) {
         if (email !== null) {
           const [duplicate] = await this.database.db
@@ -417,19 +426,40 @@ export class AuthService {
     }
 
     const passwordHash = await this.passwords.hash(dto.password);
-    await this.database.db
-      .update(users)
-      .set({
-        passwordHash,
-        passwordChangedAt: new Date(),
-        updatedBy: user.id,
-      })
-      .where(eq(users.id, user.id));
+    const now = new Date();
+    const rotated = await this.database.db.transaction(async (tx) => {
+      const [updated] = await tx
+        .update(users)
+        .set({
+          passwordHash,
+          passwordChangedAt: now,
+          updatedBy: user.id,
+        })
+        .where(eq(users.id, user.id))
+        .returning({ id: users.id });
+      if (!updated) {
+        throw new BusinessException({
+          status: 401,
+          code: 'UNAUTHENTICATED',
+          message: 'Sesi tidak valid. Silakan login kembali.',
+        });
+      }
+      return this.sessions.revokeOtherSessionsAndRotateCurrent(
+        tx,
+        user.id,
+        user.sessionId,
+        request,
+      );
+    });
 
-    await this.sessions.revokeAllForUser(user.id, user.sessionId);
-    const rotated = await this.sessions.rotateCurrentSession(user.sessionId, request);
-    const accessToken = await this.tokens.signAccessToken(user.id, user.sessionId);
-    this.setAuthCookies(request, response, accessToken, rotated.refreshToken, rotated.remember);
+    const accessToken = await this.tokens.signAccessToken(user.id, rotated.sessionId);
+    this.setAuthCookies(
+      request,
+      response,
+      accessToken,
+      rotated.refreshToken,
+      rotated.remember,
+    );
 
     await this.audit.record({
       actorUserId: user.id,

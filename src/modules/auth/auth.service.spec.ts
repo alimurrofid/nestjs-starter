@@ -1,0 +1,158 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { Request, Response } from 'express';
+import type { DatabaseService } from '../../database/database.service.js';
+import type { UserRow } from '../../database/schema/index.js';
+import { AuthService } from './auth.service.js';
+import type { CsrfService } from './csrf.service.js';
+import type { PasswordService } from './password.service.js';
+import type { SessionService } from './session.service.js';
+import type { TokenService } from './token.service.js';
+import type { AuditService } from '../audit/audit.service.js';
+import type { PermissionService } from '../rbac/permission.service.js';
+import type { MenuService } from '../rbac/menu.service.js';
+
+function chain(rows: unknown[]) {
+  const builder: Record<string, unknown> = {};
+  for (const method of ['from', 'where', 'limit', 'set', 'returning']) {
+    builder[method] = vi.fn(() => builder);
+  }
+  // oxlint-disable-next-line unicorn/no-thenable -- thenable mock for Drizzle query chains
+  builder.then = (resolve: (value: unknown[]) => unknown) =>
+    Promise.resolve(rows).then(resolve);
+  return builder;
+}
+
+function user(overrides: Partial<UserRow> = {}): UserRow {
+  return {
+    id: 1,
+    name: 'User',
+    username: 'user',
+    email: 'user@example.com',
+    phone: null,
+    address: null,
+    passwordHash: 'hash',
+    isActive: true,
+    lastLoginAt: null,
+    passwordChangedAt: null,
+    failedLoginAttempts: 0,
+    lockedUntil: null,
+    createdAt: new Date('2026-01-01T00:00:00.000Z'),
+    updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    createdBy: null,
+    updatedBy: null,
+    ...overrides,
+  };
+}
+
+function serviceWith(select: ReturnType<typeof vi.fn>, update: ReturnType<typeof vi.fn>) {
+  const passwords = {
+    verifyDummy: vi.fn().mockResolvedValue(undefined),
+    verify: vi.fn(),
+  } as unknown as PasswordService;
+  const sessions = {
+    createSession: vi.fn().mockResolvedValue({
+      sessionId: 'session-1',
+      refreshToken: 'refresh-1',
+      expiresAt: new Date(),
+    }),
+  } as unknown as SessionService;
+  const tokens = {
+    signAccessToken: vi.fn().mockResolvedValue('access-1'),
+  } as unknown as TokenService;
+  const csrf = {
+    getOrCreate: vi.fn().mockReturnValue({ token: 'csrf', expires_at: '' }),
+  } as unknown as CsrfService;
+  const audit = { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService;
+  const permissions = {
+    getEffectivePermissions: vi.fn().mockResolvedValue(['dashboard.view']),
+  } as unknown as PermissionService;
+  const menus = { treeForUser: vi.fn().mockResolvedValue([]) } as unknown as MenuService;
+
+  const service = new AuthService(
+    { db: { select, update } } as unknown as DatabaseService,
+    passwords,
+    tokens,
+    sessions,
+    csrf,
+    audit,
+    permissions,
+    menus,
+  );
+  return { service, passwords, sessions, tokens };
+}
+
+function request(): Request {
+  return {
+    ip: '127.0.0.1',
+    cookies: {},
+    get: vi.fn(),
+  } as unknown as Request;
+}
+
+function response(): Response {
+  return { cookie: vi.fn(), clearCookie: vi.fn() } as unknown as Response;
+}
+
+describe('AuthService login', () => {
+  it('returns generic 401 when the account is locked', async () => {
+    const select = vi.fn(() =>
+      chain([user({ lockedUntil: new Date(Date.now() + 60_000) })]),
+    );
+    const update = vi.fn(() => chain([]));
+    const { service, passwords } = serviceWith(select, update);
+
+    await expect(
+      service.login({ username: 'user', password: 'secret', remember: false }, request(), response()),
+    ).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHENTICATED',
+      message: 'Username atau password salah.',
+    });
+    expect(passwords.verify).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('returns generic 401 and increments attempts for a wrong password', async () => {
+    const select = vi.fn(() => chain([user()]));
+    const update = vi.fn(() => chain([]));
+    const { service, passwords } = serviceWith(select, update);
+    passwords.verify = vi.fn().mockResolvedValue(false);
+
+    await expect(
+      service.login({ username: 'user', password: 'wrong', remember: false }, request(), response()),
+    ).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+    expect(update).toHaveBeenCalled();
+  });
+
+  it('returns 403 for an inactive user', async () => {
+    const select = vi.fn(() => chain([user({ isActive: false })]));
+    const update = vi.fn(() => chain([]));
+    const { service, passwords } = serviceWith(select, update);
+    passwords.verify = vi.fn().mockResolvedValue(true);
+
+    await expect(
+      service.login({ username: 'user', password: 'secret', remember: false }, request(), response()),
+    ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('creates a session and returns auth context on success', async () => {
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(chain([user()]))
+      .mockReturnValueOnce(chain([user()]));
+    const update = vi.fn(() => chain([]));
+    const { service, passwords, sessions, tokens } = serviceWith(select, update);
+    passwords.verify = vi.fn().mockResolvedValue(true);
+
+    const result = await service.login(
+      { username: 'user', password: 'secret', remember: false },
+      request(),
+      response(),
+    );
+
+    expect(result.user.username).toBe('user');
+    expect(sessions.createSession).toHaveBeenCalled();
+    expect(tokens.signAccessToken).toHaveBeenCalledWith(1, 'session-1');
+  });
+});

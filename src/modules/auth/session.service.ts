@@ -183,19 +183,30 @@ export class SessionService {
   }
 
   /**
-   * Rotates the refresh token of the current session without changing the
-   * session id, so the caller keeps its access token. Used by change-password.
+   * Revokes every other session of the user and rotates the current session in
+   * one transaction. The current row is revoked and replaced by a new row in
+   * the same family, so a reused old refresh token is detected as reuse instead
+   * of becoming a "missing" token. Used by change-password.
    */
-  async rotateCurrentSession(
-    sessionId: string,
+  async revokeOtherSessionsAndRotateCurrent(
+    executor: Executor,
+    userId: number,
+    currentSessionId: string,
     request?: Request,
-  ): Promise<{ refreshToken: string; remember: boolean }> {
-    const [row] = await this.database.db
+  ): Promise<CreatedSession & { remember: boolean }> {
+    const [current] = await executor
       .select()
       .from(userSessions)
-      .where(eq(userSessions.id, sessionId))
-      .limit(1);
-    if (!row || row.revokedAt !== null) {
+      .where(
+        and(
+          eq(userSessions.id, currentSessionId),
+          eq(userSessions.userId, userId),
+          isNull(userSessions.revokedAt),
+        ),
+      )
+      .limit(1)
+      .for('update');
+    if (!current) {
       throw new BusinessException({
         status: 401,
         code: 'UNAUTHENTICATED',
@@ -203,20 +214,35 @@ export class SessionService {
       });
     }
 
-    const refreshToken = this.tokens.generateRefreshToken();
-    const ttlSeconds = row.remember ? refreshTokenRememberSeconds : refreshTokenSeconds;
-    await this.database.db
+    const now = new Date();
+    await executor
+      .update(userSessions)
+      .set({ revokedAt: now })
+      .where(
+        and(
+          eq(userSessions.userId, userId),
+          isNull(userSessions.revokedAt),
+          ne(userSessions.id, currentSessionId),
+        ),
+      );
+
+    const next = await this.insertSession(
+      executor,
+      userId,
+      current.remember,
+      request,
+      current.familyId,
+    );
+    await executor
       .update(userSessions)
       .set({
-        refreshTokenHash: this.tokens.hashRefreshToken(refreshToken),
-        expiresAt: new Date(Date.now() + ttlSeconds * 1000),
-        lastUsedAt: new Date(),
-        userAgent: request?.get('user-agent') ?? row.userAgent,
-        ipAddress: request?.ip ?? row.ipAddress,
+        revokedAt: now,
+        replacedBySessionId: next.sessionId,
+        lastUsedAt: now,
       })
-      .where(and(eq(userSessions.id, sessionId), isNull(userSessions.revokedAt)));
+      .where(eq(userSessions.id, currentSessionId));
 
-    return { refreshToken, remember: row.remember };
+    return { ...next, remember: current.remember };
   }
 
   async revokeSession(sessionId: string): Promise<void> {
@@ -226,7 +252,11 @@ export class SessionService {
       .where(and(eq(userSessions.id, sessionId), isNull(userSessions.revokedAt)));
   }
 
-  async revokeAllForUser(userId: number, exceptSessionId?: string): Promise<void> {
+  async revokeAllForUser(
+    userId: number,
+    exceptSessionId?: string,
+    executor: Executor = this.database.db,
+  ): Promise<void> {
     const conditions = [
       eq(userSessions.userId, userId),
       isNull(userSessions.revokedAt),
@@ -234,7 +264,7 @@ export class SessionService {
     if (exceptSessionId) {
       conditions.push(ne(userSessions.id, exceptSessionId));
     }
-    await this.database.db
+    await executor
       .update(userSessions)
       .set({ revokedAt: new Date() })
       .where(and(...conditions));

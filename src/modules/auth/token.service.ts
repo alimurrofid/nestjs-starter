@@ -43,7 +43,11 @@ export class TokenService {
         issuer: env.APP_NAME,
         audience: 'starter-frontend',
       });
-      if (payload.typ !== 'access' || typeof payload.sid !== 'string') {
+      if (
+        payload.typ !== 'access' ||
+        payload.ver !== 1 ||
+        typeof payload.sid !== 'string'
+      ) {
         throw new Error('Invalid access token payload');
       }
       return payload;

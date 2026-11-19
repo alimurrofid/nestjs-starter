@@ -15,6 +15,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import type { AuthenticatedUser, RequestWithContext } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
+import { OptionalAuth } from '../../common/decorators/optional-auth.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
 import { CsrfService } from './csrf.service.js';
@@ -44,8 +45,6 @@ export class AuthController {
     default: {
       limit: 5,
       ttl: 60_000,
-      getTracker: (req: Record<string, unknown>) =>
-        `${String(req.ip ?? '')}:${String((req.body as { username?: string } | undefined)?.username ?? '')}`,
     },
   })
   @ResponseMessage('Login berhasil.')
@@ -71,7 +70,7 @@ export class AuthController {
     return this.auth.refresh(request, response);
   }
 
-  @Public()
+  @OptionalAuth()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ operationId: 'auth.logout' })
