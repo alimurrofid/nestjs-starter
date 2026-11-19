@@ -25,6 +25,7 @@ import { SessionService } from '../auth/session.service.js';
 import type { BulkDeleteDto, CreateUserDto, UpdateUserDto } from './users.dto.js';
 
 type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Executor = Database | Transaction;
 
 const TABLE_CONFIG: DataTableConfig = {
   searchable: [users.name, users.username, users.email],
@@ -188,14 +189,16 @@ export class UsersService {
     const email = dto.email?.trim().toLowerCase() || null;
     await this.assertUnique(username, email);
 
-    let roleIds = dto.roles ?? [];
-    if (roleIds.length === 0) {
+    let roleIds: number[];
+    if (dto.roles === undefined) {
       const [fallback] = await this.database.db
         .select({ id: roles.id })
         .from(roles)
         .where(eq(roles.code, 'user'))
         .limit(1);
       roleIds = fallback ? [fallback.id] : [];
+    } else {
+      roleIds = dto.roles;
     }
     await this.validateRoleIds(roleIds);
     await this.assertCanAssignRoles(actor.id, roleIds, null);
@@ -348,7 +351,7 @@ export class UsersService {
       }
     }
     if (dto.email !== undefined) {
-      const email = dto.email.trim().toLowerCase() || null;
+      const email = dto.email?.trim().toLowerCase() || null;
       if (email !== current.email) {
         await this.assertUnique(null, email, id);
         updates.email = email;
@@ -437,11 +440,15 @@ export class UsersService {
     return this.toDetail(row);
   }
 
-  async assertDeletable(ids: number[], actor: AuthenticatedUser): Promise<void> {
+  async assertDeletable(
+    ids: number[],
+    actor: AuthenticatedUser,
+    executor: Executor = this.database.db,
+  ): Promise<void> {
     if (ids.includes(actor.id)) {
       throw conflict('ids', 'Anda tidak dapat menghapus akun sendiri.');
     }
-    const superUsers = await this.database.db
+    const superUsers = await executor
       .select({ userId: userRoles.userId })
       .from(userRoles)
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
@@ -455,7 +462,22 @@ export class UsersService {
     const superIds = new Set(superUsers.map((row) => row.userId));
     if (superIds.size === 0) return;
 
-    const [remaining] = await this.database.db
+    // Lock every active super-admin so concurrent deletions or role changes
+    // cannot invalidate the "at least one active super-admin" check.
+    await executor
+      .select({ id: users.id })
+      .from(users)
+      .innerJoin(userRoles, eq(userRoles.userId, users.id))
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(
+        and(
+          sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true`,
+          eq(users.isActive, true),
+        ),
+      )
+      .for('update');
+
+    const [remaining] = await executor
       .select({ count: sql<number>`count(distinct ${users.id})::int` })
       .from(userRoles)
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
@@ -490,28 +512,37 @@ export class UsersService {
   }
 
   async bulkDelete(dto: BulkDeleteDto, actor: AuthenticatedUser) {
-    await this.assertDeletable(dto.ids, actor);
-    const existing = await this.database.db
-      .select({ id: users.id })
-      .from(users)
-      .where(inArray(users.id, dto.ids));
-    const existingIds = existing.map((row) => row.id);
-    if (existingIds.length === 0) return { deleted: 0 };
-    for (const id of existingIds) {
-      await this.sessions.revokeAllForUser(id);
-      this.permissionService.invalidate(id);
-    }
-    const deleted = await this.database.db
-      .delete(users)
-      .where(inArray(users.id, existingIds))
-      .returning({ id: users.id });
-    await this.audit.record({
-      actorUserId: actor.id,
-      action: 'user.bulk_delete',
-      entityType: 'user',
-      entityId: null,
-      after: { ids: deleted.map((row) => row.id) },
+    const deleted = await this.database.db.transaction(async (tx) => {
+      const locked = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(inArray(users.id, dto.ids))
+        .for('update');
+      const existingIds = locked.map((row) => row.id);
+      if (existingIds.length === 0) return [];
+
+      await this.assertDeletable(existingIds, actor, tx);
+      for (const id of existingIds) {
+        await this.sessions.revokeAllForUser(id, undefined, tx);
+      }
+      return tx
+        .delete(users)
+        .where(inArray(users.id, existingIds))
+        .returning({ id: users.id });
     });
+
+    for (const row of deleted) {
+      this.permissionService.invalidate(row.id);
+    }
+    if (deleted.length > 0) {
+      await this.audit.record({
+        actorUserId: actor.id,
+        action: 'user.bulk_delete',
+        entityType: 'user',
+        entityId: null,
+        after: { ids: deleted.map((row) => row.id) },
+      });
+    }
     return { deleted: deleted.length };
   }
 }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { DatabaseService } from '../../database/database.service.js';
+import { DatabaseService, type Database } from '../../database/database.service.js';
 import {
   permissions,
   rolePermissions,
@@ -20,6 +20,9 @@ import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
 import type { BulkDeleteDto, CreateRoleDto, UpdateRoleDto } from './roles.dto.js';
 import { toRoleResponse, type RoleDetail, type RoleResponse } from './roles.mapper.js';
+
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Executor = Database | Transaction;
 
 const TABLE_CONFIG: DataTableConfig = {
   searchable: [roles.code, roles.name],
@@ -215,15 +218,18 @@ export class RolesService {
     return this.toResponse(row);
   }
 
-  private async assertDeletable(ids: number[]): Promise<void> {
-    const rows = await this.database.db
+  private async assertDeletable(
+    ids: number[],
+    executor: Executor = this.database.db,
+  ): Promise<void> {
+    const rows = await executor
       .select({ id: roles.id, isSuperAdmin: roles.isSuperAdmin })
       .from(roles)
       .where(inArray(roles.id, ids));
     if (rows.some((row) => row.isSuperAdmin)) {
       throw conflict('Role super-admin tidak dapat dihapus.');
     }
-    const usage = await this.database.db
+    const usage = await executor
       .select({ roleId: userRoles.roleId, count: sql<number>`count(*)::int` })
       .from(userRoles)
       .where(inArray(userRoles.roleId, ids))
@@ -252,18 +258,31 @@ export class RolesService {
   }
 
   async bulkDelete(dto: BulkDeleteDto, actor: AuthenticatedUser) {
-    await this.assertDeletable(dto.ids);
-    const deleted = await this.database.db
-      .delete(roles)
-      .where(inArray(roles.id, dto.ids))
-      .returning({ id: roles.id });
-    await this.audit.record({
-      actorUserId: actor.id,
-      action: 'role.bulk_delete',
-      entityType: 'role',
-      entityId: null,
-      after: { ids: deleted.map((row) => row.id) },
+    const deleted = await this.database.db.transaction(async (tx) => {
+      const locked = await tx
+        .select({ id: roles.id })
+        .from(roles)
+        .where(inArray(roles.id, dto.ids))
+        .for('update');
+      const existingIds = locked.map((row) => row.id);
+      if (existingIds.length === 0) return [];
+
+      await this.assertDeletable(existingIds, tx);
+      return tx
+        .delete(roles)
+        .where(inArray(roles.id, existingIds))
+        .returning({ id: roles.id });
     });
+
+    if (deleted.length > 0) {
+      await this.audit.record({
+        actorUserId: actor.id,
+        action: 'role.bulk_delete',
+        entityType: 'role',
+        entityId: null,
+        after: { ids: deleted.map((row) => row.id) },
+      });
+    }
     return { deleted: deleted.length };
   }
 }

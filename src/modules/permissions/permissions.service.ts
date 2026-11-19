@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { DatabaseService } from '../../database/database.service.js';
+import { DatabaseService, type Database } from '../../database/database.service.js';
 import {
   menus,
   permissions,
@@ -28,6 +28,9 @@ import {
   toPermissionResponse,
   type PermissionResponse,
 } from './permissions.mapper.js';
+
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+type Executor = Database | Transaction;
 
 const TABLE_CONFIG: DataTableConfig = {
   searchable: [permissions.code, permissions.name, permissions.groupName],
@@ -145,9 +148,9 @@ export class PermissionsService {
 
   async create(dto: CreatePermissionDto, actor: AuthenticatedUser): Promise<PermissionResponse> {
     const groupName = dto.group_name?.trim() || deriveGroupName(dto.code);
-    let row: PermissionRow;
+    let created: { row: PermissionRow; superRoleId: number | null };
     try {
-      row = await this.database.db.transaction(async (tx) => {
+      created = await this.database.db.transaction(async (tx) => {
         const [inserted] = await tx
           .insert(permissions)
           .values({
@@ -173,7 +176,7 @@ export class PermissionsService {
             .values({ roleId: superRole.id, permissionId: inserted.id, createdBy: actor.id })
             .onConflictDoNothing();
         }
-        return inserted;
+        return { row: inserted, superRoleId: superRole?.id ?? null };
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -182,6 +185,10 @@ export class PermissionsService {
       throw error;
     }
 
+    const { row, superRoleId } = created;
+    if (superRoleId !== null) {
+      await this.permissionService.invalidateUsersWithRole(superRoleId);
+    }
     await this.audit.record({
       actorUserId: actor.id,
       action: 'permission.create',
@@ -238,16 +245,19 @@ export class PermissionsService {
     return this.toResponse(row);
   }
 
-  private async assertDeletable(ids: number[]): Promise<void> {
-    const roleUsage = await this.database.db
+  private async assertDeletable(
+    ids: number[],
+    executor: Executor = this.database.db,
+  ): Promise<void> {
+    const roleUsage = await executor
       .select({ permissionId: rolePermissions.permissionId })
       .from(rolePermissions)
       .where(inArray(rolePermissions.permissionId, ids));
-    const directUsage = await this.database.db
+    const directUsage = await executor
       .select({ permissionId: userPermissions.permissionId })
       .from(userPermissions)
       .where(inArray(userPermissions.permissionId, ids));
-    const menuUsage = await this.database.db
+    const menuUsage = await executor
       .select({ count: sql<number>`count(*)::int` })
       .from(menus)
       .where(inArray(menus.permissionId, ids));
@@ -276,18 +286,31 @@ export class PermissionsService {
   }
 
   async bulkDelete(dto: BulkDeleteDto, actor: AuthenticatedUser) {
-    await this.assertDeletable(dto.ids);
-    const deleted = await this.database.db
-      .delete(permissions)
-      .where(inArray(permissions.id, dto.ids))
-      .returning({ id: permissions.id });
-    await this.audit.record({
-      actorUserId: actor.id,
-      action: 'permission.bulk_delete',
-      entityType: 'permission',
-      entityId: null,
-      after: { ids: deleted.map((row) => row.id) },
+    const deleted = await this.database.db.transaction(async (tx) => {
+      const locked = await tx
+        .select({ id: permissions.id })
+        .from(permissions)
+        .where(inArray(permissions.id, dto.ids))
+        .for('update');
+      const existingIds = locked.map((row) => row.id);
+      if (existingIds.length === 0) return [];
+
+      await this.assertDeletable(existingIds, tx);
+      return tx
+        .delete(permissions)
+        .where(inArray(permissions.id, existingIds))
+        .returning({ id: permissions.id });
     });
+
+    if (deleted.length > 0) {
+      await this.audit.record({
+        actorUserId: actor.id,
+        action: 'permission.bulk_delete',
+        entityType: 'permission',
+        entityId: null,
+        after: { ids: deleted.map((row) => row.id) },
+      });
+    }
     return { deleted: deleted.length };
   }
 }
