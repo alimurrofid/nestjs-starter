@@ -13,9 +13,9 @@ export class DashboardService {
         (select count(*)::int from m_products where is_active) as products_active,
         (select count(*)::int from m_users) as users_total,
         (select count(*)::int from m_users where is_active) as users_active,
-        (select count(*)::int from m_roles where is_active) as roles_total,
-        (select count(*)::int from m_permissions where is_active) as permissions_total,
-        (select count(*)::int from m_menus where is_active) as menus_total
+        (select count(*)::int from m_roles) as roles_total,
+        (select count(*)::int from m_permissions) as permissions_total,
+        (select count(*)::int from m_menus) as menus_total
     `);
     const row = result.rows[0] ?? {};
     const value = (key: string) => Number(row[key] ?? 0);

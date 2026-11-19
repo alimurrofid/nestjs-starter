@@ -17,9 +17,9 @@ import {
   type DataTableQueryDto,
 } from '../../common/query/data-table.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
-import { toUserResponse } from '../../common/mappers/user.mapper.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
+import { toUserAccessResponse } from './access.mapper.js';
 import type { SetRolePermissionsDto, SetUserAccessDto } from './access.dto.js';
 
 const USER_ACCESS_CONFIG: DataTableConfig = {
@@ -41,6 +41,17 @@ const USER_ACCESS_CONFIG: DataTableConfig = {
   defaultDir: 'desc',
   tieBreaker: users.id,
 };
+
+interface RawEffectivePermissionRow extends Record<string, unknown> {
+  user_id: number | string;
+  permission_code: string;
+}
+
+type EffectivePermissionsByUser = Map<number, string[]>;
+
+function emptyEffectivePermissions(): EffectivePermissionsByUser {
+  return new Map<number, string[]>();
+}
 
 function notFound(message: string): BusinessException {
   return new BusinessException({ status: 404, code: 'NOT_FOUND', message });
@@ -98,7 +109,7 @@ export class AccessService {
     const userCountByRole = new Map(userCounts.map((row) => [row.roleId, row.count]));
 
     return roleRows.map((role) => {
-      const ids = permIdsByRole.get(role.id) ?? [];
+      const ids = (permIdsByRole.get(role.id) ?? []).sort((a, b) => a - b);
       return {
         id: role.id,
         code: role.code,
@@ -160,7 +171,7 @@ export class AccessService {
       after: { permission_ids: dto.permissions },
     });
 
-    const permIds = permRows.map((row) => row.id);
+    const permIds = permRows.map((row) => row.id).sort((a, b) => a - b);
     const userCount = await this.database.db
       .select({ count: sql<number>`count(*)::int` })
       .from(userRoles)
@@ -178,6 +189,46 @@ export class AccessService {
       created_at: role.createdAt.toISOString(),
       updated_at: role.updatedAt.toISOString(),
     };
+  }
+
+  /**
+   * Loads effective permissions for a whole page in one query. The view covers
+   * role and direct grants; super-admin users get all active permissions via
+   * the UNION branch. This removes the previous N+1 call per user-access row.
+   */
+  private async loadEffectivePermissions(
+    userIds: number[],
+  ): Promise<EffectivePermissionsByUser> {
+    if (userIds.length === 0) return emptyEffectivePermissions();
+
+    const idList = sql.join(
+      userIds.map((id) => sql`${id}`),
+      sql`, `,
+    );
+    const result = await this.database.db.execute<RawEffectivePermissionRow>(sql`
+      select v.user_id, v.permission_code
+      from v_user_effective_permissions v
+      where v.user_id in (${idList})
+      union
+      select ur.user_id, p.code as permission_code
+      from r_user_roles ur
+      join m_roles r on r.id = ur.role_id
+      cross join m_permissions p
+      where ur.user_id in (${idList})
+        and r.is_super_admin = true
+        and r.is_active = true
+        and p.is_active = true
+      order by user_id, permission_code
+    `);
+
+    const byUser: EffectivePermissionsByUser = new Map();
+    for (const row of result.rows) {
+      const userId = Number(row.user_id);
+      const list = byUser.get(userId) ?? [];
+      list.push(row.permission_code);
+      byUser.set(userId, list);
+    }
+    return byUser;
   }
 
   async listUserAccess(query: DataTableQueryDto) {
@@ -220,16 +271,19 @@ export class AccessService {
       directByUser.set(link.userId, list);
     }
 
-    const rows = [];
-    for (const row of result.rows) {
-      const effective = await this.permissionService.getEffectivePermissions(row.id);
-      rows.push({
-        ...toUserResponse(row),
+    const effectiveByUser = await this.loadEffectivePermissions(userIds);
+    const rows = result.rows.map((row) =>
+      toUserAccessResponse({
+        id: row.id,
+        name: row.name,
+        username: row.username,
+        email: row.email,
+        isActive: row.isActive,
         roles: rolesByUser.get(row.id) ?? [],
-        direct_permission_ids: directByUser.get(row.id) ?? [],
-        effective_permissions: effective,
-      });
-    }
+        directPermissionIds: directByUser.get(row.id) ?? [],
+        effectivePermissions: effectiveByUser.get(row.id) ?? [],
+      }),
+    );
     return {
       rows,
       total: result.total,

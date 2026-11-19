@@ -50,16 +50,7 @@ export class MenusService {
     private readonly menuService: MenuService,
   ) {}
 
-  private async toNode(row: MenuRow): Promise<MenuNode> {
-    let permissionCode: string | null = null;
-    if (row.permissionId !== null) {
-      const [perm] = await this.database.db
-        .select({ code: permissions.code })
-        .from(permissions)
-        .where(eq(permissions.id, row.permissionId))
-        .limit(1);
-      permissionCode = perm?.code ?? null;
-    }
+  private toNode(row: MenuRow, permissionCode: string | null): MenuNode {
     return {
       id: row.id,
       code: row.code,
@@ -73,6 +64,22 @@ export class MenusService {
       is_active: row.isActive,
       children: [],
     };
+  }
+
+  private async findRowWithPermission(
+    id: number,
+  ): Promise<{ row: MenuRow; permissionCode: string | null }> {
+    const [result] = await this.database.db
+      .select({
+        menu: menus,
+        permissionCode: permissions.code,
+      })
+      .from(menus)
+      .leftJoin(permissions, eq(permissions.id, menus.permissionId))
+      .where(eq(menus.id, id))
+      .limit(1);
+    if (!result) throw notFound();
+    return { row: result.menu, permissionCode: result.permissionCode };
   }
 
   private async findRow(id: number): Promise<MenuRow> {
@@ -125,10 +132,12 @@ export class MenusService {
     }
   }
 
-  private async assertPermissionValid(permissionId: number | null | undefined) {
-    if (permissionId === undefined || permissionId === null) return;
+  private async assertPermissionValid(
+    permissionId: number | null | undefined,
+  ): Promise<string | null> {
+    if (permissionId === undefined || permissionId === null) return null;
     const [perm] = await this.database.db
-      .select({ id: permissions.id, isActive: permissions.isActive })
+      .select({ id: permissions.id, code: permissions.code, isActive: permissions.isActive })
       .from(permissions)
       .where(eq(permissions.id, permissionId))
       .limit(1);
@@ -138,6 +147,7 @@ export class MenusService {
     if (!perm.isActive) {
       throw validation('permission_id', 'Permission tidak aktif.');
     }
+    return perm.code;
   }
 
   private async nextSortOrder(parentId: number | null): Promise<number> {
@@ -150,7 +160,7 @@ export class MenusService {
 
   async create(dto: CreateMenuDto, actor: AuthenticatedUser): Promise<MenuNode> {
     await this.assertParentValid(dto.parent_id ?? null);
-    await this.assertPermissionValid(dto.permission_id ?? null);
+    const permissionCode = await this.assertPermissionValid(dto.permission_id ?? null);
     const parentId = dto.parent_id ?? null;
     const sortOrder = dto.sort_order ?? (await this.nextSortOrder(parentId));
     try {
@@ -176,7 +186,7 @@ export class MenusService {
         entityId: row.id,
         after: { code: row.code },
       });
-      return this.toNode(row);
+      return this.toNode(row, permissionCode);
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw conflict('Code menu sudah digunakan.', 'code');
@@ -186,7 +196,8 @@ export class MenusService {
   }
 
   async update(id: number, dto: UpdateMenuDto, actor: AuthenticatedUser): Promise<MenuNode> {
-    const current = await this.findRow(id);
+    const { row: current, permissionCode: currentPermissionCode } =
+      await this.findRowWithPermission(id);
     const hasUpdate =
       dto.name !== undefined ||
       dto.url !== undefined ||
@@ -201,8 +212,9 @@ export class MenusService {
     if (dto.parent_id !== undefined) {
       await this.assertParentValid(dto.parent_id, id);
     }
+    let permissionCode = currentPermissionCode;
     if (dto.permission_id !== undefined) {
-      await this.assertPermissionValid(dto.permission_id);
+      permissionCode = await this.assertPermissionValid(dto.permission_id);
     }
 
     const updates: Partial<typeof menus.$inferInsert> = { updatedBy: actor.id };
@@ -227,7 +239,7 @@ export class MenusService {
       before: { code: current.code },
       after: toPlain(row),
     });
-    return this.toNode(row);
+    return this.toNode(row, permissionCode);
   }
 
   private async subtreeIds(

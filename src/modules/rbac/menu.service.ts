@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { eq, inArray } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service.js';
 import { menus, permissions, type MenuRow } from '../../database/schema/index.js';
 import { PermissionService } from './permission.service.js';
@@ -18,8 +18,60 @@ export interface MenuNode {
   children: MenuNode[];
 }
 
-interface MenuWithPermission extends MenuRow {
+interface MenuTreeRow {
+  id: number;
+  code: string;
+  name: string;
+  url: string | null;
+  icon: string | null;
+  parentId: number | null;
+  sortOrder: number;
+  permissionId: number | null;
   permissionCode: string | null;
+  isActive: boolean;
+}
+
+interface RawMenuTreeRow extends Record<string, unknown> {
+  id: number | string;
+  code: string;
+  name: string;
+  url: string | null;
+  icon: string | null;
+  parent_id: number | string | null;
+  sort_order: number;
+  permission_id: number | string | null;
+  permission_code: string | null;
+  is_active: boolean;
+}
+
+function toMenuTreeRow(row: RawMenuTreeRow): MenuTreeRow {
+  return {
+    id: Number(row.id),
+    code: row.code,
+    name: row.name,
+    url: row.url,
+    icon: row.icon,
+    parentId: row.parent_id === null ? null : Number(row.parent_id),
+    sortOrder: row.sort_order,
+    permissionId: row.permission_id === null ? null : Number(row.permission_id),
+    permissionCode: row.permission_code,
+    isActive: row.is_active,
+  };
+}
+
+function fromMenuRow(row: MenuRow, permissionCode: string | null): MenuTreeRow {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    url: row.url,
+    icon: row.icon,
+    parentId: row.parentId,
+    sortOrder: row.sortOrder,
+    permissionId: row.permissionId,
+    permissionCode,
+    isActive: row.isActive,
+  };
 }
 
 @Injectable()
@@ -29,7 +81,7 @@ export class MenuService {
     private readonly permissionService: PermissionService,
   ) {}
 
-  private toNode(row: MenuWithPermission, children: MenuNode[]): MenuNode {
+  private toNode(row: MenuTreeRow, children: MenuNode[]): MenuNode {
     return {
       id: row.id,
       code: row.code,
@@ -45,9 +97,9 @@ export class MenuService {
     };
   }
 
-  private buildTree(rows: MenuWithPermission[]): MenuNode[] {
+  private buildTree(rows: MenuTreeRow[]): MenuNode[] {
     const byId = new Map<number, MenuNode>();
-    const childrenOf = new Map<number | null, MenuWithPermission[]>();
+    const childrenOf = new Map<number | null, MenuTreeRow[]>();
 
     for (const row of rows) {
       byId.set(row.id, this.toNode(row, []));
@@ -58,7 +110,7 @@ export class MenuService {
       childrenOf.set(row.parentId, list);
     }
 
-    const attach = (row: MenuWithPermission): MenuNode => {
+    const attach = (row: MenuTreeRow): MenuNode => {
       const node = byId.get(row.id)!;
       const kids = (childrenOf.get(row.id) ?? [])
         .slice()
@@ -83,7 +135,7 @@ export class MenuService {
     return node;
   }
 
-  private async loadAllMenus(): Promise<MenuWithPermission[]> {
+  private async loadAllMenus(): Promise<MenuTreeRow[]> {
     const rows = await this.database.db
       .select({
         menu: menus,
@@ -91,62 +143,74 @@ export class MenuService {
       })
       .from(menus)
       .leftJoin(permissions, eq(permissions.id, menus.permissionId));
-    return rows.map((r) => ({ ...r.menu, permissionCode: r.permissionCode }));
+    return rows.map((r) => fromMenuRow(r.menu, r.permissionCode));
+  }
+
+  private async loadActiveMenus(): Promise<MenuTreeRow[]> {
+    const result = await this.database.db.execute<RawMenuTreeRow>(sql`
+      with recursive active_tree as (
+        select m.*
+        from m_menus m
+        where m.is_active and m.parent_id is null
+        union all
+        select m.*
+        from m_menus m
+        join active_tree t on m.parent_id = t.id
+        where m.is_active
+      )
+      select m.*, p.code as permission_code
+      from active_tree m
+      left join m_permissions p on p.id = m.permission_id
+      order by m.sort_order, m.id
+    `);
+    return result.rows.map(toMenuTreeRow);
+  }
+
+  private async loadVisibleMenusForUser(permissionIds: number[]): Promise<MenuTreeRow[]> {
+    const permissionCondition = permissionIds.length
+      ? sql`(m.permission_id is null or m.permission_id in (${sql.join(
+          permissionIds.map((id) => sql`${id}`),
+          sql`, `,
+        )}))`
+      : sql`m.permission_id is null`;
+
+    const result = await this.database.db.execute<RawMenuTreeRow>(sql`
+      with recursive allowed as (
+        select m.id, m.parent_id
+        from m_menus m
+        where m.is_active and ${permissionCondition}
+      ),
+      visible_ids as (
+        select id, parent_id from allowed
+        union
+        select m.id, m.parent_id
+        from visible_ids v
+        join m_menus m on m.id = v.parent_id
+        where m.is_active
+      )
+      select m.*, p.code as permission_code
+      from m_menus m
+      join (select distinct id from visible_ids) vi on vi.id = m.id
+      left join m_permissions p on p.id = m.permission_id
+      order by m.sort_order, m.id
+    `);
+    return result.rows.map(toMenuTreeRow);
   }
 
   async treeForUser(userId: number): Promise<MenuNode[]> {
     const { permissionIds } = await this.permissionService.getEffective(userId);
-    const allowedIds = new Set(permissionIds);
-    const all = await this.loadAllMenus();
-    const byId = new Map(all.map((row) => [row.id, row]));
-
-    const included = new Set<number>();
-    for (const row of all) {
-      if (!row.isActive) continue;
-      if (row.permissionId !== null && !allowedIds.has(row.permissionId)) continue;
-      // every ancestor must be active
-      let cursor = row.parentId;
-      let valid = true;
-      while (cursor !== null) {
-        const parent = byId.get(cursor);
-        if (!parent || !parent.isActive) {
-          valid = false;
-          break;
-        }
-        cursor = parent.parentId;
-      }
-      if (!valid) continue;
-      included.add(row.id);
-      // include ancestors as groups even if they lack permission
-      cursor = row.parentId;
-      while (cursor !== null) {
-        included.add(cursor);
-        cursor = byId.get(cursor)?.parentId ?? null;
-      }
-    }
-
-    const visible = all.filter((row) => included.has(row.id));
-    const tree = this.buildTree(visible);
+    const rows = await this.loadVisibleMenusForUser(permissionIds);
+    const tree = this.buildTree(rows);
     return tree
       .map((node) => this.prune(node))
       .filter((node): node is MenuNode => node !== null);
   }
 
   async treeForAdmin(includeInactive: boolean): Promise<MenuNode[]> {
-    const all = await this.loadAllMenus();
-    const visible = includeInactive ? all : all.filter((row) => row.isActive);
-    // when filtering inactive, drop subtrees of inactive parents
-    const byId = new Map(all.map((row) => [row.id, row]));
-    const filtered = visible.filter((row) => {
-      let cursor = row.parentId;
-      while (cursor !== null) {
-        const parent = byId.get(cursor);
-        if (!parent || !parent.isActive) return false;
-        cursor = parent.parentId;
-      }
-      return true;
-    });
-    const tree = this.buildTree(filtered);
+    const rows = includeInactive
+      ? await this.loadAllMenus()
+      : await this.loadActiveMenus();
+    const tree = this.buildTree(rows);
     return tree
       .map((node) => this.prune(node))
       .filter((node): node is MenuNode => node !== null);
