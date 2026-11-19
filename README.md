@@ -129,9 +129,10 @@ Salin dari `.env.example`. Variabel utama:
 | `REFRESH_TOKEN_TTL` | `7d` | Umur refresh token |
 | `COOKIE_SECURE` | `false` | `true` di production/HTTPS |
 | `COOKIE_SAME_SITE` | `lax` | `none` jika frontend/backend beda site (wajib HTTPS) |
-| `SEED_ADMIN_PASSWORD` | `ChangeMe!12345` | Password seed; ganti di production |
 | `OBSERVE_APP_KEY` | kosong | Opsional, untuk NestJS Observe |
 | `OBSERVE_APP_SECRET` | kosong | Opsional |
+
+Password seluruh user seed adalah `ChangeMe!12345` (hardcode di seeder, bukan env var). Ganti lewat menu ubah password setelah login pertama, termasuk di production.
 
 Generate secret:
 
@@ -154,9 +155,18 @@ pnpm typecheck      # TypeScript check tanpa emit
 pnpm lint           # Oxlint
 pnpm test           # Unit test (Vitest)
 pnpm test:watch     # Unit test watch
-pnpm test:cov       # Coverage
+pnpm test:cov       # Coverage (service/guard/query)
 pnpm test:e2e       # E2E test
+pnpm test:integration # Integration test PostgreSQL (Testcontainers)
 pnpm format         # Prettier
+```
+
+Integration test memakai Testcontainers dan membutuhkan Docker. Untuk menjalankan
+tanpa Docker, arahkan `TEST_DATABASE_URL` ke database kosong:
+
+```bash
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_integration \
+  pnpm test:integration
 ```
 
 ### Database dan kontrak
@@ -167,7 +177,14 @@ pnpm db:migrate     # Jalankan migration (drizzle-kit)
 pnpm db:migrate:prod # Jalankan migration dari hasil build (untuk Docker)
 pnpm db:seed        # Seed permission, role, user, menu, product (idempotent)
 pnpm openapi:export # Build lalu tulis contract/openapi.json
+pnpm openapi:lint   # Validasi artifact OpenAPI 3.1
+pnpm contract:test  # Static contract test terhadap openapi.json
+pnpm contract:schemathesis # Schemathesis terhadap API hidup (butuh Docker + API berjalan)
 ```
+
+Schemathesis menjalankan login seed sebagai `superadmin`, mengirim cookie auth
+dan header CSRF, lalu memvalidasi endpoint baca dan schema login. Alur mutasi
+terautentikasi tetap dicakup Supertest E2E.
 
 ### Docker
 
@@ -216,6 +233,9 @@ src/
 - Audit `created_by`/`updated_by` diisi server, bukan dari client.
 - Semua mutasi database memakai transaksi bila menyentuh lebih dari satu tabel.
 - Jangan menambah library baru jika package first-party NestJS sudah cukup.
+- Dashboard: `total` menghitung semua baris; `active` hanya tersedia untuk products/users dan menghitung baris aktif.
+- Logout tetap idempotent `204`; access token boleh hilang/kedaluwarsa selama refresh masih valid.
+- Token CSRF membawa expiry yang ditandatangani dan diverifikasi server-side.
 
 Detail lengkap ada di [`../PRD-BACKEND-NEST.md`](../PRD-BACKEND-NEST.md).
 
@@ -255,7 +275,7 @@ Jangan mengubah `openapi.json` manual.
 
 ## CI
 
-`.github/workflows/ci.yml` menjalankan di setiap push/PR: install, lint, typecheck, unit test, build, migrate + seed ke PostgreSQL service, e2e test, dan `openapi:export`.
+`.github/workflows/ci.yml` menjalankan di setiap push/PR: install, lint, typecheck, unit test + coverage, build, migrate + seed ke PostgreSQL service, e2e test, contract test statis, Schemathesis terhadap API hidup, integration test Testcontainers, drift check `contract/openapi.json`, dan `pnpm audit`.
 
 ---
 
