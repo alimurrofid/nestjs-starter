@@ -8,7 +8,6 @@ const booleanFromEnv = z
 
 const DEV_JWT_SECRET = 'dev-only-access-secret-change-me-000000';
 const DEV_CSRF_SECRET = 'dev-only-csrf-secret-change-me-00000000';
-const DEV_SEED_PASSWORD = 'ChangeMe!12345';
 const DEV_DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/nestjs_starter';
 
 const envSchema = z
@@ -32,7 +31,6 @@ const envSchema = z
     REFRESH_TOKEN_REMEMBER_TTL: z.string().min(2).default('30d'),
     COOKIE_SECURE: booleanFromEnv,
     COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).default('lax'),
-    SEED_ADMIN_PASSWORD: z.string().min(12).default(DEV_SEED_PASSWORD),
 
     OBSERVE_APP_KEY: z.string().optional(),
     OBSERVE_APP_SECRET: z.string().optional(),
@@ -42,7 +40,7 @@ const envSchema = z
     if (value.NODE_ENV !== 'production') return;
 
     const requireOverride = (
-      key: 'JWT_ACCESS_SECRET' | 'CSRF_SECRET' | 'SEED_ADMIN_PASSWORD' | 'DATABASE_URL',
+      key: 'JWT_ACCESS_SECRET' | 'CSRF_SECRET' | 'DATABASE_URL',
       devValue: string,
       hint: string,
     ): void => {
@@ -64,11 +62,6 @@ const envSchema = z
       'CSRF_SECRET',
       DEV_CSRF_SECRET,
       'Gunakan secret acak minimal 32 karakter.',
-    );
-    requireOverride(
-      'SEED_ADMIN_PASSWORD',
-      DEV_SEED_PASSWORD,
-      'Jangan memakai password seed default.',
     );
     requireOverride('DATABASE_URL', DEV_DATABASE_URL, 'Arahkan ke database production.');
 

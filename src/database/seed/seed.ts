@@ -89,6 +89,10 @@ const USER_DEFS: { username: string; name: string; role: string }[] = [
   { username: 'user', name: 'User', role: 'user' },
 ];
 
+// PRD §13.3 decision: the seed password is a fixed development default and
+// must not be configurable through an environment variable.
+const SEED_PASSWORD = 'ChangeMe!12345';
+
 interface MenuSeedNode {
   code: string;
   name: string;
@@ -132,208 +136,243 @@ async function main(): Promise<void> {
     connectionString: env.DATABASE_URL,
     ssl: env.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
   });
-  const db = drizzle(pool);
+  const poolDb = drizzle(pool);
 
   try {
-    console.log('Seeding permissions...');
-    const permissionIdByCode = new Map<string, number>();
-    const existingPermissions = await db.select().from(permissions);
-    for (const def of PERMISSION_DEFS) {
-      const existing = existingPermissions.find((p) => p.code === def.code);
-      if (existing) {
-        permissionIdByCode.set(def.code, existing.id);
-        continue;
-      }
-      const [created] = await db
-        .insert(permissions)
-        .values({
-          code: def.code,
-          name: def.name,
-          groupName: def.group,
-          description: def.description,
-        })
-        .returning({ id: permissions.id });
-      permissionIdByCode.set(def.code, created.id);
-    }
-
-    console.log('Seeding roles...');
-    const roleIdByCode = new Map<string, number>();
-    for (const def of ROLE_DEFS) {
-      const [existing] = await db.select().from(roles).where(eq(roles.code, def.code)).limit(1);
-      let roleId: number;
-      if (existing) {
-        roleId = existing.id;
-      } else {
+    await poolDb.transaction(async (tx) => {
+      const db = tx;
+      console.log('Seeding permissions...');
+      const permissionIdByCode = new Map<string, number>();
+      const existingPermissions = await db.select().from(permissions);
+      for (const def of PERMISSION_DEFS) {
+        const existing = existingPermissions.find((p) => p.code === def.code);
+        if (existing) {
+          const needsUpdate =
+            existing.name !== def.name ||
+            existing.groupName !== def.group ||
+            existing.description !== def.description ||
+            !existing.isActive;
+          if (needsUpdate) {
+            await db
+              .update(permissions)
+              .set({
+                name: def.name,
+                groupName: def.group,
+                description: def.description,
+                isActive: true,
+              })
+              .where(eq(permissions.id, existing.id));
+          }
+          permissionIdByCode.set(def.code, existing.id);
+          continue;
+        }
         const [created] = await db
-          .insert(roles)
+          .insert(permissions)
           .values({
             code: def.code,
             name: def.name,
+            groupName: def.group,
             description: def.description,
-            isActive: true,
-            isSuperAdmin: def.isSuperAdmin,
           })
-          .returning({ id: roles.id });
-        roleId = created.id;
+          .returning({ id: permissions.id });
+        permissionIdByCode.set(def.code, created.id);
       }
-      roleIdByCode.set(def.code, roleId);
 
-      const wantedIds = def.permissions
-        .map((code) => permissionIdByCode.get(code))
-        .filter((id): id is number => typeof id === 'number');
-      // Idempotent full replace so re-running the seed reconciles drift.
-      await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
-      if (wantedIds.length > 0) {
-        await db.insert(rolePermissions).values(
-          wantedIds.map((permissionId) => ({ roleId, permissionId })),
-        );
-      }
-    }
+      console.log('Seeding roles...');
+      const roleIdByCode = new Map<string, number>();
+      for (const def of ROLE_DEFS) {
+        const [existing] = await db.select().from(roles).where(eq(roles.code, def.code)).limit(1);
+        let roleId: number;
+        if (existing) {
+          roleId = existing.id;
+          const needsUpdate =
+            existing.name !== def.name ||
+            existing.description !== def.description ||
+            !existing.isActive ||
+            existing.isSuperAdmin !== def.isSuperAdmin;
+          if (needsUpdate) {
+            await db
+              .update(roles)
+              .set({
+                name: def.name,
+                description: def.description,
+                isActive: true,
+                isSuperAdmin: def.isSuperAdmin,
+              })
+              .where(eq(roles.id, roleId));
+          }
+        } else {
+          const [created] = await db
+            .insert(roles)
+            .values({
+              code: def.code,
+              name: def.name,
+              description: def.description,
+              isActive: true,
+              isSuperAdmin: def.isSuperAdmin,
+            })
+            .returning({ id: roles.id });
+          roleId = created.id;
+        }
+        roleIdByCode.set(def.code, roleId);
 
-    console.log('Seeding users...');
-    const passwordHash = await argonHash(env.SEED_ADMIN_PASSWORD, {
-      type: 2,
-      memoryCost: 65_536,
-      timeCost: 3,
-      parallelism: 1,
-    });
-    if (env.SEED_ADMIN_PASSWORD === 'ChangeMe!12345') {
-      console.warn('WARNING: SEED_ADMIN_PASSWORD memakai default. Ganti untuk environment non-lokal.');
-    }
-    const userIdByUsername = new Map<string, number>();
-    for (const def of USER_DEFS) {
-      const [existing] = await db.select().from(users).where(eq(users.username, def.username)).limit(1);
-      let userId: number;
-      if (existing) {
-        userId = existing.id;
-      } else {
-        const [created] = await db
-          .insert(users)
-          .values({
-            name: def.name,
-            username: def.username,
-            email: `${def.username}@example.com`,
-            passwordHash,
-            isActive: true,
-          })
-          .returning({ id: users.id });
-        userId = created.id;
-      }
-      userIdByUsername.set(def.username, userId);
-
-      const roleId = roleIdByCode.get(def.role);
-      // Idempotent: the seed defines exactly one role per seeded user.
-      await db.delete(userRoles).where(eq(userRoles.userId, userId));
-      if (roleId !== undefined) {
-        await db.insert(userRoles).values({ userId, roleId });
-      }
-    }
-
-    console.log('Seeding menus...');
-    const menuIdByCode = new Map<string, number>();
-    const existingMenus = await db.select().from(menus);
-    for (const def of existingMenus) {
-      menuIdByCode.set(def.code, def.id);
-    }
-
-    async function seedMenu(
-      def: MenuSeedNode,
-      parentId: number | null,
-    ): Promise<number> {
-      const permissionId =
-        'permission' in def && def.permission
-          ? permissionIdByCode.get(def.permission)
-          : undefined;
-      let menuId = menuIdByCode.get(def.code);
-      if (menuId === undefined) {
-        const [created] = await db
-          .insert(menus)
-          .values({
-            code: def.code,
-            name: def.name,
-            url: def.url,
-            icon: def.icon,
-            parentId,
-            permissionId: permissionId ?? null,
-            sortOrder: def.sortOrder,
-            isActive: true,
-          })
-          .returning({ id: menus.id });
-        menuId = created.id;
-        menuIdByCode.set(def.code, menuId);
-      } else {
-        await db
-          .update(menus)
-          .set({
-            name: def.name,
-            url: def.url,
-            icon: def.icon,
-            parentId,
-            permissionId: permissionId ?? null,
-            sortOrder: def.sortOrder,
-          })
-          .where(eq(menus.id, menuId));
-      }
-      if (def.children) {
-        for (const child of def.children) {
-          await seedMenu(child, menuId);
+        const wantedIds = def.permissions
+          .map((code) => permissionIdByCode.get(code))
+          .filter((id): id is number => typeof id === 'number');
+        // Idempotent full replace so re-running the seed reconciles drift.
+        await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
+        if (wantedIds.length > 0) {
+          await db.insert(rolePermissions).values(
+            wantedIds.map((permissionId) => ({ roleId, permissionId })),
+          );
         }
       }
-      return menuId;
-    }
-    for (const def of MENU_DEFS) {
-      await seedMenu(def, null);
-    }
 
-    console.log('Backfilling audit columns...');
-    const superAdminId = userIdByUsername.get('superadmin') ?? null;
-    if (superAdminId !== null) {
-      await db
-        .update(users)
-        .set({ createdBy: superAdminId, updatedBy: superAdminId })
-        .where(isNull(users.createdBy));
-      await db
-        .update(roles)
-        .set({ createdBy: superAdminId, updatedBy: superAdminId })
-        .where(isNull(roles.createdBy));
-      await db
-        .update(permissions)
-        .set({ createdBy: superAdminId, updatedBy: superAdminId })
-        .where(isNull(permissions.createdBy));
-      await db
-        .update(menus)
-        .set({ createdBy: superAdminId, updatedBy: superAdminId })
-        .where(isNull(menus.createdBy));
-    }
-
-    console.log('Seeding products...');
-    const existingProducts = await db.select({ code: products.code }).from(products);
-    const existingCodes = new Set(existingProducts.map((p) => p.code));
-    const productRows = [];
-    for (let i = 1; i <= 100; i += 1) {
-      const code = `PRD-${String(i).padStart(3, '0')}`;
-      if (existingCodes.has(code)) continue;
-      const nameIndex = (i - 1) % PRODUCT_NAMES.length;
-      const brandIndex = (i - 1) % PRODUCT_BRANDS.length;
-      const categoryIndex = (i - 1) % PRODUCT_CATEGORIES.length;
-      const unitIndex = (i - 1) % PRODUCT_UNITS.length;
-      productRows.push({
-        code,
-        name: `${PRODUCT_NAMES[nameIndex]} ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1 > 1 ? `Varian ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1}` : ''}`.trim(),
-        brand: PRODUCT_BRANDS[brandIndex],
-        category: PRODUCT_CATEGORIES[categoryIndex],
-        unit: PRODUCT_UNITS[unitIndex],
-        description: `Produk contoh ${code}`,
-        price: String(1500 + ((i * 1375) % 45000)),
-        stock: (i * 7) % 200,
-        isActive: i % 10 !== 0,
+      console.log('Seeding users...');
+      const passwordHash = await argonHash(SEED_PASSWORD, {
+        type: 2,
+        memoryCost: 65_536,
+        timeCost: 3,
+        parallelism: 1,
       });
-    }
-    if (productRows.length > 0) {
-      await db.insert(products).values(productRows);
-    }
+      console.warn(
+        'WARNING: seluruh user seed memakai password default ChangeMe!12345. Ganti lewat menu ubah password setelah login pertama.',
+      );
+      const userIdByUsername = new Map<string, number>();
+      for (const def of USER_DEFS) {
+        const [existing] = await db.select().from(users).where(eq(users.username, def.username)).limit(1);
+        let userId: number;
+        if (existing) {
+          userId = existing.id;
+        } else {
+          const [created] = await db
+            .insert(users)
+            .values({
+              name: def.name,
+              username: def.username,
+              email: `${def.username}@example.com`,
+              passwordHash,
+              isActive: true,
+            })
+            .returning({ id: users.id });
+          userId = created.id;
+        }
+        userIdByUsername.set(def.username, userId);
 
-    console.log('Seed selesai.');
+        const roleId = roleIdByCode.get(def.role);
+        // Idempotent: the seed defines exactly one role per seeded user.
+        await db.delete(userRoles).where(eq(userRoles.userId, userId));
+        if (roleId !== undefined) {
+          await db.insert(userRoles).values({ userId, roleId });
+        }
+      }
+
+      console.log('Seeding menus...');
+      const menuIdByCode = new Map<string, number>();
+      const existingMenus = await db.select().from(menus);
+      for (const def of existingMenus) {
+        menuIdByCode.set(def.code, def.id);
+      }
+
+      async function seedMenu(
+        def: MenuSeedNode,
+        parentId: number | null,
+      ): Promise<number> {
+        const permissionId =
+          'permission' in def && def.permission
+            ? permissionIdByCode.get(def.permission)
+            : undefined;
+        let menuId = menuIdByCode.get(def.code);
+        if (menuId === undefined) {
+          const [created] = await db
+            .insert(menus)
+            .values({
+              code: def.code,
+              name: def.name,
+              url: def.url,
+              icon: def.icon,
+              parentId,
+              permissionId: permissionId ?? null,
+              sortOrder: def.sortOrder,
+              isActive: true,
+            })
+            .returning({ id: menus.id });
+          menuId = created.id;
+          menuIdByCode.set(def.code, menuId);
+        } else {
+          await db
+            .update(menus)
+            .set({
+              name: def.name,
+              url: def.url,
+              icon: def.icon,
+              parentId,
+              permissionId: permissionId ?? null,
+              sortOrder: def.sortOrder,
+            })
+            .where(eq(menus.id, menuId));
+        }
+        if (def.children) {
+          for (const child of def.children) {
+            await seedMenu(child, menuId);
+          }
+        }
+        return menuId;
+      }
+      for (const def of MENU_DEFS) {
+        await seedMenu(def, null);
+      }
+
+      console.log('Backfilling audit columns...');
+      const superAdminId = userIdByUsername.get('superadmin') ?? null;
+      if (superAdminId !== null) {
+        await db
+          .update(users)
+          .set({ createdBy: superAdminId, updatedBy: superAdminId })
+          .where(isNull(users.createdBy));
+        await db
+          .update(roles)
+          .set({ createdBy: superAdminId, updatedBy: superAdminId })
+          .where(isNull(roles.createdBy));
+        await db
+          .update(permissions)
+          .set({ createdBy: superAdminId, updatedBy: superAdminId })
+          .where(isNull(permissions.createdBy));
+        await db
+          .update(menus)
+          .set({ createdBy: superAdminId, updatedBy: superAdminId })
+          .where(isNull(menus.createdBy));
+      }
+
+      console.log('Seeding products...');
+      const existingProducts = await db.select({ code: products.code }).from(products);
+      const existingCodes = new Set(existingProducts.map((p) => p.code));
+      const productRows = [];
+      for (let i = 1; i <= 100; i += 1) {
+        const code = `PRD-${String(i).padStart(3, '0')}`;
+        if (existingCodes.has(code)) continue;
+        const nameIndex = (i - 1) % PRODUCT_NAMES.length;
+        const brandIndex = (i - 1) % PRODUCT_BRANDS.length;
+        const categoryIndex = (i - 1) % PRODUCT_CATEGORIES.length;
+        const unitIndex = (i - 1) % PRODUCT_UNITS.length;
+        productRows.push({
+          code,
+          name: `${PRODUCT_NAMES[nameIndex]} ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1 > 1 ? `Varian ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1}` : ''}`.trim(),
+          brand: PRODUCT_BRANDS[brandIndex],
+          category: PRODUCT_CATEGORIES[categoryIndex],
+          unit: PRODUCT_UNITS[unitIndex],
+          description: `Produk contoh ${code}`,
+          price: String(1500 + ((i * 1375) % 45000)),
+          stock: (i * 7) % 200,
+          isActive: i % 10 !== 0,
+        });
+      }
+      if (productRows.length > 0) {
+        await db.insert(products).values(productRows);
+      }
+
+      console.log('Seed selesai.');
+    });
   } finally {
     await pool.end();
   }

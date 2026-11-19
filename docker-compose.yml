@@ -35,7 +35,6 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-nestjs_starter}
       DATABASE_SSL: 'false'
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMe!12345}
     command: ['node', 'dist/database/seed/seed.js']
 
   api:
@@ -63,7 +62,6 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
       TRUST_PROXY: ${TRUST_PROXY:-false}
-      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-ChangeMe!12345}
     ports:
       - '${API_PORT:-3000}:3000'
 
