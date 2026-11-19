@@ -150,6 +150,31 @@ describe('buildDataTableWhere', () => {
     );
   });
 
+  it('rejects operators that require a value when value is missing', () => {
+    for (const operator of [
+      'contains',
+      'startsWith',
+      'endsWith',
+      'equals',
+      'notEquals',
+      'gt',
+      'gte',
+      'lt',
+      'lte',
+      'in',
+      'notIn',
+    ]) {
+      expectValidationError(() =>
+        buildDataTableWhere(
+          query({
+            filters: JSON.stringify([{ id: 'name', value: { operator } }]),
+          }),
+          config,
+        ),
+      );
+    }
+  });
+
   it('rejects between without from and to', () => {
     expectValidationError(() =>
       buildDataTableWhere(

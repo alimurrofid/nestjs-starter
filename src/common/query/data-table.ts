@@ -112,17 +112,52 @@ const filterScalarSchema = z.union([
 
 const filterListSchema = z.array(filterScalarSchema).min(1).max(100);
 
+const VALUE_REQUIRED_OPERATORS = new Set<FilterOperator>([
+  'contains',
+  'startsWith',
+  'endsWith',
+  'equals',
+  'notEquals',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+  'in',
+  'notIn',
+]);
+
+const filterObjectSchema = z
+  .object({
+    operator: z.enum(FILTER_OPERATORS),
+    value: z.union([filterScalarSchema, filterListSchema]).optional(),
+    from: filterScalarSchema.optional(),
+    to: filterScalarSchema.optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.operator === 'between') {
+      if (value.from === undefined || value.to === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['from'],
+          message: 'Operator between membutuhkan from dan to.',
+        });
+      }
+      return;
+    }
+    if (VALUE_REQUIRED_OPERATORS.has(value.operator) && value.value === undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['value'],
+        message: `Operator ${value.operator} membutuhkan value.`,
+      });
+    }
+  });
+
 const filterValueSchema = z.union([
   filterScalarSchema,
   filterListSchema,
-  z
-    .object({
-      operator: z.enum(FILTER_OPERATORS),
-      value: z.union([filterScalarSchema, filterListSchema]).optional(),
-      from: filterScalarSchema.optional(),
-      to: filterScalarSchema.optional(),
-    })
-    .strict(),
+  filterObjectSchema,
 ]);
 
 const filtersSchema = z

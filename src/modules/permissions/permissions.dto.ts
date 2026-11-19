@@ -11,6 +11,7 @@ import {
   Length,
   Matches,
 } from 'class-validator';
+import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
 
@@ -31,20 +32,20 @@ export class CreatePermissionDto {
   @IsOptional()
   @IsString()
   @Length(1, 100)
-  group_name?: string;
+  group_name?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 2000)
-  description?: string;
+  description?: string | null;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }
 
 export class UpdatePermissionDto {
-  @IsOptional()
+  @OptionalField()
   @IsString()
   @Length(1, 150)
   name?: string;
@@ -52,14 +53,14 @@ export class UpdatePermissionDto {
   @IsOptional()
   @IsString()
   @Length(1, 100)
-  group_name?: string;
+  group_name?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 2000)
-  description?: string;
+  description?: string | null;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }

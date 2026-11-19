@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -12,8 +13,7 @@ import {
   Length,
   Matches,
 } from 'class-validator';
-
-const USERNAME_PATTERN = /^[a-z0-9._-]+$/;
+import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
 
 export class CreateUserDto {
   @IsString()
@@ -21,38 +21,39 @@ export class CreateUserDto {
   @Length(1, 100)
   name!: string;
 
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @Length(3, 50)
-  @Matches(USERNAME_PATTERN, {
-    message: 'Username hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  @Matches(/^[a-zA-Z0-9._]+$/, {
+    message: 'Username hanya boleh huruf, angka, underscore, dan titik.',
   })
   username!: string;
 
   @IsOptional()
   @IsEmail()
   @Length(3, 150)
-  email?: string;
+  email?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 30)
-  phone?: string;
+  phone?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 2000)
-  address?: string;
+  address?: string | null;
 
   @IsString()
   @Length(12, 255)
   password!: string;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 
-  @IsOptional()
+  @OptionalField()
   @IsArray()
   @ArrayMaxSize(50)
   @ArrayUnique()
@@ -61,44 +62,45 @@ export class CreateUserDto {
 }
 
 export class UpdateUserDto {
-  @IsOptional()
+  @OptionalField()
   @IsString()
   @Length(1, 100)
   name?: string;
 
-  @IsOptional()
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @OptionalField()
   @IsString()
   @Length(3, 50)
-  @Matches(USERNAME_PATTERN, {
-    message: 'Username hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  @Matches(/^[a-zA-Z0-9._]+$/, {
+    message: 'Username hanya boleh huruf, angka, underscore, dan titik.',
   })
   username?: string;
 
   @IsOptional()
   @IsEmail()
   @Length(3, 150)
-  email?: string;
+  email?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 30)
-  phone?: string;
+  phone?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 2000)
-  address?: string;
+  address?: string | null;
 
-  @IsOptional()
+  @OptionalField()
   @IsString()
   @Length(12, 255)
   password?: string;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 
-  @IsOptional()
+  @OptionalField()
   @IsArray()
   @ArrayMaxSize(50)
   @ArrayUnique()
@@ -114,4 +116,3 @@ export class BulkDeleteDto {
   @IsInt({ each: true })
   ids!: number[];
 }
-

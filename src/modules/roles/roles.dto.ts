@@ -11,6 +11,7 @@ import {
   Length,
   Matches,
 } from 'class-validator';
+import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
 
@@ -31,15 +32,15 @@ export class CreateRoleDto {
   @IsOptional()
   @IsString()
   @Length(1, 2000)
-  description?: string;
+  description?: string | null;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }
 
 export class UpdateRoleDto {
-  @IsOptional()
+  @OptionalField()
   @IsString()
   @Length(1, 100)
   name?: string;
@@ -47,9 +48,9 @@ export class UpdateRoleDto {
   @IsOptional()
   @IsString()
   @Length(1, 2000)
-  description?: string;
+  description?: string | null;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }

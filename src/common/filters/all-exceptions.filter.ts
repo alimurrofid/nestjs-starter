@@ -89,7 +89,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status = HttpStatus.CONFLICT;
         code = 'CONFLICT';
         message = 'Data masih dipakai oleh resource lain.';
-      } else if (pgCode === '23514' || pgCode === '22P02') {
+      } else if (pgCode === '23514' || pgCode === '22P02' || pgCode === '22003') {
         status = HttpStatus.UNPROCESSABLE_ENTITY;
         code = 'VALIDATION_ERROR';
         message = 'Data tidak valid.';

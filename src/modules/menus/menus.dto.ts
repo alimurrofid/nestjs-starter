@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -6,12 +7,15 @@ import {
   IsBoolean,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsOptional,
   IsString,
   Length,
   Matches,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
 
@@ -33,12 +37,12 @@ export class CreateMenuDto {
   @IsString()
   @Length(1, 255)
   @Matches(/^\//, { message: 'URL harus diawali dengan /.' })
-  url?: string;
+  url?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 50)
-  icon?: string;
+  icon?: string | null;
 
   @IsOptional()
   @IsInt()
@@ -48,18 +52,18 @@ export class CreateMenuDto {
   @IsInt()
   permission_id?: number | null;
 
-  @IsOptional()
+  @OptionalField()
   @IsInt()
   @Min(0)
   sort_order?: number;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }
 
 export class UpdateMenuDto {
-  @IsOptional()
+  @OptionalField()
   @IsString()
   @Length(1, 100)
   name?: string;
@@ -83,12 +87,12 @@ export class UpdateMenuDto {
   @IsInt()
   permission_id?: number | null;
 
-  @IsOptional()
+  @OptionalField()
   @IsInt()
   @Min(0)
   sort_order?: number;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }
@@ -115,5 +119,9 @@ export class ReorderMenusDto {
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(500)
+  @IsObject({ each: true })
+  @ArrayUnique((item: ReorderItemDto) => item.id)
+  @ValidateNested({ each: true })
+  @Type(() => ReorderItemDto)
   items!: ReorderItemDto[];
 }

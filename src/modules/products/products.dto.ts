@@ -10,8 +10,13 @@ import {
   IsOptional,
   IsString,
   Length,
+  Max,
   Min,
 } from 'class-validator';
+import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
+
+// PostgreSQL numeric(15,2): 13 integer digits and 2 decimal places.
+const MAX_PRICE = 9_999_999_999_999.99;
 
 export class CreateProductDto {
   @IsString()
@@ -27,43 +32,44 @@ export class CreateProductDto {
   @IsOptional()
   @IsString()
   @Length(1, 100)
-  brand?: string;
+  brand?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 100)
-  category?: string;
+  category?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 30)
-  unit?: string;
+  unit?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 5000)
-  description?: string;
+  description?: string | null;
 
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(MAX_PRICE)
   price!: number;
 
   @IsInt()
   @Min(0)
   stock!: number;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }
 
 export class UpdateProductDto {
-  @IsOptional()
+  @OptionalField()
   @IsString()
   @Length(1, 50)
   code?: string;
 
-  @IsOptional()
+  @OptionalField()
   @IsString()
   @Length(1, 150)
   name?: string;
@@ -71,34 +77,35 @@ export class UpdateProductDto {
   @IsOptional()
   @IsString()
   @Length(1, 100)
-  brand?: string;
+  brand?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 100)
-  category?: string;
+  category?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 30)
-  unit?: string;
+  unit?: string | null;
 
   @IsOptional()
   @IsString()
   @Length(1, 5000)
-  description?: string;
+  description?: string | null;
 
-  @IsOptional()
-  @IsNumber()
+  @OptionalField()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(MAX_PRICE)
   price?: number;
 
-  @IsOptional()
+  @OptionalField()
   @IsInt()
   @Min(0)
   stock?: number;
 
-  @IsOptional()
+  @OptionalField()
   @IsBoolean()
   is_active?: boolean;
 }
