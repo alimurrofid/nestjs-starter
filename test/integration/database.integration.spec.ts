@@ -1,0 +1,273 @@
+import { join } from 'node:path';
+import { JwtService } from '@nestjs/jwt';
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from '@testcontainers/postgresql';
+import { sql } from 'drizzle-orm';
+import {
+  drizzle,
+  type NodePgDatabase,
+} from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import { Pool } from 'pg';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { pgErrorCode } from '../../src/common/errors/pg-error.js';
+import type { DatabaseService } from '../../src/database/database.service.js';
+import * as schema from '../../src/database/schema/index.js';
+import { AuditService } from '../../src/modules/audit/audit.service.js';
+import { SessionService } from '../../src/modules/auth/session.service.js';
+import { TokenService } from '../../src/modules/auth/token.service.js';
+import { MenusService } from '../../src/modules/menus/menus.service.js';
+import { MenuService } from '../../src/modules/rbac/menu.service.js';
+import type { PermissionService } from '../../src/modules/rbac/permission.service.js';
+
+interface IdRow extends Record<string, unknown> {
+  id: number | string;
+}
+
+interface CodeRow extends Record<string, unknown> {
+  permission_code: string;
+}
+
+let container: StartedPostgreSqlContainer | undefined;
+let pool: Pool | undefined;
+let db: NodePgDatabase<typeof schema>;
+let fakeDatabase: DatabaseService;
+let menuService: MenuService;
+let menusService: MenusService;
+let sessions: SessionService;
+
+const migrationsFolder = join(
+  import.meta.dirname,
+  '..',
+  '..',
+  'src',
+  'database',
+  'migrations',
+);
+
+async function insertUser(username: string): Promise<number> {
+  const result = await db.execute<IdRow>(sql`
+    insert into m_users (name, username, password_hash)
+    values (${`User ${username}`}, ${username}, 'x')
+    returning id
+  `);
+  return Number(result.rows[0]!.id);
+}
+
+async function insertPermission(code: string): Promise<number> {
+  const result = await db.execute<IdRow>(sql`
+    insert into m_permissions (code, name)
+    values (${code}, ${code})
+    returning id
+  `);
+  return Number(result.rows[0]!.id);
+}
+
+async function insertRole(code: string, isSuperAdmin = false): Promise<number> {
+  const result = await db.execute<IdRow>(sql`
+    insert into m_roles (code, name, is_super_admin)
+    values (${code}, ${code}, ${isSuperAdmin})
+    returning id
+  `);
+  return Number(result.rows[0]!.id);
+}
+
+async function insertMenu(input: {
+  code: string;
+  name?: string;
+  url?: string | null;
+  parentId?: number | null;
+  permissionId?: number | null;
+  sortOrder?: number;
+  isActive?: boolean;
+}): Promise<number> {
+  const result = await db.execute<IdRow>(sql`
+    insert into m_menus (code, name, url, parent_id, permission_id, sort_order, is_active)
+    values (
+      ${input.code},
+      ${input.name ?? input.code},
+      ${input.url ?? null},
+      ${input.parentId ?? null},
+      ${input.permissionId ?? null},
+      ${input.sortOrder ?? 0},
+      ${input.isActive ?? true}
+    )
+    returning id
+  `);
+  return Number(result.rows[0]!.id);
+}
+
+describe('PostgreSQL integration', () => {
+  beforeAll(async () => {
+    const externalUrl = process.env.TEST_DATABASE_URL;
+    if (externalUrl) {
+      pool = new Pool({ connectionString: externalUrl });
+    } else {
+      container = await new PostgreSqlContainer('postgres:16-alpine').start();
+      pool = new Pool({ connectionString: container.getConnectionUri() });
+    }
+    db = drizzle(pool, { schema });
+    await migrate(db, { migrationsFolder });
+
+    fakeDatabase = { db } as unknown as DatabaseService;
+    const permissionService = {
+      getEffective: vi.fn(),
+    } as unknown as PermissionService;
+    menuService = new MenuService(fakeDatabase, permissionService);
+    menusService = new MenusService(
+      fakeDatabase,
+      { record: vi.fn() } as unknown as AuditService,
+      menuService,
+    );
+    sessions = new SessionService(
+      fakeDatabase,
+      new TokenService(new JwtService()),
+      new AuditService(fakeDatabase),
+    );
+  });
+
+  afterAll(async () => {
+    await pool?.end();
+    await container?.stop();
+  });
+
+  it('applies migrations and calculates effective permissions from the view', async () => {
+    const userId = await insertUser('ViewUser');
+    const roleId = await insertRole('view-role');
+    const rolePermissionId = await insertPermission('view.role');
+    const directPermissionId = await insertPermission('view.direct');
+
+    await db.execute(sql`
+      insert into r_user_roles (user_id, role_id) values (${userId}, ${roleId})
+    `);
+    await db.execute(sql`
+      insert into r_role_permissions (role_id, permission_id)
+      values (${roleId}, ${rolePermissionId})
+    `);
+    await db.execute(sql`
+      insert into r_user_permissions (user_id, permission_id, is_allow_permission)
+      values (${userId}, ${directPermissionId}, true)
+    `);
+
+    const result = await db.execute<CodeRow>(sql`
+      select permission_code
+      from v_user_effective_permissions
+      where user_id = ${userId}
+      order by permission_code
+    `);
+    expect(result.rows.map((row) => row.permission_code)).toEqual([
+      'view.direct',
+      'view.role',
+    ]);
+  });
+
+  it('enforces case-insensitive usernames and frees them after hard delete', async () => {
+    const firstId = await insertUser('CaseUser');
+
+    try {
+      await insertUser('caseuser');
+      throw new Error('Expected a unique violation');
+    } catch (error) {
+      expect(pgErrorCode(error)).toBe('23505');
+    }
+
+    await db.execute(sql`delete from m_users where id = ${firstId}`);
+    const recreatedId = await insertUser('caseuser');
+    expect(recreatedId).toBeGreaterThan(0);
+  });
+
+  it('rotates refresh sessions and revokes the family on reuse', async () => {
+    const userId = await insertUser('SessionUser');
+    const created = await sessions.createSession(userId, false);
+
+    const rotated = await sessions.rotateSession(created.refreshToken);
+    expect(rotated.next.sessionId).not.toBe(created.sessionId);
+    expect(rotated.session.revokedAt).not.toBeNull();
+
+    await expect(sessions.rotateSession(created.refreshToken)).rejects.toMatchObject({
+      status: 401,
+      code: 'TOKEN_REVOKED',
+    });
+
+    const familySession = await sessions.findById(rotated.next.sessionId);
+    expect(familySession?.revokedAt).not.toBeNull();
+  });
+
+  it('builds the menu tree with ancestors and excludes inactive subtrees', async () => {
+    const dashboardPermission = await insertPermission('menu.dashboard.view');
+    const parentPermission = await insertPermission('menu.parent.view');
+
+    const parentId = await insertMenu({
+      code: 'menu-parent',
+      permissionId: parentPermission,
+      sortOrder: 1,
+    });
+    const childId = await insertMenu({
+      code: 'menu-child',
+      url: '/menu-child',
+      parentId,
+      permissionId: dashboardPermission,
+      sortOrder: 1,
+    });
+    const inactiveParentId = await insertMenu({
+      code: 'menu-inactive-parent',
+      isActive: false,
+      sortOrder: 2,
+    });
+    await insertMenu({
+      code: 'menu-inactive-child',
+      url: '/inactive-child',
+      parentId: inactiveParentId,
+      permissionId: dashboardPermission,
+      sortOrder: 1,
+    });
+
+    const permissionService = {
+      getEffective: vi.fn().mockResolvedValue({
+        permissions: ['menu.dashboard.view'],
+        permissionIds: [dashboardPermission],
+        isSuperAdmin: false,
+      }),
+    } as unknown as PermissionService;
+    const service = new MenuService(fakeDatabase, permissionService);
+
+    const userTree = await service.treeForUser(1);
+    const userFlat = JSON.stringify(userTree);
+    expect(userFlat).toContain('menu-parent');
+    expect(userFlat).toContain('menu-child');
+    expect(userFlat).not.toContain('menu-inactive');
+    expect(childId).toBeGreaterThan(0);
+
+    const activeAdminTree = await service.treeForAdmin(false);
+    expect(JSON.stringify(activeAdminTree)).not.toContain('menu-inactive');
+
+    const allAdminTree = await service.treeForAdmin(true);
+    expect(JSON.stringify(allAdminTree)).toContain('menu-inactive-parent');
+    expect(JSON.stringify(allAdminTree)).toContain('menu-inactive-child');
+  });
+
+  it('deletes a menu subtree in one transaction', async () => {
+    const parentId = await insertMenu({ code: 'delete-parent' });
+    await insertMenu({
+      code: 'delete-child',
+      parentId,
+      url: '/delete-child',
+    });
+
+    await menusService.remove(parentId, {
+      id: 1,
+      sessionId: '00000000-0000-4000-8000-000000000000',
+      username: 'tester',
+      name: 'Tester',
+    });
+
+    const result = await db.execute<{ count: number }>(sql`
+      select count(*)::int as count
+      from m_menus
+      where code in ('delete-parent', 'delete-child')
+    `);
+    expect(Number(result.rows[0]!.count)).toBe(0);
+  });
+});

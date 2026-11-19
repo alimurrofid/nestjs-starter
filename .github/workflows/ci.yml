@@ -29,7 +29,6 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/nestjs_starter
       JWT_ACCESS_SECRET: ci-access-secret-not-for-production-0000
       CSRF_SECRET: ci-csrf-secret-not-for-production-00000000
-      SEED_ADMIN_PASSWORD: ChangeMe!12345
 
     steps:
       - uses: actions/checkout@v4
@@ -50,7 +49,21 @@ jobs:
       - run: pnpm db:seed
       - run: pnpm test:e2e
       - run: pnpm openapi:export
+      - run: git diff --exit-code -- contract/openapi.json
       - run: pnpm openapi:lint
       - run: pnpm contract:test
+      - name: Schemathesis contract test
+        run: |
+          pnpm start:prod &
+          API_PID=$!
+          trap 'kill $API_PID' EXIT
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/api/v1/health >/dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          pnpm contract:schemathesis
+      - run: pnpm test:integration
       - run: pnpm audit --audit-level=high
       - run: docker build -t starter-api:ci .

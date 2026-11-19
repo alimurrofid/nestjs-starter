@@ -25,6 +25,7 @@
     "test:cov": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "test:integration": "vitest run --config ./vitest.config.integration.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:test": "drizzle-kit migrate",
@@ -32,7 +33,8 @@
     "db:seed": "tsx src/database/seed/seed.ts",
     "openapi:export": "nest build && node dist/scripts/export-openapi.js",
     "openapi:lint": "nest build && node dist/scripts/validate-openapi.js",
-    "contract:test": "vitest run test/contract.spec.ts"
+    "contract:test": "vitest run test/contract.spec.ts",
+    "contract:schemathesis": "bash scripts/run-schemathesis.sh"
   },
   "dependencies": {
     "@nestjs/common": "^12.4.0",
@@ -61,6 +63,7 @@
     "@nestjs/schematics": "^12.0.0",
     "@nestjs/testing": "^12.4.0",
     "@swc/core": "^1.16.22",
+    "@testcontainers/postgresql": "^12.2.1",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.0",
     "@types/node": "^24.0.0",
@@ -72,6 +75,7 @@
     "prettier": "^3.4.2",
     "source-map-support": "^0.5.21",
     "supertest": "^7.0.0",
+    "testcontainers": "^12.2.1",
     "tslib": "^2.8.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.2",

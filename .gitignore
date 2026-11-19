@@ -30,3 +30,5 @@
 
 # test coverage
 coverage/
+/schema-coverage.html
+schemathesis-api.log

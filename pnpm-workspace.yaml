@@ -1,3 +1,9 @@
 allowBuilds:
   argon2: true
   esbuild: true
+  '@swc/core': true
+ignoredBuiltDependencies:
+  - '@scarf/scarf'
+  - cpu-features
+  - protobufjs
+  - ssh2
