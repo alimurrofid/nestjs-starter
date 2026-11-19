@@ -54,6 +54,7 @@ export function buildOpenApiDocument(app: INestApplication) {
     new DocumentBuilder()
       .setTitle('Starter API')
       .setVersion('1.0.0')
+      .setOpenAPIVersion('3.1.0')
       .setDescription(
         'Kontrak HTTP backend starter. Envelope sukses dan error mengikuti API-CONTRACT.',
       )
