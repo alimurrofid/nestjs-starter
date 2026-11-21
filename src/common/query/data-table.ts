@@ -4,6 +4,7 @@ import {
   desc,
   or,
   type SQL,
+  type SQLWrapper,
   sql,
 } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
@@ -55,6 +56,8 @@ export interface DataTableConfig {
   searchable: PgColumn[];
   sortable: Record<string, PgColumn>;
   filterable: Record<string, PgColumn>;
+  /** Custom SQL expressions for filters that are not direct columns (for example joined relations). */
+  customFilters?: Record<string, SQL>;
   defaultSort: string;
   defaultDir?: 'asc' | 'desc';
   tieBreaker: PgColumn;
@@ -135,6 +138,17 @@ const filterObjectSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.operator === 'blank' || value.operator === 'notBlank') {
+      if (value.value !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['value'],
+          message: `Operator ${value.operator} tidak menerima value.`,
+        });
+      }
+      return;
+    }
+
     if (value.operator === 'between') {
       if (value.from === undefined || value.to === undefined) {
         ctx.addIssue({
@@ -143,13 +157,68 @@ const filterObjectSchema = z
           message: 'Operator between membutuhkan from dan to.',
         });
       }
+      if (Array.isArray(value.from) || Array.isArray(value.to)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['from'],
+          message: 'Operator between hanya menerima scalar from/to.',
+        });
+      }
+      if (value.value !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['value'],
+          message: 'Operator between memakai from/to, bukan value.',
+        });
+      }
       return;
     }
+
+    if (value.operator === 'in' || value.operator === 'notIn') {
+      if (!Array.isArray(value.value)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['value'],
+          message: `Operator ${value.operator} membutuhkan array value.`,
+        });
+      }
+      return;
+    }
+
+    const stringOperators = new Set<FilterOperator>(['contains', 'startsWith', 'endsWith']);
+    if (stringOperators.has(value.operator) && typeof value.value !== 'string') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['value'],
+        message: `Operator ${value.operator} membutuhkan value string.`,
+      });
+      return;
+    }
+
     if (VALUE_REQUIRED_OPERATORS.has(value.operator) && value.value === undefined) {
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
         message: `Operator ${value.operator} membutuhkan value.`,
+      });
+      return;
+    }
+
+    if (Array.isArray(value.value)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['value'],
+        message: `Operator ${value.operator} membutuhkan value scalar.`,
+      });
+      return;
+    }
+
+    const comparisonOperators = new Set<FilterOperator>(['gt', 'gte', 'lt', 'lte']);
+    if (comparisonOperators.has(value.operator) && (value.value === null || typeof value.value === 'boolean')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['value'],
+        message: `Operator ${value.operator} membutuhkan value numerik atau string.`,
       });
     }
   });
@@ -207,14 +276,17 @@ function parseFilters(raw: string | undefined, config: DataTableConfig): Filter[
   }
 
   return parsed.data.map((filter) => {
-    if (!Object.hasOwn(config.filterable, filter.id)) {
+    const allowed =
+      Object.hasOwn(config.filterable, filter.id) ||
+      Object.hasOwn(config.customFilters ?? {}, filter.id);
+    if (!allowed) {
       throw invalid(`Filter "${filter.id}" tidak diizinkan.`);
     }
     return { id: filter.id, value: filter.value as FilterValue };
   });
 }
 
-function buildFilterCondition(column: PgColumn, value: FilterValue): SQL {
+function buildFilterCondition(column: SQLWrapper, value: FilterValue): SQL {
   let operator: FilterOperator;
   let scalar: FilterScalar | FilterScalar[] | undefined;
   let from: FilterScalar | undefined;
@@ -315,7 +387,9 @@ export function buildDataTableWhere(
   }
 
   for (const filter of parseFilters(query.filters, config)) {
-    conditions.push(buildFilterCondition(config.filterable[filter.id], filter.value));
+    const expression =
+      config.customFilters?.[filter.id] ?? config.filterable[filter.id];
+    conditions.push(buildFilterCondition(expression, filter.value));
   }
 
   const present = conditions.filter((condition): condition is SQL => Boolean(condition));

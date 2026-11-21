@@ -42,6 +42,14 @@ export class CreateRoleDto {
 export class UpdateRoleDto {
   @OptionalField()
   @IsString()
+  @Length(3, 50)
+  @Matches(CODE_PATTERN, {
+    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  })
+  code?: string;
+
+  @OptionalField()
+  @IsString()
   @Length(1, 100)
   name?: string;
 

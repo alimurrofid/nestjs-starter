@@ -25,6 +25,7 @@ export class AccessController {
   @RequirePermissions('settings.role-permissions.view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'rolePermissions.list' })
+  @ResponseMessage('Data berhasil diambil.')
   listRolePermissions() {
     return this.access.listRolePermissions();
   }
@@ -46,6 +47,7 @@ export class AccessController {
   @RequirePermissions('settings.user-access.view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'userAccess.list' })
+  @ResponseMessage('Data berhasil diambil.')
   listUserAccess(@Query() query: DataTableQueryDto) {
     return this.access.listUserAccess(query);
   }

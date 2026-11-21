@@ -30,6 +30,7 @@ export class UsersController {
   @RequirePermissions('settings.users.view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'users.list' })
+  @ResponseMessage('Data berhasil diambil.')
   list(@Query() query: DataTableQueryDto) {
     return this.users.list(query);
   }

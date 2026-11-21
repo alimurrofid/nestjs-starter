@@ -22,6 +22,27 @@
       "when": 1795001047380,
       "tag": "0002_wealthy_abomination",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795241317548,
+      "tag": "0003_worthless_husk",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795241333511,
+      "tag": "0004_sparkling_shape",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795241343475,
+      "tag": "0005_user_access_views",
+      "breakpoints": true
     }
   ]
 }

@@ -47,6 +47,14 @@ export class CreatePermissionDto {
 export class UpdatePermissionDto {
   @OptionalField()
   @IsString()
+  @Length(3, 100)
+  @Matches(CODE_PATTERN, {
+    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  })
+  code?: string;
+
+  @OptionalField()
+  @IsString()
   @Length(1, 150)
   name?: string;
 

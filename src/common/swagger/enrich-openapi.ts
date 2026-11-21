@@ -367,7 +367,7 @@ const USER_DETAIL_EXAMPLE = {
   ...USER_EXAMPLE,
   roles: [{ id: 1, code: 'super-admin', name: 'Super Admin' }],
   direct_permissions: [],
-  effective_permissions: ['dashboard.view', 'master.products.view'],
+  effective_permissions: ['dashboard.view', 'products.view'],
 };
 
 const ROLE_EXAMPLE = {
@@ -421,12 +421,12 @@ const PERMISSION_EXAMPLE = {
 
 const PRODUCT_EXAMPLE = {
   id: 1,
-  code: 'PRD-001',
+  code: 'SKU-001',
   name: 'Indomie Goreng',
   brand: 'Indofood',
   category: 'Makanan Instan',
   unit: 'pcs',
-  description: 'Produk contoh PRD-001',
+  description: 'Produk contoh SKU-001',
   price: 3500,
   stock: 100,
   is_active: true,
@@ -461,7 +461,7 @@ const USER_ACCESS_EXAMPLE = {
 
 const AUTH_CONTEXT_EXAMPLE = {
   user: USER_EXAMPLE,
-  permissions: ['dashboard.view', 'master.products.view'],
+  permissions: ['dashboard.view', 'products.view'],
   menus: [MENU_EXAMPLE],
 };
 

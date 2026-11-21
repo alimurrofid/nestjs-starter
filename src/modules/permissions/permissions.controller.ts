@@ -34,6 +34,7 @@ export class PermissionsController {
   @RequirePermissions('settings.permissions.view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'permissions.list' })
+  @ResponseMessage('Data berhasil diambil.')
   list(@Query() query: DataTableQueryDto) {
     return this.permissions.list(query);
   }

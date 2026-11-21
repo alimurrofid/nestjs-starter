@@ -1,7 +1,7 @@
 {
-  "name": "nest-typescript-starter",
+  "name": "nestjs-starter",
   "version": "1.0.0",
-  "description": "Nest TypeScript starter repository",
+  "description": "NestJS 12 modular-monolith API starter with cookie auth, RBAC, Drizzle, PostgreSQL, and OpenAPI.",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -28,6 +28,8 @@
     "test:integration": "vitest run --config ./vitest.config.integration.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrate:fresh": "tsx src/scripts/migrate-fresh.ts",
+    "db:migrate:fresh:seed": "pnpm db:migrate:fresh && pnpm db:seed",
     "db:migrate:test": "drizzle-kit migrate",
     "db:migrate:prod": "node dist/scripts/migrate.js",
     "db:seed": "tsx src/database/seed/seed.ts",
@@ -82,5 +84,18 @@
     "unplugin-swc": "^2.0.0",
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^4.1.2"
+  },
+  "author": {
+    "name": "alimurrofid",
+    "email": "alimurrofid77@gmail.com",
+    "url": "https://github.com/alimurrofid"
+  },
+  "homepage": "https://github.com/alimurrofid/nestjs-starter",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/alimurrofid/nestjs-starter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/alimurrofid/nestjs-starter/issues"
   }
 }

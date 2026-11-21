@@ -65,6 +65,14 @@ export class CreateMenuDto {
 export class UpdateMenuDto {
   @OptionalField()
   @IsString()
+  @Length(2, 50)
+  @Matches(CODE_PATTERN, {
+    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  })
+  code?: string;
+
+  @OptionalField()
+  @IsString()
   @Length(1, 100)
   name?: string;
 

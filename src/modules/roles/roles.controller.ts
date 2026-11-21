@@ -30,6 +30,7 @@ export class RolesController {
   @RequirePermissions('settings.roles.view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'roles.list' })
+  @ResponseMessage('Data berhasil diambil.')
   list(@Query() query: DataTableQueryDto) {
     return this.roles.list(query);
   }

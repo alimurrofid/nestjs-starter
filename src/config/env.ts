@@ -35,6 +35,8 @@ const envSchema = z
     OBSERVE_APP_KEY: z.string().optional(),
     OBSERVE_APP_SECRET: z.string().optional(),
     LOG_LEVEL: z.string().default('debug'),
+    AUDIT_LOG_DIR: z.string().min(1).default('storage/logs'),
+    AUDIT_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(14),
   })
   .superRefine((value, ctx) => {
     if (value.NODE_ENV !== 'production') return;

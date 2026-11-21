@@ -16,7 +16,7 @@ import { AccessService } from './access.service.js';
 
 function chain(rows: unknown[]) {
   const builder: Record<string, unknown> = {};
-  for (const method of ['from', 'innerJoin', 'where', 'orderBy', 'limit', 'groupBy']) {
+  for (const method of ['from', 'innerJoin', 'where', 'orderBy', 'limit', 'groupBy', 'for']) {
     builder[method] = vi.fn(() => builder);
   }
   // oxlint-disable-next-line unicorn/no-thenable -- thenable mock for Drizzle query chains
@@ -52,7 +52,17 @@ function fakeDatabase(select: ReturnType<typeof vi.fn>, execute: ReturnType<type
 
 function writeChain() {
   const builder: Record<string, unknown> = {};
-  for (const method of ['delete', 'insert', 'values', 'where', 'returning', 'set']) {
+  for (const method of [
+    'select',
+    'delete',
+    'insert',
+    'values',
+    'where',
+    'returning',
+    'set',
+    'for',
+    'onConflictDoNothing',
+  ]) {
     builder[method] = vi.fn(() => builder);
   }
   // oxlint-disable-next-line unicorn/no-thenable -- thenable mock for Drizzle query chains
@@ -64,8 +74,10 @@ function writeChain() {
 function transactionalDatabase(
   select: ReturnType<typeof vi.fn>,
   transaction?: ReturnType<typeof vi.fn>,
+  txSelect?: ReturnType<typeof vi.fn>,
 ): DatabaseService {
   const tx = writeChain();
+  if (txSelect) tx.select = txSelect;
   return {
     db: {
       select,
@@ -99,7 +111,7 @@ describe('AccessService', () => {
     const execute = vi.fn().mockResolvedValue({
       rows: [
         { user_id: 1, permission_code: 'dashboard.view' },
-        { user_id: 1, permission_code: 'master.products.view' },
+        { user_id: 1, permission_code: 'products.view' },
       ],
     });
     const getEffectivePermissions = vi.fn();
@@ -121,7 +133,7 @@ describe('AccessService', () => {
     expect(getEffectivePermissions).not.toHaveBeenCalled();
     expect(result.rows[0]?.effective_permissions).toEqual([
       'dashboard.view',
-      'master.products.view',
+      'products.view',
     ]);
   });
 
@@ -181,8 +193,14 @@ describe('AccessService', () => {
     const permissionService = {
       invalidateUsersWithRole: vi.fn(),
     } as unknown as PermissionService;
+    const txSelect = vi
+      .fn()
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(
+        chain([{ permissionId: 5 }, { permissionId: 1 }]),
+      );
     const service = new AccessService(
-      transactionalDatabase(select),
+      transactionalDatabase(select, undefined, txSelect),
       { record: vi.fn() } as unknown as AuditService,
       permissionService,
     );
@@ -190,7 +208,61 @@ describe('AccessService', () => {
     const result = await service.setRolePermissions(2, { permissions: [5, 1] }, actor());
 
     expect(result.permission_ids).toEqual([1, 5]);
+    expect(permissionService.invalidateUsersWithRole).not.toHaveBeenCalled();
+  });
+
+  it('reconciles only added and removed role permissions', async () => {
+    const role = {
+      id: 2,
+      code: 'admin',
+      name: 'Admin',
+      description: null,
+      isActive: true,
+      isSuperAdmin: false,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(chain([role]))
+      .mockReturnValueOnce(
+        chain([
+          { id: 1, isActive: true },
+          { id: 4, isActive: true },
+        ]),
+      )
+      .mockReturnValueOnce(chain([{ count: 3 }]));
+    const txSelect = vi
+      .fn()
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(
+        chain([{ permissionId: 1 }, { permissionId: 2 }]),
+      );
+    const tx = writeChain();
+    tx.select = txSelect;
+    const permissionService = {
+      invalidateUsersWithRole: vi.fn(),
+    } as unknown as PermissionService;
+    const service = new AccessService(
+      {
+        db: {
+          select,
+          execute: vi.fn(),
+          transaction: vi.fn(async (callback: (executor: unknown) => unknown) =>
+            callback(tx),
+          ),
+        },
+      } as unknown as DatabaseService,
+      { record: vi.fn() } as unknown as AuditService,
+      permissionService,
+    );
+
+    const result = await service.setRolePermissions(2, { permissions: [1, 4] }, actor());
+
+    expect(result.permission_ids).toEqual([1, 4]);
     expect(permissionService.invalidateUsersWithRole).toHaveBeenCalledWith(2);
+    expect(tx.delete).toHaveBeenCalled();
+    expect(tx.insert).toHaveBeenCalled();
   });
 
   it('replaces user access in a transaction', async () => {
@@ -215,8 +287,13 @@ describe('AccessService', () => {
       getEffectivePermissions: vi.fn().mockResolvedValue(['dashboard.view']),
       invalidate: vi.fn(),
     } as unknown as PermissionService;
+    const txSelect = vi
+      .fn()
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([{ roleId: 2 }]))
+      .mockReturnValueOnce(chain([{ permissionId: 5 }]));
     const service = new AccessService(
-      transactionalDatabase(select),
+      transactionalDatabase(select, undefined, txSelect),
       { record: vi.fn() } as unknown as AuditService,
       permissionService,
     );

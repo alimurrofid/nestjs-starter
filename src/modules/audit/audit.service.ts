@@ -1,7 +1,8 @@
+import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Request } from 'express';
-import { DatabaseService } from '../../database/database.service.js';
-import { auditLogs } from '../../database/schema/index.js';
+import { env } from '../../config/env.js';
 import { requestContext } from '../../common/request-context/request-context.js';
 
 export interface AuditEvent {
@@ -12,32 +13,98 @@ export interface AuditEvent {
   before?: unknown;
   after?: unknown;
   request?: Request;
+  /** Optional explicit handler override, e.g. `ProductsController@create`. */
+  handler?: string;
 }
+
+interface AuditLogEntry {
+  timestamp: string;
+  level: 'info';
+  handler: string;
+  action: string;
+  actor_user_id: number | null;
+  entity_type: string;
+  entity_id: string | null;
+  before: unknown;
+  after: unknown;
+  request_id: string | null;
+  ip: string | null;
+  user_agent: string | null;
+}
+
+type RequestWithAuditContext = Request & {
+  requestId?: string;
+  auditHandler?: string;
+};
 
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
-
-  constructor(private readonly database: DatabaseService) {}
+  private readonly directory = resolve(process.cwd(), env.AUDIT_LOG_DIR);
+  private readonly retentionDays = env.AUDIT_LOG_RETENTION_DAYS;
+  private writeQueue: Promise<void> = Promise.resolve();
+  private currentFileName: string | null = null;
 
   async record(event: AuditEvent): Promise<void> {
-    const request = event.request ?? requestContext.getStore();
-    try {
-      await this.database.db.insert(auditLogs).values({
-        actorUserId: event.actorUserId ?? null,
-        action: event.action,
-        entityType: event.entityType,
-        entityId: event.entityId === null || event.entityId === undefined ? null : String(event.entityId),
-        before: event.before ?? null,
-        after: event.after ?? null,
-        ipAddress: request?.ip ?? null,
-        userAgent: request?.get('user-agent') ?? null,
-        requestId:
-          (request as (Request & { requestId?: string }) | undefined)?.requestId ?? null,
+    const request = (event.request ?? requestContext.getStore()) as
+      | RequestWithAuditContext
+      | undefined;
+
+    const entry: AuditLogEntry = {
+      timestamp: new Date().toISOString(),
+      level: 'info',
+      handler: event.handler ?? request?.auditHandler ?? `System@${event.action}`,
+      action: event.action,
+      actor_user_id: event.actorUserId ?? null,
+      entity_type: event.entityType,
+      entity_id:
+        event.entityId === null || event.entityId === undefined
+          ? null
+          : String(event.entityId),
+      before: event.before ?? null,
+      after: event.after ?? null,
+      request_id: request?.requestId ?? null,
+      ip: request?.ip ?? null,
+      user_agent: request?.get?.('user-agent') ?? null,
+    };
+
+    this.writeQueue = this.writeQueue
+      .then(() => this.write(entry))
+      .catch((error: unknown) => {
+        // Audit must not turn a successful business operation into a failure.
+        this.logger.warn(`Failed to write audit log: ${String(error)}`);
       });
-    } catch (error) {
-      // Audit must not turn a successful business operation into a failure.
-      this.logger.warn(`Failed to write audit log: ${String(error)}`);
+
+    await this.writeQueue;
+  }
+
+  private async write(entry: AuditLogEntry): Promise<void> {
+    await mkdir(this.directory, { recursive: true });
+    const fileName = `audit-${entry.timestamp.slice(0, 10)}.log`;
+
+    if (this.currentFileName !== fileName) {
+      this.currentFileName = fileName;
+      await this.removeExpiredFiles();
     }
+
+    const message = `[${entry.timestamp}] local.INFO: ${entry.handler} ${entry.action}`;
+    await appendFile(join(this.directory, fileName), `${message} ${JSON.stringify(entry)}\n`, 'utf8');
+  }
+
+  private async removeExpiredFiles(): Promise<void> {
+    const cutoff = Date.now() - this.retentionDays * 24 * 60 * 60 * 1000;
+    const files = await readdir(this.directory).catch(() => [] as string[]);
+
+    await Promise.all(
+      files
+        .filter((file) => /^audit-\d{4}-\d{2}-\d{2}\.log$/.test(file))
+        .map(async (file) => {
+          const datePart = file.slice('audit-'.length, 'audit-'.length + 10);
+          const fileTime = Date.parse(`${datePart}T00:00:00.000Z`);
+          if (!Number.isNaN(fileTime) && fileTime < cutoff) {
+            await unlink(join(this.directory, file)).catch(() => undefined);
+          }
+        }),
+    );
   }
 }

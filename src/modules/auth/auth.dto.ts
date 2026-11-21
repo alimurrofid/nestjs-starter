@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, Length, Matches } from 'class-validator';
 import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
@@ -13,6 +14,7 @@ export class LoginDto {
   @Length(1, 255)
   password!: string;
 
+  @ApiPropertyOptional({ default: false })
   @OptionalField()
   @IsBoolean()
   remember: boolean = false;

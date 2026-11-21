@@ -58,7 +58,7 @@ describe('API (e2e)', () => {
       .post('/api/v1/auth/login')
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', token)
-      .send({ username: 'superadmin', password: 'ChangeMe!12345' })
+      .send({ username: 'superadmin', password: 'password' })
       .expect(200);
 
     expect(login.body.data.user.username).toBe('superadmin');

@@ -35,6 +35,7 @@ const TABLE_CONFIG: DataTableConfig = {
   filterable: {
     code: roles.code,
     name: roles.name,
+    description: roles.description,
     is_active: roles.isActive,
   },
   defaultSort: 'name',
@@ -182,6 +183,7 @@ export class RolesService {
     if (!current) throw notFound();
 
     const hasUpdate =
+      dto.code !== undefined ||
       dto.name !== undefined ||
       dto.description !== undefined ||
       dto.is_active !== undefined;
@@ -190,6 +192,7 @@ export class RolesService {
     }
 
     const updates: Partial<typeof roles.$inferInsert> = { updatedBy: actor.id };
+    if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
     if (dto.description !== undefined) updates.description = dto.description || null;
     if (dto.is_active !== undefined) {
@@ -199,11 +202,20 @@ export class RolesService {
       updates.isActive = dto.is_active;
     }
 
-    const [row] = await this.database.db
-      .update(roles)
-      .set(updates)
-      .where(eq(roles.id, id))
-      .returning();
+    let row: typeof roles.$inferSelect | undefined;
+    try {
+      [row] = await this.database.db
+        .update(roles)
+        .set(updates)
+        .where(eq(roles.id, id))
+        .returning();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw conflict('Code role sudah digunakan.', 'code');
+      }
+      throw error;
+    }
+    if (!row) throw notFound();
 
     if (updates.isActive !== undefined) {
       await this.permissionService.invalidateUsersWithRole(id);

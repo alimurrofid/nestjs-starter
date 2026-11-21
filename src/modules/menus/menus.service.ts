@@ -199,6 +199,7 @@ export class MenusService {
     const { row: current, permissionCode: currentPermissionCode } =
       await this.findRowWithPermission(id);
     const hasUpdate =
+      dto.code !== undefined ||
       dto.name !== undefined ||
       dto.url !== undefined ||
       dto.icon !== undefined ||
@@ -218,6 +219,7 @@ export class MenusService {
     }
 
     const updates: Partial<typeof menus.$inferInsert> = { updatedBy: actor.id };
+    if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
     if (dto.url !== undefined) updates.url = dto.url || null;
     if (dto.icon !== undefined) updates.icon = dto.icon || null;
@@ -226,11 +228,20 @@ export class MenusService {
     if (dto.sort_order !== undefined) updates.sortOrder = dto.sort_order;
     if (dto.is_active !== undefined) updates.isActive = dto.is_active;
 
-    const [row] = await this.database.db
-      .update(menus)
-      .set(updates)
-      .where(eq(menus.id, id))
-      .returning();
+    let row: typeof menus.$inferSelect | undefined;
+    try {
+      [row] = await this.database.db
+        .update(menus)
+        .set(updates)
+        .where(eq(menus.id, id))
+        .returning();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw conflict('Code menu sudah digunakan.', 'code');
+      }
+      throw error;
+    }
+    if (!row) throw notFound();
     await this.audit.record({
       actorUserId: actor.id,
       action: 'menu.update',

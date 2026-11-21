@@ -32,3 +32,6 @@
 coverage/
 /schema-coverage.html
 schemathesis-api.log
+
+# audit logs
+/storage/logs/

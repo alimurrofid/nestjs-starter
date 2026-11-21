@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import { describe, expect, it, vi } from 'vitest';
-import type { SQL } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { users } from '../../database/schema/index.js';
 import type { Database } from '../../database/database.service.js';
@@ -86,6 +86,27 @@ describe('buildDataTableWhere', () => {
         buildDataTableWhere(query({ filters: JSON.stringify([{ id, value: 'x' }]) }), config),
       );
     }
+  });
+
+  it('supports custom SQL filters for joined values', () => {
+    const customConfig: DataTableConfig = {
+      ...config,
+      customFilters: {
+        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.id = ur.role_id where ur.user_id = ${users.id})`,
+      },
+    };
+    const where = buildDataTableWhere(
+      query({
+        filters: JSON.stringify([
+          { id: 'roles', value: { operator: 'contains', value: 'admin' } },
+        ]),
+      }),
+      customConfig,
+    );
+    expect(where).toBeDefined();
+    const compiled = compile(where!);
+    expect(compiled.sql).toContain('string_agg');
+    expect(compiled.params).toContain('%admin%');
   });
 
   it('rejects filters outside the allowlist', () => {

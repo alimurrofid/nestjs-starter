@@ -25,7 +25,7 @@ describe('PermissionService', () => {
     const execute = vi.fn().mockResolvedValue({
       rows: [
         { permission_id: 1, permission_code: 'dashboard.view' },
-        { permission_id: 2, permission_code: 'master.products.view' },
+        { permission_id: 2, permission_code: 'products.view' },
       ],
     });
     const service = serviceWith(select, execute);
@@ -34,7 +34,7 @@ describe('PermissionService', () => {
     const second = await service.getEffective(1);
 
     expect(first).toEqual({
-      permissions: ['dashboard.view', 'master.products.view'],
+      permissions: ['dashboard.view', 'products.view'],
       permissionIds: [1, 2],
       isSuperAdmin: false,
     });
@@ -53,7 +53,7 @@ describe('PermissionService', () => {
       .mockReturnValueOnce(chain([{ id: 1 }]))
       .mockReturnValueOnce(
         chain([
-          { id: 2, code: 'master.products.view' },
+          { id: 2, code: 'products.view' },
           { id: 1, code: 'dashboard.view' },
         ]),
       );
@@ -63,7 +63,7 @@ describe('PermissionService', () => {
     const result = await service.getEffective(1);
 
     expect(result.isSuperAdmin).toBe(true);
-    expect(result.permissions).toEqual(['dashboard.view', 'master.products.view']);
+    expect(result.permissions).toEqual(['dashboard.view', 'products.view']);
     expect(result.permissionIds).toEqual([2, 1]);
     expect(execute).not.toHaveBeenCalled();
   });

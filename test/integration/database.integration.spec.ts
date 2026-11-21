@@ -124,7 +124,7 @@ describe('PostgreSQL integration', () => {
     sessions = new SessionService(
       fakeDatabase,
       new TokenService(new JwtService()),
-      new AuditService(fakeDatabase),
+      new AuditService(),
     );
   });
 
@@ -147,13 +147,13 @@ describe('PostgreSQL integration', () => {
       values (${roleId}, ${rolePermissionId})
     `);
     await db.execute(sql`
-      insert into r_user_permissions (user_id, permission_id, is_allow_permission)
-      values (${userId}, ${directPermissionId}, true)
+      insert into r_user_permissions (user_id, permission_id)
+      values (${userId}, ${directPermissionId})
     `);
 
     const result = await db.execute<CodeRow>(sql`
       select permission_code
-      from v_user_effective_permissions
+      from v_user_permissions
       where user_id = ${userId}
       order by permission_code
     `);
@@ -163,23 +163,54 @@ describe('PostgreSQL integration', () => {
     ]);
   });
 
+  it('creates pivot rows with stable ids and audit columns', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const userId = await insertUser(`pivotuser-${suffix}`);
+    const roleId = await insertRole(`pivot-role-${suffix}`);
+
+    const inserted = await db.execute<{
+      id: number | string;
+      updated_at: Date | string;
+    }>(sql`
+      insert into r_user_roles (user_id, role_id)
+      values (${userId}, ${roleId})
+      returning id, updated_at
+    `);
+    const row = inserted.rows[0];
+    expect(Number(row?.id)).toBeGreaterThan(0);
+    expect(row?.updated_at).toBeTruthy();
+
+    let duplicateCode: string | undefined;
+    try {
+      await db.execute(sql`
+        insert into r_user_roles (user_id, role_id)
+        values (${userId}, ${roleId})
+      `);
+    }
+    catch (error) {
+      duplicateCode = pgErrorCode(error);
+    }
+    expect(duplicateCode).toBe('23505');
+  });
+
   it('enforces case-insensitive usernames and frees them after hard delete', async () => {
-    const firstId = await insertUser('CaseUser');
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const firstId = await insertUser(`CaseUser-${suffix}`);
 
     try {
-      await insertUser('caseuser');
+      await insertUser(`caseuser-${suffix}`);
       throw new Error('Expected a unique violation');
     } catch (error) {
       expect(pgErrorCode(error)).toBe('23505');
     }
 
     await db.execute(sql`delete from m_users where id = ${firstId}`);
-    const recreatedId = await insertUser('caseuser');
+    const recreatedId = await insertUser(`caseuser-${suffix}`);
     expect(recreatedId).toBeGreaterThan(0);
   });
 
   it('rotates refresh sessions and revokes the family on reuse', async () => {
-    const userId = await insertUser('SessionUser');
+    const userId = await insertUser(`SessionUser-${Date.now()}`);
     const created = await sessions.createSession(userId, false);
 
     const rotated = await sessions.rotateSession(created.refreshToken);
@@ -196,29 +227,41 @@ describe('PostgreSQL integration', () => {
   });
 
   it('builds the menu tree with ancestors and excludes inactive subtrees', async () => {
-    const dashboardPermission = await insertPermission('menu.dashboard.view');
-    const parentPermission = await insertPermission('menu.parent.view');
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const dashboardPermission = await insertPermission(`menu.dashboard.view.${suffix}`);
+    const parentPermission = await insertPermission(`menu.parent.view.${suffix}`);
+    const userId = await insertUser(`menuuser-${suffix}`);
+    const roleId = await insertRole(`menu-role-${suffix}`);
+
+    await db.execute(sql`
+      insert into r_user_roles (user_id, role_id)
+      values (${userId}, ${roleId})
+    `);
+    await db.execute(sql`
+      insert into r_role_permissions (role_id, permission_id)
+      values (${roleId}, ${dashboardPermission})
+    `);
 
     const parentId = await insertMenu({
-      code: 'menu-parent',
+      code: `menu-parent-${suffix}`,
       permissionId: parentPermission,
       sortOrder: 1,
     });
     const childId = await insertMenu({
-      code: 'menu-child',
-      url: '/menu-child',
+      code: `menu-child-${suffix}`,
+      url: `/menu-child-${suffix}`,
       parentId,
       permissionId: dashboardPermission,
       sortOrder: 1,
     });
     const inactiveParentId = await insertMenu({
-      code: 'menu-inactive-parent',
+      code: `menu-inactive-parent-${suffix}`,
       isActive: false,
       sortOrder: 2,
     });
     await insertMenu({
-      code: 'menu-inactive-child',
-      url: '/inactive-child',
+      code: `menu-inactive-child-${suffix}`,
+      url: `/inactive-child-${suffix}`,
       parentId: inactiveParentId,
       permissionId: dashboardPermission,
       sortOrder: 1,
@@ -233,10 +276,10 @@ describe('PostgreSQL integration', () => {
     } as unknown as PermissionService;
     const service = new MenuService(fakeDatabase, permissionService);
 
-    const userTree = await service.treeForUser(1);
+    const userTree = await service.treeForUser(userId);
     const userFlat = JSON.stringify(userTree);
-    expect(userFlat).toContain('menu-parent');
-    expect(userFlat).toContain('menu-child');
+    expect(userFlat).toContain(`menu-parent-${suffix}`);
+    expect(userFlat).toContain(`menu-child-${suffix}`);
     expect(userFlat).not.toContain('menu-inactive');
     expect(childId).toBeGreaterThan(0);
 

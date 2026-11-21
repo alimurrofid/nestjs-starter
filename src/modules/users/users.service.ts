@@ -9,7 +9,7 @@ import {
   users,
   type UserRow,
 } from '../../database/schema/index.js';
-import { isUniqueViolation } from '../../common/errors/pg-error.js';
+import { isUniqueViolation, pgErrorConstraint } from '../../common/errors/pg-error.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
 import {
   runDataTable,
@@ -54,6 +54,14 @@ function notFound(): BusinessException {
     code: 'NOT_FOUND',
     message: 'User tidak ditemukan.',
   });
+}
+
+function uniqueUserConflict(error: unknown): BusinessException {
+  const constraint = pgErrorConstraint(error) ?? '';
+  if (constraint.toLowerCase().includes('email')) {
+    return conflict('email', 'Email sudah digunakan.');
+  }
+  return conflict('username', 'Username sudah digunakan.');
 }
 
 function conflict(field: string, message: string): BusinessException {
@@ -170,18 +178,53 @@ export class UsersService {
     }
   }
 
-  private async replaceUserRoles(
+  private async syncUserRoles(
     userId: number,
     roleIds: number[],
     actorId: number,
     executor: Transaction,
-  ) {
-    await executor.delete(userRoles).where(eq(userRoles.userId, userId));
-    if (roleIds.length > 0) {
+  ): Promise<{ before: number[]; after: number[]; added: number[]; removed: number[] }> {
+    await executor
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for('update');
+
+    const existing = await executor
+      .select({ roleId: userRoles.roleId })
+      .from(userRoles)
+      .where(eq(userRoles.userId, userId));
+
+    const existingIds = new Set(existing.map((row) => row.roleId));
+    const wantedIds = new Set(roleIds);
+    const added = [...wantedIds].filter((id) => !existingIds.has(id));
+    const removed = [...existingIds].filter((id) => !wantedIds.has(id));
+
+    if (removed.length > 0) {
+      await executor
+        .delete(userRoles)
+        .where(and(eq(userRoles.userId, userId), inArray(userRoles.roleId, removed)));
+    }
+    if (added.length > 0) {
       await executor
         .insert(userRoles)
-        .values(roleIds.map((roleId) => ({ userId, roleId, createdBy: actorId })));
+        .values(
+          added.map((roleId) => ({
+            userId,
+            roleId,
+            createdBy: actorId,
+            updatedBy: actorId,
+          })),
+        )
+        .onConflictDoNothing();
     }
+
+    return {
+      before: [...existingIds].sort((a, b) => a - b),
+      after: [...wantedIds].sort((a, b) => a - b),
+      added,
+      removed,
+    };
   }
 
   async create(dto: CreateUserDto, actor: AuthenticatedUser): Promise<UserDetail> {
@@ -223,12 +266,12 @@ export class UsersService {
             updatedBy: actor.id,
           })
           .returning();
-        await this.replaceUserRoles(inserted.id, roleIds, actor.id, tx);
+        await this.syncUserRoles(inserted.id, roleIds, actor.id, tx);
         return inserted;
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw conflict('username', 'Username atau email sudah digunakan.');
+        throw uniqueUserConflict(error);
       }
       throw error;
     }
@@ -396,6 +439,14 @@ export class UsersService {
     }
 
     let row = current;
+    const roleChangesRef: {
+      value: {
+        before: number[];
+        after: number[];
+        added: number[];
+        removed: number[];
+      } | null;
+    } = { value: null };
     try {
       row = await this.database.db.transaction(async (tx) => {
         let updated = current;
@@ -407,13 +458,13 @@ export class UsersService {
             .returning();
         }
         if (dto.roles !== undefined) {
-          await this.replaceUserRoles(id, dto.roles, actor.id, tx);
+          roleChangesRef.value = await this.syncUserRoles(id, dto.roles, actor.id, tx);
         }
         return updated;
       });
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw conflict('username', 'Username atau email sudah digunakan.');
+        throw uniqueUserConflict(error);
       }
       throw error;
     }
@@ -426,14 +477,33 @@ export class UsersService {
     }
     this.permissionService.invalidate(id);
 
-    if (Object.keys(before).length > 0 || dto.roles !== undefined || passwordChanged) {
+    const roleChanges = roleChangesRef.value;
+    const rolesChanged = Boolean(
+      roleChanges &&
+        (roleChanges.added.length > 0 || roleChanges.removed.length > 0),
+    );
+
+    if (Object.keys(before).length > 0 || rolesChanged || passwordChanged) {
       await this.audit.record({
         actorUserId: actor.id,
         action: 'user.update',
         entityType: 'user',
         entityId: id,
-        before,
-        after: { ...after, ...(dto.roles !== undefined ? { roles: dto.roles } : {}), password_changed: passwordChanged || undefined },
+        before: {
+          ...before,
+          ...(roleChanges && rolesChanged ? { roles: roleChanges.before } : {}),
+        },
+        after: {
+          ...after,
+          ...(roleChanges && rolesChanged
+            ? {
+                roles: roleChanges.after,
+                roles_added: roleChanges.added,
+                roles_removed: roleChanges.removed,
+              }
+            : {}),
+          password_changed: passwordChanged || undefined,
+        },
       });
     }
 

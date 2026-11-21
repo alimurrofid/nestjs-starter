@@ -9,10 +9,14 @@ import { DatabaseService } from './../src/database/database.service.js';
 import { users } from './../src/database/schema/index.js';
 
 const RUN = Date.now().toString(36);
-const ADMIN_PASSWORD = 'ChangeMe!12345';
+const ADMIN_PASSWORD = 'password';
 
-function cookiePair(response: request.Response, name: string): string | undefined {
-  const cookies = response.headers['set-cookie'] as unknown as string[] | undefined;
+function cookiePair(
+  response: request.Response,
+  name: string,
+): string | undefined {
+  const cookies = response.headers['set-cookie'] as unknown as
+    string[] | undefined;
   if (!cookies) return undefined;
   for (const cookie of cookies) {
     const [pair] = cookie.split(';');
@@ -95,7 +99,11 @@ describe('Auth lifecycle (e2e)', () => {
     expect(accessCookie).toBeTruthy();
     expect(refreshCookie).toBeTruthy();
 
-    const sessionCookies = cookieHeader(csrfCookie, accessCookie, refreshCookie);
+    const sessionCookies = cookieHeader(
+      csrfCookie,
+      accessCookie,
+      refreshCookie,
+    );
 
     const me = await request(server)
       .get('/api/v1/auth/me')
@@ -115,7 +123,11 @@ describe('Auth lifecycle (e2e)', () => {
     expect(newRefreshCookie).toBeTruthy();
     expect(newRefreshCookie).not.toBe(refreshCookie);
 
-    const rotatedCookies = cookieHeader(csrfCookie, newAccessCookie, newRefreshCookie);
+    const rotatedCookies = cookieHeader(
+      csrfCookie,
+      newAccessCookie,
+      newRefreshCookie,
+    );
     const meAfter = await request(server)
       .get('/api/v1/auth/me')
       .set('Cookie', rotatedCookies)
@@ -169,11 +181,16 @@ describe('Auth lifecycle (e2e)', () => {
     const db = app.get(DatabaseService).db;
     await db
       .update(users)
-      .set({ lockedUntil: new Date(Date.now() + 60_000), failedLoginAttempts: 0 })
+      .set({
+        lockedUntil: new Date(Date.now() + 60_000),
+        failedLoginAttempts: 0,
+      })
       .where(eq(users.username, 'user'));
 
     try {
-      const csrfRes = await request(server).get('/api/v1/auth/csrf').expect(200);
+      const csrfRes = await request(server)
+        .get('/api/v1/auth/csrf')
+        .expect(200);
       const csrfCookie = cookiePair(csrfRes, 'csrf_token');
       const csrfToken = csrfRes.body.data.token as string;
 
@@ -251,7 +268,11 @@ describe('Auth lifecycle (e2e)', () => {
       .post('/api/v1/users')
       .set('Cookie', adminCookies)
       .set(csrfHeaders(admin.csrfToken))
-      .send({ name: `Password User ${RUN}`, username, password: initialPassword })
+      .send({
+        name: `Password User ${RUN}`,
+        username,
+        password: initialPassword,
+      })
       .expect(201);
     const userId = created.body.data.id as number;
 
@@ -293,7 +314,9 @@ describe('Auth lifecycle (e2e)', () => {
         .set(csrfHeaders(passwordUser.csrfToken))
         .send({ username: profileUsername })
         .expect(200);
-      expect(profileUpdate.body.data.username).toBe(profileUsername.toLowerCase());
+      expect(profileUpdate.body.data.username).toBe(
+        profileUsername.toLowerCase(),
+      );
 
       const changed = await request(server)
         .put('/api/v1/auth/password')

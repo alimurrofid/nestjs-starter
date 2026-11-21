@@ -27,15 +27,16 @@ export class ProductsController {
   constructor(private readonly products: ProductsService) {}
 
   @Get()
-  @RequirePermissions('master.products.view')
+  @RequirePermissions('products.view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'products.list' })
+  @ResponseMessage('Data berhasil diambil.')
   list(@Query() query: DataTableQueryDto) {
     return this.products.list(query);
   }
 
   @Get(':id')
-  @RequirePermissions('master.products.view')
+  @RequirePermissions('products.view')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'products.show' })
   show(@Param('id', ParseIntPipe) id: number): Promise<ProductResponse> {
@@ -43,7 +44,7 @@ export class ProductsController {
   }
 
   @Post()
-  @RequirePermissions('master.products.create')
+  @RequirePermissions('products.create')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'products.create' })
   create(
@@ -54,7 +55,7 @@ export class ProductsController {
   }
 
   @Patch(':id')
-  @RequirePermissions('master.products.update')
+  @RequirePermissions('products.update')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'products.update' })
   update(
@@ -67,7 +68,7 @@ export class ProductsController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @RequirePermissions('master.products.delete')
+  @RequirePermissions('products.delete')
   @ApiCookieAuth('access_token')
   @ApiOperation({ operationId: 'products.delete' })
   async remove(
@@ -79,7 +80,7 @@ export class ProductsController {
 
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
-  @RequirePermissions('master.products.delete')
+  @RequirePermissions('products.delete')
   @ApiCookieAuth('access_token')
   @ResponseMessage('Produk berhasil dihapus.')
   @ApiOperation({ operationId: 'products.bulkDelete' })

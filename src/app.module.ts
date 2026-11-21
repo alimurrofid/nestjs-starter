@@ -7,6 +7,7 @@ import { AppThrottlerGuard } from './common/guards/app-throttler.guard.js';
 import { CsrfGuard } from './common/guards/csrf.guard.js';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard.js';
 import { PermissionsGuard } from './common/guards/permissions.guard.js';
+import { AuditContextInterceptor } from './common/interceptors/audit-context.interceptor.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
 import { AccessModule } from './modules/access/access.module.js';
@@ -77,6 +78,7 @@ function isMutation(context: ExecutionContext): boolean {
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: PermissionsGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
+    { provide: APP_INTERCEPTOR, useClass: AuditContextInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
   ],
 })

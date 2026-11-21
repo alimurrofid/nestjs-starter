@@ -89,7 +89,12 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status = HttpStatus.CONFLICT;
         code = 'CONFLICT';
         message = 'Data masih dipakai oleh resource lain.';
-      } else if (pgCode === '23514' || pgCode === '22P02' || pgCode === '22003') {
+      } else if (
+        pgCode === '23514' ||
+        pgCode === '22P02' ||
+        pgCode === '22003' ||
+        pgCode === '42883'
+      ) {
         status = HttpStatus.UNPROCESSABLE_ENTITY;
         code = 'VALIDATION_ERROR';
         message = 'Data tidak valid.';
@@ -98,7 +103,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status >= 500) {
       this.logger.error(
-        `${request.method} ${request.originalUrl ?? request.url} [${requestId}]`,
+        `${request.method} ${request.originalUrl ?? request.url} [${requestId}] user=${request.user?.id ?? '-'}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
     }
@@ -108,6 +113,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
         response.setHeader(name, value);
       }
     }
+
+    // @nestjs/throttler suffixes the throttler name (e.g. Retry-After-read).
+    // The contract requires a plain Retry-After header on every 429.
+    if (status === HttpStatus.TOO_MANY_REQUESTS && !response.getHeader('Retry-After')) {
+      const retryAfter = response.getHeader('Retry-After-read');
+      if (retryAfter !== undefined) {
+        response.setHeader('Retry-After', retryAfter);
+      }
+    }
+
     response.setHeader('X-Request-ID', requestId);
 
     response.status(status).json({

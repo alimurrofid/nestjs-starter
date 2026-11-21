@@ -44,6 +44,19 @@ interface RawMenuTreeRow extends Record<string, unknown> {
   is_active: boolean;
 }
 
+interface RawUserMenuAccessRow extends Record<string, unknown> {
+  menu_id: number | string;
+  menu_code: string;
+  menu_name: string;
+  url: string | null;
+  icon: string | null;
+  parent_id: number | string | null;
+  sort_order: number;
+  permission_id: number | string | null;
+  permission_code: string | null;
+  is_allowed: boolean;
+}
+
 function toMenuTreeRow(row: RawMenuTreeRow): MenuTreeRow {
   return {
     id: Number(row.id),
@@ -166,43 +179,71 @@ export class MenuService {
     return result.rows.map(toMenuTreeRow);
   }
 
-  private async loadVisibleMenusForUser(permissionIds: number[]): Promise<MenuTreeRow[]> {
-    const permissionCondition = permissionIds.length
-      ? sql`(m.permission_id is null or m.permission_id in (${sql.join(
-          permissionIds.map((id) => sql`${id}`),
-          sql`, `,
-        )}))`
-      : sql`m.permission_id is null`;
-
-    const result = await this.database.db.execute<RawMenuTreeRow>(sql`
-      with recursive allowed as (
-        select m.id, m.parent_id
-        from m_menus m
-        where m.is_active and ${permissionCondition}
-      ),
-      visible_ids as (
-        select id, parent_id from allowed
-        union
-        select m.id, m.parent_id
-        from visible_ids v
-        join m_menus m on m.id = v.parent_id
-        where m.is_active
-      )
-      select m.*, p.code as permission_code
-      from m_menus m
-      join (select distinct id from visible_ids) vi on vi.id = m.id
-      left join m_permissions p on p.id = m.permission_id
-      order by m.sort_order, m.id
+  private async loadUserMenuAccessRows(
+    userId: number,
+  ): Promise<{ rows: MenuTreeRow[]; allowedIds: Set<number> }> {
+    const result = await this.database.db.execute<RawUserMenuAccessRow>(sql`
+      select
+        menu_id,
+        menu_code,
+        menu_name,
+        url,
+        icon,
+        parent_id,
+        sort_order,
+        permission_id,
+        permission_code,
+        is_allowed
+      from v_user_menu_access
+      where user_id = ${userId}
+      order by sort_order, menu_id
     `);
-    return result.rows.map(toMenuTreeRow);
+
+    const allowedIds = new Set<number>();
+    const rows = result.rows.map((row) => {
+      const id = Number(row.menu_id);
+      if (row.is_allowed) allowedIds.add(id);
+      return {
+        id,
+        code: row.menu_code,
+        name: row.menu_name,
+        url: row.url,
+        icon: row.icon,
+        parentId: row.parent_id === null ? null : Number(row.parent_id),
+        sortOrder: row.sort_order,
+        permissionId: row.permission_id === null ? null : Number(row.permission_id),
+        permissionCode: row.permission_code,
+        isActive: true,
+      };
+    });
+
+    return { rows, allowedIds };
+  }
+
+  private pruneForAccess(node: MenuNode, allowedIds: Set<number>): MenuNode | null {
+    node.children = node.children
+      .map((child) => this.pruneForAccess(child, allowedIds))
+      .filter((child): child is MenuNode => child !== null);
+
+    if (!allowedIds.has(node.id) && node.children.length === 0) {
+      return null;
+    }
+    if (node.url === null && node.children.length === 0) {
+      return null;
+    }
+    return node;
   }
 
   async treeForUser(userId: number): Promise<MenuNode[]> {
-    const { permissionIds } = await this.permissionService.getEffective(userId);
-    const rows = await this.loadVisibleMenusForUser(permissionIds);
+    const effective = await this.permissionService.getEffective(userId);
+    if (effective.isSuperAdmin) {
+      return this.treeForAdmin(false);
+    }
+
+    const { rows, allowedIds } = await this.loadUserMenuAccessRows(userId);
     const tree = this.buildTree(rows);
     return tree
-      .map((node) => this.prune(node))
+      .map((node) => this.pruneForAccess(node, allowedIds))
       .filter((node): node is MenuNode => node !== null);
   }
 

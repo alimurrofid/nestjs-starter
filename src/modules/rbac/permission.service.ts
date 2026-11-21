@@ -69,7 +69,7 @@ export class PermissionService {
         permission_code: string;
       }>(sql`
         select distinct permission_id, permission_code
-        from v_user_effective_permissions
+        from v_user_permissions
         where user_id = ${userId}
         order by permission_code
       `);

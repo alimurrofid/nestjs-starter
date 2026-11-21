@@ -34,6 +34,7 @@ export class AuthController {
   @Public()
   @Get('csrf')
   @ApiOperation({ operationId: 'auth.csrf' })
+  @ResponseMessage('CSRF token berhasil dibuat.')
   csrfToken(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
     return this.csrf.getOrCreate(request, response);
   }

@@ -50,6 +50,7 @@ export class MenusController {
   @ApiCookieAuth('access_token')
   @ApiQuery({ name: 'include_inactive', required: false, type: Boolean })
   @ApiOperation({ operationId: 'menus.tree' })
+  @ResponseMessage('Data berhasil diambil.')
   tree(@Query() query: MenuTreeQueryDto): Promise<MenuNode[]> {
     return this.menus.tree(query.include_inactive !== false);
   }

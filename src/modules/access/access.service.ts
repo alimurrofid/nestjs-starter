@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service.js';
 import {
   permissions,
@@ -36,6 +36,19 @@ const USER_ACCESS_CONFIG: DataTableConfig = {
     username: users.username,
     email: users.email,
     is_active: users.isActive,
+  },
+  customFilters: {
+    roles: sql`(
+      select coalesce(string_agg(r.name, ', ' order by r.name), '')
+      from r_user_roles ur
+      join m_roles r on r.id = ur.role_id
+      where ur.user_id = ${users.id}
+    )`,
+    direct_permissions: sql`(
+      select count(*)::int
+      from r_user_permissions up
+      where up.user_id = ${users.id}
+    )`,
   },
   defaultSort: 'created_at',
   defaultDir: 'desc',
@@ -149,27 +162,73 @@ export class AccessService {
       throw validation('permissions', 'Permission nonaktif tidak dapat ditugaskan.');
     }
 
+    let previousPermissionIds: number[] = [];
+    let addedPermissionIds: number[] = [];
+    let removedPermissionIds: number[] = [];
+
     await this.database.db.transaction(async (tx) => {
-      await tx.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
-      if (dto.permissions.length > 0) {
-        await tx.insert(rolePermissions).values(
-          dto.permissions.map((permissionId) => ({
-            roleId,
-            permissionId,
-            createdBy: actor.id,
-          })),
-        );
+      await tx
+        .select({ id: roles.id })
+        .from(roles)
+        .where(eq(roles.id, roleId))
+        .for('update');
+
+      const existing = await tx
+        .select({ permissionId: rolePermissions.permissionId })
+        .from(rolePermissions)
+        .where(eq(rolePermissions.roleId, roleId));
+
+      const existingIds = new Set(existing.map((row) => row.permissionId));
+      const wantedIds = new Set(dto.permissions);
+
+      addedPermissionIds = [...wantedIds].filter((id) => !existingIds.has(id));
+      removedPermissionIds = [...existingIds].filter((id) => !wantedIds.has(id));
+      previousPermissionIds = [...existingIds].sort((a, b) => a - b);
+
+      if (removedPermissionIds.length > 0) {
+        await tx
+          .delete(rolePermissions)
+          .where(
+            and(
+              eq(rolePermissions.roleId, roleId),
+              inArray(rolePermissions.permissionId, removedPermissionIds),
+            ),
+          );
+      }
+
+      if (addedPermissionIds.length > 0) {
+        await tx
+          .insert(rolePermissions)
+          .values(
+            addedPermissionIds.map((permissionId) => ({
+              roleId,
+              permissionId,
+              createdBy: actor.id,
+              updatedBy: actor.id,
+            })),
+          )
+          .onConflictDoNothing();
       }
     });
 
-    await this.permissionService.invalidateUsersWithRole(roleId);
-    await this.audit.record({
-      actorUserId: actor.id,
-      action: 'role_permissions.replace',
-      entityType: 'role',
-      entityId: roleId,
-      after: { permission_ids: dto.permissions },
-    });
+    if (addedPermissionIds.length > 0 || removedPermissionIds.length > 0) {
+      await this.permissionService.invalidateUsersWithRole(roleId);
+    }
+
+    if (addedPermissionIds.length > 0 || removedPermissionIds.length > 0) {
+      await this.audit.record({
+        actorUserId: actor.id,
+        action: 'role_permissions.reconcile',
+        entityType: 'role',
+        entityId: roleId,
+        before: { permission_ids: previousPermissionIds },
+        after: {
+          permission_ids: [...dto.permissions].sort((a, b) => a - b),
+          added: addedPermissionIds,
+          removed: removedPermissionIds,
+        },
+      });
+    }
 
     const permIds = permRows.map((row) => row.id).sort((a, b) => a - b);
     const userCount = await this.database.db
@@ -207,11 +266,12 @@ export class AccessService {
     );
     const result = await this.database.db.execute<RawEffectivePermissionRow>(sql`
       select v.user_id, v.permission_code
-      from v_user_effective_permissions v
+      from v_user_permissions v
       where v.user_id in (${idList})
       union
       select ur.user_id, p.code as permission_code
       from r_user_roles ur
+      join m_users u on u.id = ur.user_id and u.is_active = true
       join m_roles r on r.id = ur.role_id
       cross join m_permissions p
       where ur.user_id in (${idList})
@@ -350,34 +410,129 @@ export class AccessService {
       }
     }
 
+    let previousRoleIds: number[] = [];
+    let previousDirectPermissionIds: number[] = [];
+    let addedRoleIds: number[] = [];
+    let removedRoleIds: number[] = [];
+    let addedDirectPermissionIds: number[] = [];
+    let removedDirectPermissionIds: number[] = [];
+
     await this.database.db.transaction(async (tx) => {
-      await tx.delete(userRoles).where(eq(userRoles.userId, userId));
-      await tx.delete(userPermissions).where(eq(userPermissions.userId, userId));
-      if (dto.roles.length > 0) {
-        await tx.insert(userRoles).values(
-          dto.roles.map((roleId) => ({ userId, roleId, createdBy: actor.id })),
-        );
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, userId))
+        .for('update');
+
+      const existingRoles = await tx
+        .select({ roleId: userRoles.roleId })
+        .from(userRoles)
+        .where(eq(userRoles.userId, userId));
+      const existingDirectPermissions = await tx
+        .select({ permissionId: userPermissions.permissionId })
+        .from(userPermissions)
+        .where(eq(userPermissions.userId, userId));
+
+      const existingRoleIds = new Set(existingRoles.map((row) => row.roleId));
+      const existingDirectPermissionIds = new Set(
+        existingDirectPermissions.map((row) => row.permissionId),
+      );
+      const wantedRoleIds = new Set(dto.roles);
+      const wantedDirectPermissionIds = new Set(dto.direct_permissions);
+
+      addedRoleIds = [...wantedRoleIds].filter((id) => !existingRoleIds.has(id));
+      removedRoleIds = [...existingRoleIds].filter((id) => !wantedRoleIds.has(id));
+      addedDirectPermissionIds = [...wantedDirectPermissionIds].filter(
+        (id) => !existingDirectPermissionIds.has(id),
+      );
+      removedDirectPermissionIds = [...existingDirectPermissionIds].filter(
+        (id) => !wantedDirectPermissionIds.has(id),
+      );
+      previousRoleIds = [...existingRoleIds].sort((a, b) => a - b);
+      previousDirectPermissionIds = [...existingDirectPermissionIds].sort(
+        (a, b) => a - b,
+      );
+
+      if (removedRoleIds.length > 0) {
+        await tx
+          .delete(userRoles)
+          .where(
+            and(
+              eq(userRoles.userId, userId),
+              inArray(userRoles.roleId, removedRoleIds),
+            ),
+          );
       }
-      if (dto.direct_permissions.length > 0) {
-        await tx.insert(userPermissions).values(
-          dto.direct_permissions.map((permissionId) => ({
-            userId,
-            permissionId,
-            isAllowPermission: true,
-            createdBy: actor.id,
-          })),
-        );
+      if (removedDirectPermissionIds.length > 0) {
+        await tx
+          .delete(userPermissions)
+          .where(
+            and(
+              eq(userPermissions.userId, userId),
+              inArray(userPermissions.permissionId, removedDirectPermissionIds),
+            ),
+          );
+      }
+
+      if (addedRoleIds.length > 0) {
+        await tx
+          .insert(userRoles)
+          .values(
+            addedRoleIds.map((roleId) => ({
+              userId,
+              roleId,
+              createdBy: actor.id,
+              updatedBy: actor.id,
+            })),
+          )
+          .onConflictDoNothing();
+      }
+      if (addedDirectPermissionIds.length > 0) {
+        await tx
+          .insert(userPermissions)
+          .values(
+            addedDirectPermissionIds.map((permissionId) => ({
+              userId,
+              permissionId,
+              createdBy: actor.id,
+              updatedBy: actor.id,
+            })),
+          )
+          .onConflictDoNothing();
       }
     });
 
-    this.permissionService.invalidate(userId);
-    await this.audit.record({
-      actorUserId: actor.id,
-      action: 'user_access.replace',
-      entityType: 'user',
-      entityId: userId,
-      after: { roles: dto.roles, direct_permissions: dto.direct_permissions },
-    });
+    const hasChanges =
+      addedRoleIds.length > 0 ||
+      removedRoleIds.length > 0 ||
+      addedDirectPermissionIds.length > 0 ||
+      removedDirectPermissionIds.length > 0;
+
+    if (hasChanges) {
+      this.permissionService.invalidate(userId);
+      await this.audit.record({
+        actorUserId: actor.id,
+        action: 'user_access.reconcile',
+        entityType: 'user',
+        entityId: userId,
+        before: {
+          roles: previousRoleIds,
+          direct_permissions: previousDirectPermissionIds,
+        },
+        after: {
+          roles: [...dto.roles].sort((a, b) => a - b),
+          direct_permissions: [...dto.direct_permissions].sort((a, b) => a - b),
+          added: {
+            roles: addedRoleIds,
+            direct_permissions: addedDirectPermissionIds,
+          },
+          removed: {
+            roles: removedRoleIds,
+            direct_permissions: removedDirectPermissionIds,
+          },
+        },
+      });
+    }
 
     const roleLinks = await this.database.db
       .select({ id: roles.id, code: roles.code, name: roles.name })

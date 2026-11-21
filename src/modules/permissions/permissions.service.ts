@@ -45,6 +45,7 @@ const TABLE_CONFIG: DataTableConfig = {
     code: permissions.code,
     name: permissions.name,
     group_name: permissions.groupName,
+    description: permissions.description,
     is_active: permissions.isActive,
   },
   defaultSort: 'code',
@@ -173,7 +174,12 @@ export class PermissionsService {
         if (superRole) {
           await tx
             .insert(rolePermissions)
-            .values({ roleId: superRole.id, permissionId: inserted.id, createdBy: actor.id })
+            .values({
+              roleId: superRole.id,
+              permissionId: inserted.id,
+              createdBy: actor.id,
+              updatedBy: actor.id,
+            })
             .onConflictDoNothing();
         }
         return { row: inserted, superRoleId: superRole?.id ?? null };
@@ -212,6 +218,7 @@ export class PermissionsService {
     if (!current) throw notFound();
 
     const hasUpdate =
+      dto.code !== undefined ||
       dto.name !== undefined ||
       dto.group_name !== undefined ||
       dto.description !== undefined ||
@@ -221,18 +228,36 @@ export class PermissionsService {
     }
 
     const updates: Partial<typeof permissions.$inferInsert> = { updatedBy: actor.id };
+    if (dto.code !== undefined) {
+      updates.code = dto.code;
+      updates.groupName =
+        dto.group_name !== undefined
+          ? dto.group_name || null
+          : deriveGroupName(dto.code);
+    }
     if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.group_name !== undefined) updates.groupName = dto.group_name || null;
+    if (dto.group_name !== undefined && dto.code === undefined) {
+      updates.groupName = dto.group_name || null;
+    }
     if (dto.description !== undefined) updates.description = dto.description || null;
     if (dto.is_active !== undefined) updates.isActive = dto.is_active;
 
-    const [row] = await this.database.db
-      .update(permissions)
-      .set(updates)
-      .where(eq(permissions.id, id))
-      .returning();
+    let row: typeof permissions.$inferSelect | undefined;
+    try {
+      [row] = await this.database.db
+        .update(permissions)
+        .set(updates)
+        .where(eq(permissions.id, id))
+        .returning();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        throw conflict('Code permission sudah digunakan.', 'code');
+      }
+      throw error;
+    }
+    if (!row) throw notFound();
 
-    if (dto.is_active !== undefined) {
+    if (dto.is_active !== undefined || dto.code !== undefined) {
       await this.permissionService.invalidateUsersWithPermission(id);
     }
     await this.audit.record({
