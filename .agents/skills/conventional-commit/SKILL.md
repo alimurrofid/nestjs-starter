@@ -106,8 +106,9 @@ Example: `feat(products): add bulk delete endpoint`, `fix(menus): prevent parent
 ## 4. Notes for This Repository
 
 - Use **pnpm** only; never commit `package-lock.json` or `yarn.lock`.
-- Never stage `.env`, secrets, or generated credentials.
+- Never stage `.env`, secrets, generated credentials, `dist`, coverage, or `storage/logs`.
 - `contract/openapi.json` changes belong in their own commit (`chore(api)` or `feat(api)`).
 - Migrations are forward-only; schema + migration + seed changes go together in one commit.
+- Audit logs are file-based in `storage/logs`; never commit them.
 - Run `pnpm lint && pnpm typecheck && pnpm test` before proposing commits for non-trivial changes.
 - The system-level git trailer (`Generated with Devin` / `Co-Authored-By`) is only added when the user explicitly asks for it — default to clean Conventional Commits per this skill.

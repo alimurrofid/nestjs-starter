@@ -91,6 +91,8 @@ Database and contract scripts:
 ```bash
 pnpm db:generate
 pnpm db:migrate
+pnpm db:migrate:fresh
+pnpm db:migrate:fresh:seed
 pnpm db:seed
 pnpm openapi:export
 ```
@@ -122,14 +124,14 @@ Do not put business logic in controllers, interceptors, or guards.
 - Table naming: `m_` entity, `r_` relation, `v_` view, `fn_` function.
 - IDs: `bigint generated always as identity`; sessions use `uuid`.
 - Timestamps: `timestamptz`.
-- Audit columns: `created_at`, `created_by`, `updated_at`, `updated_by`.
+- Audit columns: `created_at`, `created_by`, `updated_at`, `updated_by` on all entity and pivot tables.
 - No soft delete. Hard delete with business-rule checks.
 - Unique constraints are real unique indexes. Username/email uniqueness is case-insensitive via `lower(...)`.
 - `updated_at` is maintained by a database trigger.
 - Migrations are forward-only and committed. Never use `drizzle-kit push` in production.
 - Wrap multi-table writes in a transaction.
 - Use parameter binding. Never interpolate user input into SQL.
-- Pivot tables use hard delete + insert on full replace; log access changes in `m_audit_logs`.
+- Pivot tables use set reconciliation (diff add/remove) in one transaction; preserve unchanged rows and their audit metadata.
 - Deleting a user must revoke sessions and remove assignments.
 - Deleting a menu must delete its entire subtree in one transaction.
 - Do not delete a role/permission that is still assigned; return `409 CONFLICT`.
@@ -178,7 +180,7 @@ If the contract and code disagree, fix the code or update the contract deliberat
 - Lockout is temporary.
 - Inactive/deleted users cannot use old tokens.
 - Session validation must check the session row, not only JWT signature.
-- Audit auth and access changes without logging secrets.
+- Audit auth and access changes to `storage/logs/audit-YYYY-MM-DD.log` (JSON Lines, daily rotation) without logging secrets.
 - Swagger must be protected or disabled in production.
 - CORS uses an explicit allowlist with credentials.
 - Cookie options must match environment (`Secure`, `SameSite`).
@@ -203,6 +205,18 @@ If the contract and code disagree, fix the code or update the contract deliberat
 6. **Report**: summarize files changed, commands run, and any remaining risk.
 
 Do not make unrelated refactors or formatting changes. Do not rewrite working modules just to match personal style.
+
+## Commit workflow
+
+1. Read `.agents/skills/conventional-commit/SKILL.md`.
+2. Run `git status --short`, `git diff --stat`, and inspect the diff.
+3. Group changes into atomic Conventional Commits by responsibility.
+4. Present the commit plan with exact files and messages.
+5. Wait for explicit approval before staging or committing.
+6. Stage specific files only; never use `git add .`.
+7. Do not add AI attribution, `Co-Authored-By`, or generated-with trailers unless the user explicitly requests it.
+
+Schema, migration, seed, OpenAPI, and contract changes that belong to one behavior change should stay in the same commit. Generated `dist`, coverage, `storage/logs`, `.env`, and local artifacts must never be staged.
 
 ## Prohibited shortcuts
 

@@ -1,6 +1,11 @@
-# Starter API — NestJS
+# NestJS Starter API
 
 Backend API untuk starter admin. Frontend berada di repo terpisah (`shadcn-vue-starter`) dan berkomunikasi hanya lewat kontrak OpenAPI.
+
+- **Owner**: [alimurrofid](https://github.com/alimurrofid)
+- **Repository**: [alimurrofid/nestjs-starter](https://github.com/alimurrofid/nestjs-starter)
+- **Frontend**: [alimurrofid/shadcn-vue-starter](https://github.com/alimurrofid/shadcn-vue-starter)
+- **License**: MIT
 
 - Kontrak API: [`../API-CONTRACT.md`](../API-CONTRACT.md)
 - Rencana implementasi backend: [`../PRD-BACKEND-NEST.md`](../PRD-BACKEND-NEST.md)
@@ -41,7 +46,7 @@ psql --version
 
 ## Database lokal
 
-Database sudah dibuat di laptop:
+Contoh konfigurasi lokal:
 
 | Item | Nilai |
 |---|---|
@@ -84,7 +89,7 @@ Jangan membuat database baru jika `nestjs_starter` sudah ada.
    cp .env.example .env
    ```
 
-   File `.env` sudah dibuat untuk mesin lokal ini dan di-ignore oleh git. Jangan commit `.env`.
+   File `.env` di-ignore oleh git. Jangan commit `.env` atau kredensial apa pun.
 
 3. Pastikan `DATABASE_URL` di `.env`:
 
@@ -131,8 +136,10 @@ Salin dari `.env.example`. Variabel utama:
 | `COOKIE_SAME_SITE` | `lax` | `none` jika frontend/backend beda site (wajib HTTPS) |
 | `OBSERVE_APP_KEY` | kosong | Opsional, untuk NestJS Observe |
 | `OBSERVE_APP_SECRET` | kosong | Opsional |
+| `AUDIT_LOG_DIR` | `storage/logs` | Direktori audit file |
+| `AUDIT_LOG_RETENTION_DAYS` | `14` | Retention file audit harian |
 
-Password seluruh user seed adalah `ChangeMe!12345` (hardcode di seeder, bukan env var). Ganti lewat menu ubah password setelah login pertama, termasuk di production.
+Password seluruh user seed adalah `password` (hardcode di seeder, bukan env var). Ganti lewat menu ubah password setelah login pertama, termasuk di production.
 
 Generate secret:
 
@@ -173,14 +180,19 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_i
 
 ```bash
 pnpm db:generate    # Generate migration dari schema Drizzle
-pnpm db:migrate     # Jalankan migration (drizzle-kit)
-pnpm db:migrate:prod # Jalankan migration dari hasil build (untuk Docker)
-pnpm db:seed        # Seed permission, role, user, menu, product (idempotent)
+pnpm db:migrate            # Jalankan migration (drizzle-kit)
+pnpm db:migrate:fresh      # DESTRUKTIF: drop schema public+drizzle, lalu migrasi ulang
+pnpm db:migrate:fresh:seed # DESTRUKTIF: migrate fresh lalu jalankan seeder
+pnpm db:migrate:prod       # Jalankan migration dari hasil build (untuk Docker)
+pnpm db:seed               # Seed permission, role, user, menu, product (idempotent)
 pnpm openapi:export # Build lalu tulis contract/openapi.json
 pnpm openapi:lint   # Validasi artifact OpenAPI 3.1
 pnpm contract:test  # Static contract test terhadap openapi.json
 pnpm contract:schemathesis # Schemathesis terhadap API hidup (butuh Docker + API berjalan)
 ```
+
+`db:migrate:fresh` dan `db:migrate:fresh:seed` menghapus seluruh data. Script menolak berjalan
+saat `NODE_ENV=production` kecuali `ALLOW_DB_RESET=true` di-set secara eksplisit.
 
 Schemathesis menjalankan login seed sebagai `superadmin`, mengirim cookie auth
 dan header CSRF, lalu memvalidasi endpoint baca dan schema login. Alur mutasi
@@ -313,6 +325,22 @@ Skill agent backend ada di [`.agents/skills/nestjs-api/SKILL.md`](./.agents/skil
 
 ---
 
+## Audit log
+
+Audit tidak disimpan di database. Setiap perubahan penting ditulis sebagai JSON Lines ke:
+
+```text
+storage/logs/audit-YYYY-MM-DD.log
+```
+
+- Rotasi harian.
+- Retention dikontrol `AUDIT_LOG_RETENTION_DAYS` (default 14 hari).
+- Setiap baris memuat `Controller@function`, action, actor, entity, before/after, request id, IP, dan user agent.
+- Jangan mencatat password, token, cookie, atau hash.
+- Direktori `storage/logs` di-ignore oleh git.
+
+---
+
 ## Troubleshooting
 
 ### `ECONNREFUSED 127.0.0.1:5432`
@@ -341,4 +369,4 @@ Tambahkan origin frontend ke `CORS_ORIGINS`, lalu restart backend.
 
 ## License
 
-MIT.
+MIT License. Copyright (c) 2026 [alimurrofid](https://github.com/alimurrofid). See [`LICENSE`](./LICENSE).
