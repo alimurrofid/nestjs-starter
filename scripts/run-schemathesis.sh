@@ -24,7 +24,7 @@ curl -fsS -b "$JAR" -c "$JAR" \
   -H 'Content-Type: application/json' \
   -H 'X-Requested-With: XMLHttpRequest' \
   -H "X-CSRF-Token: $CSRF" \
-  -d '{"username":"superadmin","password":"ChangeMe!12345"}' \
+  -d '{"username":"superadmin","password":"password"}' \
   "$BASE_URL/auth/login" >/dev/null
 
 COOKIE="$(node -e "
