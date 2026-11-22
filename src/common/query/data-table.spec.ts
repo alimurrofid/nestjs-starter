@@ -260,6 +260,46 @@ describe('buildDataTableOrder', () => {
   it('rejects sorts outside the allowlist', () => {
     expectValidationError(() => buildDataTableOrder(query({ sort: 'password_hash' }), config));
   });
+
+  it('supports a custom SQL sort', () => {
+    const customConfig: DataTableConfig = {
+      ...config,
+      customSort: {
+        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.id = ur.role_id where ur.user_id = ${users.id})`,
+      },
+    };
+
+    const order = buildDataTableOrder(query({ sort: 'roles', dir: 'desc' }), customConfig);
+    expect(order).toHaveLength(2);
+    const compiled = compile(order[0]!);
+    expect(compiled.sql).toContain('string_agg');
+    expect(compiled.sql).toContain('desc');
+    expect(compile(order[1]!).sql).toContain('desc');
+  });
+
+  it('prefers a custom sort over a column with the same key', () => {
+    const customConfig: DataTableConfig = {
+      ...config,
+      customSort: {
+        name: sql`(select count(*) from r_user_roles ur where ur.user_id = ${users.id})`,
+      },
+    };
+
+    const compiled = compile(buildDataTableOrder(query({ sort: 'name', dir: 'asc' }), customConfig)[0]!);
+    expect(compiled.sql).toContain('count(*)');
+  });
+
+  it('rejects prototype keys as custom sort keys', () => {
+    const customConfig: DataTableConfig = {
+      ...config,
+      customSort: {
+        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.id = ur.role_id where ur.user_id = ${users.id})`,
+      },
+    };
+    for (const sort of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+      expectValidationError(() => buildDataTableOrder(query({ sort }), customConfig));
+    }
+  });
 });
 
 describe('filter operators', () => {

@@ -58,6 +58,8 @@ export interface DataTableConfig {
   filterable: Record<string, PgColumn>;
   /** Custom SQL expressions for filters that are not direct columns (for example joined relations). */
   customFilters?: Record<string, SQL>;
+  /** Custom SQL expressions for sorts that are not direct columns (for example joined aggregates). */
+  customSort?: Record<string, SQL>;
   defaultSort: string;
   defaultDir?: 'asc' | 'desc';
   tieBreaker: PgColumn;
@@ -401,13 +403,16 @@ export function buildDataTableOrder(
   config: DataTableConfig,
 ): SQL[] {
   const sortKey = query.sort ?? config.defaultSort;
-  if (!Object.hasOwn(config.sortable, sortKey)) {
+  const hasCustomSort = Object.hasOwn(config.customSort ?? {}, sortKey);
+  if (!hasCustomSort && !Object.hasOwn(config.sortable, sortKey)) {
     throw invalid(`Sort "${sortKey}" tidak diizinkan.`, 'sort');
   }
-  const column = config.sortable[sortKey];
+  const expression: SQLWrapper = hasCustomSort
+    ? config.customSort![sortKey]!
+    : config.sortable[sortKey];
   const direction = query.dir ?? config.defaultDir ?? 'asc';
   return [
-    direction === 'desc' ? desc(column) : asc(column),
+    direction === 'desc' ? desc(expression) : asc(expression),
     direction === 'desc' ? desc(config.tieBreaker) : asc(config.tieBreaker),
   ];
 }

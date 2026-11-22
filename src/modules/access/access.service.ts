@@ -22,6 +22,19 @@ import { PermissionService } from '../rbac/permission.service.js';
 import { toUserAccessResponse } from './access.mapper.js';
 import type { SetRolePermissionsDto, SetUserAccessDto } from './access.dto.js';
 
+const rolesAggregateSql = sql`(
+  select coalesce(string_agg(r.name, ', ' order by r.name), '')
+  from r_user_roles ur
+  join m_roles r on r.id = ur.role_id
+  where ur.user_id = ${users.id}
+)`;
+
+const directPermissionsCountSql = sql`(
+  select count(*)::int
+  from r_user_permissions up
+  where up.user_id = ${users.id}
+)`;
+
 const USER_ACCESS_CONFIG: DataTableConfig = {
   searchable: [users.name, users.username, users.email],
   sortable: {
@@ -38,17 +51,12 @@ const USER_ACCESS_CONFIG: DataTableConfig = {
     is_active: users.isActive,
   },
   customFilters: {
-    roles: sql`(
-      select coalesce(string_agg(r.name, ', ' order by r.name), '')
-      from r_user_roles ur
-      join m_roles r on r.id = ur.role_id
-      where ur.user_id = ${users.id}
-    )`,
-    direct_permissions: sql`(
-      select count(*)::int
-      from r_user_permissions up
-      where up.user_id = ${users.id}
-    )`,
+    roles: rolesAggregateSql,
+    direct_permissions: directPermissionsCountSql,
+  },
+  customSort: {
+    roles: rolesAggregateSql,
+    direct_permissions: directPermissionsCountSql,
   },
   defaultSort: 'created_at',
   defaultDir: 'desc',
