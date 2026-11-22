@@ -29,6 +29,7 @@ const TABLE_CONFIG: DataTableConfig = {
   sortable: {
     code: roles.code,
     name: roles.name,
+    description: roles.description,
     is_active: roles.isActive,
     created_at: roles.createdAt,
   },

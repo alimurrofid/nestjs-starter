@@ -37,6 +37,7 @@ const TABLE_CONFIG: DataTableConfig = {
   sortable: {
     code: permissions.code,
     name: permissions.name,
+    description: permissions.description,
     group_name: permissions.groupName,
     is_active: permissions.isActive,
     created_at: permissions.createdAt,
