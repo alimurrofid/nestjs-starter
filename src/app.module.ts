@@ -43,7 +43,6 @@ function isMutation(context: ExecutionContext): boolean {
       serviceId: 'starter-api',
     }),
     ThrottlerModule.forRoot({
-      // PRD §5.11: 120/menit untuk mutasi, 300/menit untuk GET.
       throttlers: [
         {
           name: 'default',

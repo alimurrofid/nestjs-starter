@@ -30,7 +30,7 @@ export class AppThrottlerGuard extends ThrottlerGuard {
   }
 
   /**
-   * Contract §18 requires login per normalized IP + username, refresh per
+   * Rate limiting requires login per normalized IP + username, refresh per
    * session family, and general traffic per user (with IP fallback). The
    * throttler runs before JWT auth, so we resolve identity from cookies here
    * without changing the mandated guard order.

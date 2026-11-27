@@ -57,7 +57,7 @@ export function buildOpenApiDocument(app: INestApplication) {
       .setOpenAPIVersion('3.1.0')
       .addServer('/api/v1')
       .setDescription(
-        'Kontrak HTTP backend starter. Envelope sukses dan error mengikuti API-CONTRACT.',
+        'Kontrak HTTP backend starter dengan envelope sukses dan error standar.',
       )
       .addCookieAuth(
         'access_token',

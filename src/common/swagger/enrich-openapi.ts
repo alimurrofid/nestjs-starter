@@ -595,7 +595,7 @@ function normalizeNullableSchemas(node: unknown): void {
 }
 
 /**
- * Adds cross-cutting documentation required by API-CONTRACT §20.2:
+ * Adds cross-cutting OpenAPI documentation:
  * success envelopes, pagination meta, error envelope, per-operation security,
  * CSRF/requested-with headers, examples, and accurate health responses.
  */

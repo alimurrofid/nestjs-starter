@@ -225,7 +225,7 @@ const USER_DEFS: { username: string; name: string; role: string }[] = [
   { username: 'user', name: 'User', role: 'user' },
 ];
 
-// PRD §13.3 decision: the seed password is a fixed development default and
+// The seed password is a fixed development default and
 // must not be configurable through an environment variable.
 const SEED_PASSWORD = 'password';
 

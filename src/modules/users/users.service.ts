@@ -317,7 +317,7 @@ export class UsersService {
     const targetIsSuper = await this.permissionService.isSuperAdminUser(targetUserId);
     if (!targetIsSuper || assignsSuper) return;
 
-    // Revoking super-admin is reserved for super-admins (PRD §6.3).
+    // Revoking super-admin is reserved for super-admins.
     if (!actorIsSuper) {
       throw new BusinessException({
         status: 403,

@@ -32,7 +32,6 @@ export function paginationMeta(
 ): PaginationMeta {
   return {
     current_page: page,
-    // PRD §7.4: last_page = ceil(total / per_page); 0 when there is no data.
     last_page: Math.ceil(total / perPage),
     per_page: perPage,
     total,
