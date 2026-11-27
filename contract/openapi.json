@@ -5595,7 +5595,7 @@
   },
   "info": {
     "title": "Starter API",
-    "description": "Kontrak HTTP backend starter. Envelope sukses dan error mengikuti API-CONTRACT.",
+    "description": "Kontrak HTTP backend starter dengan envelope sukses dan error standar.",
     "version": "1.0.0",
     "contact": {}
   },
