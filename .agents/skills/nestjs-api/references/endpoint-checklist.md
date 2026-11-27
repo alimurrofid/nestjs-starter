@@ -4,7 +4,7 @@ Use this checklist for every new endpoint.
 
 ## Contract
 
-- [ ] Path and method match `API-CONTRACT.md`.
+- [ ] Path and method match `contract/openapi.json`.
 - [ ] Permission code matches.
 - [ ] Request fields and validation rules match.
 - [ ] Response fields are `snake_case`.
@@ -55,5 +55,5 @@ Use this checklist for every new endpoint.
 - [ ] `pnpm typecheck`
 - [ ] `pnpm test`
 - [ ] `pnpm build`
-- [ ] `openapi.json` regenerated
-- [ ] README/contract updated if behavior changed
+- [ ] `contract/openapi.json` regenerated
+- [ ] README updated if behavior changed

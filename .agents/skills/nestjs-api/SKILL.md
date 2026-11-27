@@ -14,15 +14,13 @@ metadata:
 
 ## Purpose
 
-Build backend behavior that matches `../API-CONTRACT.md` and `../PRD-BACKEND-NEST.md` without coupling the frontend to NestJS internals.
+Build and maintain the NestJS 12 + Drizzle + PostgreSQL backend API matching `contract/openapi.json`.
 
 ## Read order
 
-1. `../API-CONTRACT.md`
-2. `../PRD-BACKEND-NEST.md`
-3. `AGENTS.md`
-4. Existing module + tests
-5. This skill and `references/endpoint-checklist.md`
+1. `AGENTS.md`
+2. Existing module + tests
+3. This skill and `references/endpoint-checklist.md`
 
 ## Vertical slice workflow
 
@@ -36,7 +34,7 @@ For each resource (products first, then users/roles/permissions/menus/access):
 6. **Controller**: route, guard, Swagger decorators, response message.
 7. **Tests**: unit + integration + E2E for the slice.
 8. **OpenAPI**: export and verify operation IDs/schemas.
-9. **Docs**: update README/contract only if behavior changed.
+9. **Docs**: update README only if behavior changed.
 
 ## File map
 

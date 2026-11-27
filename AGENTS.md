@@ -4,20 +4,15 @@
 
 This repository is the **NestJS API** for a two-repo starter. The frontend is `../shadcn-vue-starter`.
 
-- `../API-CONTRACT.md` is the source of truth for HTTP behavior.
-- `../PRD-BACKEND-NEST.md` is the implementation plan.
-- `../PRD-FRONTEND.md` explains how the frontend consumes this API.
-- `openapi.json` (later at `contract/openapi.json`) is the machine-readable contract.
+- `contract/openapi.json` is the machine-readable contract.
 
-Do not change API behavior without updating the contract and OpenAPI document.
+Do not change API behavior without updating `contract/openapi.json`.
 
 ## Read before coding
 
-1. `../API-CONTRACT.md`
-2. `../PRD-BACKEND-NEST.md`
-3. This file
-4. The relevant module and its tests
-5. `.agents/skills/nestjs-api/SKILL.md`
+1. This file
+2. The relevant module and its tests
+3. `.agents/skills/nestjs-api/SKILL.md`
 
 ## Non-negotiable rules
 
@@ -190,18 +185,18 @@ If the contract and code disagree, fix the code or update the contract deliberat
 - Unit tests for services, guards, token/CSRF logic, permission resolution, menu tree, and query builder.
 - Integration tests with Testcontainers PostgreSQL for migrations, constraints, transactions, sessions, and menu subtree delete.
 - E2E tests with a Supertest agent so cookies and CSRF headers persist.
-- Contract tests against `openapi.json`.
+- Contract tests against `contract/openapi.json`.
 - Add/adjust tests for every behavior change.
 - Do not mock the database when the behavior depends on PostgreSQL constraints or transactions.
 - Tests must not depend on execution order or shared mutable rows.
 
 ## Agent workflow
 
-1. **Understand**: read the contract, PRD, existing module, and tests.
+1. **Understand**: read `contract/openapi.json`, the existing module, and tests.
 2. **Plan**: list files to change and behavior to verify. Keep the change small.
 3. **Implement**: follow existing patterns; add migrations and DTOs together.
 4. **Verify**: run the smallest relevant test first, then lint/typecheck/test/build.
-5. **Document**: update README, contract, OpenAPI, or AGENTS if behavior changed.
+5. **Document**: update README, `contract/openapi.json`, or AGENTS if behavior changed.
 6. **Report**: summarize files changed, commands run, and any remaining risk.
 
 Do not make unrelated refactors or formatting changes. Do not rewrite working modules just to match personal style.
@@ -239,7 +234,7 @@ Read `.agents/skills/conventional-commit/SKILL.md` before staging or committing 
 
 A task is done when:
 
-- Behavior matches `API-CONTRACT.md`.
+- Behavior matches `contract/openapi.json`.
 - Tests cover the change.
 - `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass.
 - OpenAPI is updated if the API changed.
