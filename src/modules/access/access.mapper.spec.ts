@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { toUserAccessResponse } from './access.mapper.js';
 
 describe('toUserAccessResponse', () => {
-  it('returns only the API-CONTRACT §14.1 fields', () => {
+  it('returns only the expected access response fields', () => {
     const result = toUserAccessResponse({
       id: 2,
       name: 'Admin',
