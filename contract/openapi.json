@@ -1017,7 +1017,79 @@
     "/products": {
       "get": {
         "operationId": "products.list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Nomor halaman (mulai dari 1).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "required": false,
+            "in": "query",
+            "description": "Jumlah baris per halaman.",
+            "schema": {
+              "default": 10,
+              "type": "integer",
+              "enum": [
+                10,
+                20,
+                50,
+                100
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Kata kunci pencarian teks bebas pada kolom searchable.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Nama kolom pengurutan (harus ada di allowlist resource).",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "required": false,
+            "in": "query",
+            "description": "Arah pengurutan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "filters",
+            "required": false,
+            "in": "query",
+            "description": "JSON array filter kolom: [{\"id\":\"field\",\"value\":...}] (maksimal 8 KB).",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Daftar produk terpaginasikan.",
@@ -1810,7 +1882,79 @@
     "/users": {
       "get": {
         "operationId": "users.list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Nomor halaman (mulai dari 1).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "required": false,
+            "in": "query",
+            "description": "Jumlah baris per halaman.",
+            "schema": {
+              "default": 10,
+              "type": "integer",
+              "enum": [
+                10,
+                20,
+                50,
+                100
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Kata kunci pencarian teks bebas pada kolom searchable.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Nama kolom pengurutan (harus ada di allowlist resource).",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "required": false,
+            "in": "query",
+            "description": "Arah pengurutan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "filters",
+            "required": false,
+            "in": "query",
+            "description": "JSON array filter kolom: [{\"id\":\"field\",\"value\":...}] (maksimal 8 KB).",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Daftar user terpaginasikan.",
@@ -2651,7 +2795,79 @@
     "/roles": {
       "get": {
         "operationId": "roles.list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Nomor halaman (mulai dari 1).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "required": false,
+            "in": "query",
+            "description": "Jumlah baris per halaman.",
+            "schema": {
+              "default": 10,
+              "type": "integer",
+              "enum": [
+                10,
+                20,
+                50,
+                100
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Kata kunci pencarian teks bebas pada kolom searchable.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Nama kolom pengurutan (harus ada di allowlist resource).",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "required": false,
+            "in": "query",
+            "description": "Arah pengurutan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "filters",
+            "required": false,
+            "in": "query",
+            "description": "JSON array filter kolom: [{\"id\":\"field\",\"value\":...}] (maksimal 8 KB).",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Daftar role terpaginasikan.",
@@ -3463,7 +3679,79 @@
     "/permissions": {
       "get": {
         "operationId": "permissions.list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Nomor halaman (mulai dari 1).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "required": false,
+            "in": "query",
+            "description": "Jumlah baris per halaman.",
+            "schema": {
+              "default": 10,
+              "type": "integer",
+              "enum": [
+                10,
+                20,
+                50,
+                100
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Kata kunci pencarian teks bebas pada kolom searchable.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Nama kolom pengurutan (harus ada di allowlist resource).",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "required": false,
+            "in": "query",
+            "description": "Arah pengurutan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "filters",
+            "required": false,
+            "in": "query",
+            "description": "JSON array filter kolom: [{\"id\":\"field\",\"value\":...}] (maksimal 8 KB).",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Daftar permission terpaginasikan.",
@@ -3818,6 +4106,16 @@
           },
           "404": {
             "description": "Resource tidak ditemukan.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Duplikat atau konflik state.",
             "content": {
               "application/json": {
                 "schema": {
@@ -4412,7 +4710,79 @@
     "/user-access": {
       "get": {
         "operationId": "userAccess.list",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Nomor halaman (mulai dari 1).",
+            "schema": {
+              "minimum": 1,
+              "maximum": 1000000,
+              "default": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "per_page",
+            "required": false,
+            "in": "query",
+            "description": "Jumlah baris per halaman.",
+            "schema": {
+              "default": 10,
+              "type": "integer",
+              "enum": [
+                10,
+                20,
+                50,
+                100
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Kata kunci pencarian teks bebas pada kolom searchable.",
+            "schema": {
+              "maxLength": 100,
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "required": false,
+            "in": "query",
+            "description": "Nama kolom pengurutan (harus ada di allowlist resource).",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "name": "dir",
+            "required": false,
+            "in": "query",
+            "description": "Arah pengurutan.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "filters",
+            "required": false,
+            "in": "query",
+            "description": "JSON array filter kolom: [{\"id\":\"field\",\"value\":...}] (maksimal 8 KB).",
+            "schema": {
+              "maxLength": 8192,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Daftar user access terpaginasikan.",
@@ -5768,7 +6138,8 @@
           },
           "stock": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "is_active": {
             "type": "boolean"
@@ -5834,7 +6205,8 @@
           },
           "stock": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "is_active": {
             "type": "boolean"
@@ -5851,7 +6223,9 @@
             "maxItems": 100,
             "type": "array",
             "items": {
-              "type": "number"
+              "type": "number",
+              "maximum": 9007199254740991,
+              "minimum": 1
             }
           }
         },
@@ -5912,7 +6286,9 @@
             "maxItems": 50,
             "type": "array",
             "items": {
-              "type": "number"
+              "type": "number",
+              "maximum": 9007199254740991,
+              "minimum": 1
             }
           }
         },
@@ -5975,7 +6351,9 @@
             "maxItems": 50,
             "type": "array",
             "items": {
-              "type": "number"
+              "type": "number",
+              "maximum": 9007199254740991,
+              "minimum": 1
             }
           }
         },
@@ -6121,7 +6499,9 @@
             "maxItems": 500,
             "type": "array",
             "items": {
-              "type": "number"
+              "type": "number",
+              "maximum": 9007199254740991,
+              "minimum": 1
             }
           }
         },
@@ -6138,7 +6518,9 @@
             "maxItems": 50,
             "type": "array",
             "items": {
-              "type": "number"
+              "type": "number",
+              "maximum": 9007199254740991,
+              "minimum": 1
             }
           },
           "direct_permissions": {
@@ -6146,7 +6528,9 @@
             "maxItems": 100,
             "type": "array",
             "items": {
-              "type": "number"
+              "type": "number",
+              "maximum": 9007199254740991,
+              "minimum": 1
             }
           }
         },
@@ -6190,17 +6574,22 @@
             "type": [
               "number",
               "null"
-            ]
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "permission_id": {
             "type": [
               "number",
               "null"
-            ]
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "sort_order": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "is_active": {
             "type": "boolean"
@@ -6246,17 +6635,22 @@
             "type": [
               "number",
               "null"
-            ]
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "permission_id": {
             "type": [
               "number",
               "null"
-            ]
+            ],
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "sort_order": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           },
           "is_active": {
             "type": "boolean"
@@ -6268,11 +6662,14 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "number"
+            "type": "number",
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "sort_order": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 2147483647
           }
         },
         "required": [

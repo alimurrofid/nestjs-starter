@@ -4,14 +4,16 @@ import type {
   ParameterObject,
   ReferenceObject,
   ResponseObject,
-  SecurityRequirementObject,
 } from '@nestjs/swagger';
 import { getSchemaPath } from '@nestjs/swagger';
+import {
+  ALL_HTTP_METHODS,
+  CONTRACT_DTO_SCHEMAS,
+  GENERIC_ERROR_STATUSES,
+  MUTATING_HTTP_METHODS,
+  expectedSecurityFor,
+} from './contract-rules.js';
 import { ErrorResponse, RESPONSE_SCHEMAS } from './openapi.models.js';
-
-const MUTATING_METHODS = ['post', 'put', 'patch', 'delete'] as const;
-const ALL_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
-const GENERIC_ERROR_STATUSES = ['400', '401', '403', '422', '429', '500'] as const;
 
 const ERROR_DESCRIPTIONS: Record<string, string> = {
   '400': 'Request malformed (JSON tidak valid).',
@@ -24,27 +26,6 @@ const ERROR_DESCRIPTIONS: Record<string, string> = {
   '500': 'Kesalahan internal server (pesan generik, tanpa stack trace).',
   '503': 'Layanan tidak tersedia (maintenance atau dependency down).',
 };
-
-const REQUEST_DTO_SCHEMAS = [
-  'LoginDto',
-  'UpdateProfileDto',
-  'ChangePasswordDto',
-  'CreateProductDto',
-  'UpdateProductDto',
-  'BulkDeleteDto',
-  'CreateUserDto',
-  'UpdateUserDto',
-  'CreateRoleDto',
-  'UpdateRoleDto',
-  'CreatePermissionDto',
-  'UpdatePermissionDto',
-  'SetRolePermissionsDto',
-  'SetUserAccessDto',
-  'CreateMenuDto',
-  'UpdateMenuDto',
-  'ReorderItemDto',
-  'ReorderMenusDto',
-];
 
 const OPERATION_ERROR_STATUSES: Record<string, string[]> = {
   'products.create': ['409'],
@@ -62,7 +43,7 @@ const OPERATION_ERROR_STATUSES: Record<string, string[]> = {
   'roles.delete': ['404', '409'],
   'roles.bulkDelete': ['409'],
   'permissions.create': ['409'],
-  'permissions.update': ['404'],
+  'permissions.update': ['404', '409'],
   'permissions.delete': ['404', '409'],
   'permissions.bulkDelete': ['409'],
   'rolePermissions.update': ['404', '409'],
@@ -294,10 +275,6 @@ const SUCCESS_RESPONSES: Record<string, SuccessDocumentation> = {
   },
 };
 
-const PUBLIC_OPERATIONS = new Set(['auth.csrf', 'health.check']);
-const CSRF_ONLY_OPERATIONS = new Set(['auth.login']);
-const REFRESH_OPERATIONS = new Set(['auth.refresh', 'auth.logout']);
-
 function errorResponse(description: string): ResponseObject {
   return {
     description,
@@ -317,23 +294,6 @@ function hasHeader(parameters: (ParameterObject | ReferenceObject)[], name: stri
   return parameters.some(
     (parameter) => !isReference(parameter) && parameter.in === 'header' && parameter.name === name,
   );
-}
-
-function isMutating(method: string): boolean {
-  return method === 'post' || method === 'put' || method === 'patch' || method === 'delete';
-}
-
-function securityFor(
-  operationId: string | undefined,
-  method: string,
-): SecurityRequirementObject[] {
-  if (!operationId || PUBLIC_OPERATIONS.has(operationId)) return [];
-  if (CSRF_ONLY_OPERATIONS.has(operationId)) return [{ csrf: [] }];
-  if (REFRESH_OPERATIONS.has(operationId)) {
-    return [{ refresh_token: [], csrf: [] }];
-  }
-  if (isMutating(method)) return [{ access_token: [], csrf: [] }];
-  return [{ access_token: [] }];
 }
 
 const PAGINATION_META = {
@@ -606,7 +566,7 @@ export function enrichOpenApiDocument(document: OpenAPIObject): OpenAPIObject {
   for (const [name, schema] of Object.entries(RESPONSE_SCHEMAS)) {
     document.components.schemas[name] ??= schema;
   }
-  for (const name of REQUEST_DTO_SCHEMAS) {
+  for (const name of CONTRACT_DTO_SCHEMAS) {
     const schema = document.components.schemas[name];
     if (schema && !('$ref' in schema)) {
       schema.additionalProperties = false;
@@ -616,7 +576,7 @@ export function enrichOpenApiDocument(document: OpenAPIObject): OpenAPIObject {
   for (const pathItem of Object.values(document.paths)) {
     if (!pathItem) continue;
 
-    for (const method of MUTATING_METHODS) {
+    for (const method of MUTATING_HTTP_METHODS) {
       const operation = pathItem[method] as OperationObject | undefined;
       if (!operation) continue;
 
@@ -641,12 +601,12 @@ export function enrichOpenApiDocument(document: OpenAPIObject): OpenAPIObject {
       }
     }
 
-    for (const method of ALL_METHODS) {
+    for (const method of ALL_HTTP_METHODS) {
       const operation = pathItem[method] as OperationObject | undefined;
       if (!operation) continue;
 
       operation.responses ??= {};
-      operation.security = securityFor(operation.operationId, method);
+      operation.security = expectedSecurityFor(operation.operationId, method);
       applySuccessDocumentation(operation);
 
       if (operation.operationId === 'health.check') {
