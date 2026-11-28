@@ -4,12 +4,12 @@ import { dirname, join } from 'node:path';
 import { Pool } from 'pg';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
-import { env } from '../config/env.js';
+import { databaseEnv } from '../config/database-env.js';
 
 async function main(): Promise<void> {
   const pool = new Pool({
-    connectionString: env.DATABASE_URL,
-    ssl: env.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
+    connectionString: databaseEnv.DATABASE_URL,
+    ssl: databaseEnv.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
   });
   const db = drizzle(pool);
   const here = dirname(fileURLToPath(import.meta.url));

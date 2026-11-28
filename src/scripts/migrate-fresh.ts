@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { env } from '../config/env.js';
+import { databaseEnv } from '../config/database-env.js';
 
 /**
  * DESTRUCTIVE development helper.
@@ -13,15 +13,18 @@ import { env } from '../config/env.js';
  * Refuses to run against production unless ALLOW_DB_RESET=true is set.
  */
 async function main(): Promise<void> {
-  if (env.NODE_ENV === 'production' && process.env.ALLOW_DB_RESET !== 'true') {
+  if (
+    databaseEnv.NODE_ENV === 'production' &&
+    process.env.ALLOW_DB_RESET !== 'true'
+  ) {
     throw new Error(
       'Refusing to reset a production database. Set ALLOW_DB_RESET=true only if this is intentional.',
     );
   }
 
   const pool = new Pool({
-    connectionString: env.DATABASE_URL,
-    ssl: env.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
+    connectionString: databaseEnv.DATABASE_URL,
+    ssl: databaseEnv.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
   });
 
   try {

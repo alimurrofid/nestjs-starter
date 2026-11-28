@@ -1,28 +1,20 @@
 import 'dotenv/config';
 import { z } from 'zod';
-
-const booleanFromEnv = z
-  .enum(['true', 'false'])
-  .default('false')
-  .transform((value) => value === 'true');
+import {
+  booleanFromEnv,
+  databaseEnvSchema,
+  DEV_DATABASE_URL,
+} from './database-env.js';
 
 const DEV_JWT_SECRET = 'dev-only-access-secret-change-me-000000';
 const DEV_CSRF_SECRET = 'dev-only-csrf-secret-change-me-00000000';
-const DEV_DATABASE_URL = 'postgresql://postgres:postgres@localhost:5432/nestjs_starter';
 
-const envSchema = z
-  .object({
-    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+const envSchema = databaseEnvSchema
+  .extend({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_NAME: z.string().min(1).default('starter-api'),
-    APP_URL: z.url().default('http://localhost:3000'),
-    FRONTEND_URL: z.url().default('http://localhost:5173'),
     CORS_ORIGINS: z.string().default('http://localhost:5173'),
     TRUST_PROXY: booleanFromEnv,
-
-    DATABASE_URL: z.string().min(1).default(DEV_DATABASE_URL),
-    DATABASE_SSL: booleanFromEnv,
-    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(100).default(10),
 
     JWT_ACCESS_SECRET: z.string().min(32).default(DEV_JWT_SECRET),
     CSRF_SECRET: z.string().min(32).default(DEV_CSRF_SECRET),
@@ -34,11 +26,26 @@ const envSchema = z
 
     OBSERVE_APP_KEY: z.string().optional(),
     OBSERVE_APP_SECRET: z.string().optional(),
-    LOG_LEVEL: z.string().default('debug'),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose'])
+      .default('debug'),
     AUDIT_LOG_DIR: z.string().min(1).default('storage/logs'),
-    AUDIT_LOG_RETENTION_DAYS: z.coerce.number().int().min(1).max(3650).default(14),
+    AUDIT_LOG_RETENTION_DAYS: z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(3650)
+      .default(14),
   })
   .superRefine((value, ctx) => {
+    if (value.COOKIE_SAME_SITE === 'none' && !value.COOKIE_SECURE) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['COOKIE_SECURE'],
+        message: 'COOKIE_SAME_SITE=none requires COOKIE_SECURE=true.',
+      });
+    }
+
     if (value.NODE_ENV !== 'production') return;
 
     const requireOverride = (
@@ -65,7 +72,11 @@ const envSchema = z
       DEV_CSRF_SECRET,
       'Gunakan secret acak minimal 32 karakter.',
     );
-    requireOverride('DATABASE_URL', DEV_DATABASE_URL, 'Arahkan ke database production.');
+    requireOverride(
+      'DATABASE_URL',
+      DEV_DATABASE_URL,
+      'Arahkan ke database production.',
+    );
 
     if (!value.COOKIE_SECURE) {
       ctx.addIssue({
@@ -99,6 +110,10 @@ export function parseDurationToSeconds(value: string): number {
   }
 
   const amount = Number(match[1]);
+  if (!Number.isSafeInteger(amount) || amount <= 0) {
+    throw new Error(`Duration must be greater than zero: ${value}`);
+  }
+
   const unit = (match[2] ?? 's').toLowerCase();
 
   switch (unit) {
@@ -116,9 +131,9 @@ export function parseDurationToSeconds(value: string): number {
 }
 
 export const accessTokenSeconds = parseDurationToSeconds(env.ACCESS_TOKEN_TTL);
-export const refreshTokenSeconds = parseDurationToSeconds(env.REFRESH_TOKEN_TTL);
-export const refreshTokenRememberSeconds = parseDurationToSeconds(env.REFRESH_TOKEN_REMEMBER_TTL);
-
-if (env.COOKIE_SAME_SITE === 'none' && !env.COOKIE_SECURE) {
-  throw new Error('COOKIE_SAME_SITE=none requires COOKIE_SECURE=true');
-}
+export const refreshTokenSeconds = parseDurationToSeconds(
+  env.REFRESH_TOKEN_TTL,
+);
+export const refreshTokenRememberSeconds = parseDurationToSeconds(
+  env.REFRESH_TOKEN_REMEMBER_TTL,
+);

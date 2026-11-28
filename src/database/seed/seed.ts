@@ -2,7 +2,7 @@ import { hash as argonHash } from 'argon2';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-import { env } from '../../config/env.js';
+import { databaseEnv } from '../../config/database-env.js';
 import {
   menus,
   permissions,
@@ -368,8 +368,8 @@ const PRODUCT_UNITS = ['pcs', 'dus', 'karton', 'kg', 'pack'];
 
 async function main(): Promise<void> {
   const pool = new Pool({
-    connectionString: env.DATABASE_URL,
-    ssl: env.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
+    connectionString: databaseEnv.DATABASE_URL,
+    ssl: databaseEnv.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
   });
   const poolDb = drizzle(pool);
 

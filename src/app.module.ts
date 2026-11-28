@@ -10,6 +10,7 @@ import { PermissionsGuard } from './common/guards/permissions.guard.js';
 import { AuditContextInterceptor } from './common/interceptors/audit-context.interceptor.js';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor.js';
 import { RequestIdMiddleware } from './common/middleware/request-id.middleware.js';
+import { env } from './config/env.js';
 import { AccessModule } from './modules/access/access.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -35,12 +36,13 @@ function isMutation(context: ExecutionContext): boolean {
 @Module({
   imports: [
     // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
+    // telemetry, alarms, and more — enabled when OBSERVE_APP_KEY/SECRET are set.
     ObserveModule.forRoot({
-      appKey: process.env.OBSERVE_APP_KEY ?? '',
-      appSecret: process.env.OBSERVE_APP_SECRET ?? '',
+      enabled: Boolean(env.OBSERVE_APP_KEY && env.OBSERVE_APP_SECRET),
+      appKey: env.OBSERVE_APP_KEY ?? '',
+      appSecret: env.OBSERVE_APP_SECRET ?? '',
       runtimeMetrics: !process.versions?.['webcontainer'],
-      serviceId: 'starter-api',
+      serviceId: env.APP_NAME,
     }),
     ThrottlerModule.forRoot({
       throttlers: [
