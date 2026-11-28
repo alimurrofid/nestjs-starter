@@ -28,9 +28,9 @@ For each resource (products first, then users/roles/permissions/menus/access):
 
 1. **Contract**: confirm path, permissions, request/response fields, status codes, errors.
 2. **Schema**: add Drizzle table/index/constraint and migration.
-3. **DTO**: request DTO with `class-validator`; response type in `snake_case`.
-4. **Service + Mapper**: Drizzle queries inside services, transactions, audit, conflict handling, explicit `snake_case` mappers (`BusinessException` factories, shared `BulkDeleteDto`/`DataTableQueryDto`).
-5. **Controller**: route, guard, Swagger decorators, response message.
+3. **DTO & Mapper**: request DTO with `nestjs-zod` (`createZodDto` + `z.strictObject`); response Zod schema + `snake_case` mapper (`BusinessException` factories, shared `BulkDeleteDto`/`DataTableQueryDto`).
+4. **Service**: Drizzle queries inside services, transactions, audit, conflict handling.
+5. **Controller**: route, guard, `@ApiEndpoint` with Zod response/paginated schema, response message.
 6. **Tests**: unit + integration + E2E for the slice.
 7. **OpenAPI**: export (`pnpm openapi:export`) and verify operation IDs/schemas (`pnpm openapi:lint`, `pnpm contract:test`).
 8. **Docs**: update README only if behavior changed.

@@ -32,8 +32,8 @@ Do not change API behavior without updating `contract/openapi.json`.
 - NestJS 12, Node.js 22+, TypeScript 6, `NodeNext`.
 - PostgreSQL 16/17.
 - Drizzle ORM + Drizzle Kit.
-- `class-validator` + `class-transformer` for DTOs; Zod for env/filter JSON.
-- `@nestjs/swagger` for OpenAPI.
+- `nestjs-zod` + Zod 4 for DTOs, response schemas, env, and filter JSON.
+- `@nestjs/swagger` for OpenAPI 3.1.
 - Argon2id for passwords.
 - Vitest 4, Supertest, Testcontainers for PostgreSQL.
 

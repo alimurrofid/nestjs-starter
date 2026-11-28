@@ -40,8 +40,8 @@ It provides cookie-based authentication with CSRF protection, server-enforced RB
 | Framework | NestJS 12 (ESM), TypeScript 6 (`NodeNext`) |
 | Database | PostgreSQL 16/17, Drizzle ORM, Drizzle Kit |
 | Auth & Security | JWT, Argon2id, Helmet, Throttler, CSRF |
-| Validation | Zod 4, class-validator, class-transformer |
-| API Docs | `@nestjs/swagger` (OpenAPI 3.1) |
+| Validation | Zod 4, `nestjs-zod` |
+| API Docs | `@nestjs/swagger` + `nestjs-zod` (OpenAPI 3.1) |
 | Testing | Vitest 4, Supertest, Testcontainers, Schemathesis |
 | Tooling | Oxlint, Prettier, pnpm 11 |
 
