@@ -15,6 +15,31 @@ export interface AccessTokenClaims {
   aud: string;
 }
 
+const requestTokenCache = new WeakMap<
+  object,
+  { token: string; promise: Promise<AccessTokenClaims> }
+>();
+
+/**
+ * Memoizes JWT verification on the current HTTP request object so
+ * `AppThrottlerGuard` and `JwtAuthGuard` do not verify the same token twice.
+ */
+export function verifyRequestAccessToken(
+  request: object,
+  token: string,
+  tokens: Pick<TokenService, 'verifyAccessToken'>,
+): Promise<AccessTokenClaims> {
+  const cached = requestTokenCache.get(request);
+  if (cached && cached.token === token) {
+    return cached.promise;
+  }
+  const promise = tokens.verifyAccessToken(token);
+  // Prevent unhandled rejection if caller ignores/catches asynchronously.
+  promise.catch(() => undefined);
+  requestTokenCache.set(request, { token, promise });
+  return promise;
+}
+
 @Injectable()
 export class TokenService {
   constructor(private readonly jwt: JwtService) {}
@@ -53,17 +78,14 @@ export class TokenService {
       return payload;
     } catch (error) {
       if (error instanceof Error && error.name === 'TokenExpiredError') {
-        throw new BusinessException({
-          status: 401,
-          code: 'TOKEN_EXPIRED',
-          message: 'Access token kedaluwarsa.',
-        });
+        throw BusinessException.unauthenticated(
+          'Access token kedaluwarsa.',
+          'TOKEN_EXPIRED',
+        );
       }
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Sesi tidak valid. Silakan login kembali.',
-      });
+      throw BusinessException.unauthenticated(
+        'Sesi tidak valid. Silakan login kembali.',
+      );
     }
   }
 

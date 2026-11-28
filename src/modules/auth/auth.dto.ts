@@ -1,9 +1,18 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { IsBoolean, IsEmail, IsNotEmpty, IsOptional, IsString, Length, Matches } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  Length,
+  Matches,
+} from 'class-validator';
 import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
+import { Trim } from '../../common/utils/dto.js';
 
 export class LoginDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(3, 50)
@@ -21,12 +30,13 @@ export class LoginDto {
 }
 
 export class UpdateProfileDto {
+  @Trim()
   @OptionalField()
   @IsString()
   @Length(1, 100)
   name?: string;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Trim()
   @OptionalField()
   @IsString()
   @Length(3, 50)
@@ -35,16 +45,19 @@ export class UpdateProfileDto {
   })
   username?: string;
 
+  @Trim()
   @IsOptional()
   @IsEmail()
   @Length(3, 150)
   email?: string | null;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 30)
   phone?: string | null;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 2000)

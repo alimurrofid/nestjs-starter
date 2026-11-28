@@ -9,7 +9,10 @@ import {
 } from '@nestjs/throttler';
 import { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE } from '../auth/cookies.js';
 import { SessionService } from '../../modules/auth/session.service.js';
-import { TokenService } from '../../modules/auth/token.service.js';
+import {
+  TokenService,
+  verifyRequestAccessToken,
+} from '../../modules/auth/token.service.js';
 
 interface TrackedRequest {
   ip?: string;
@@ -44,16 +47,18 @@ export class AppThrottlerGuard extends ThrottlerGuard {
 
     if (controller === 'AuthController' && handler === 'login') {
       const rawUsername = req.body?.username;
-      const username = typeof rawUsername === 'string' ? rawUsername.trim().toLowerCase() : '';
+      const username =
+        typeof rawUsername === 'string' ? rawUsername.trim().toLowerCase() : '';
       return `login:${await super.getTracker(req)}:${username}`;
     }
 
     if (controller === 'AuthController' && handler === 'refresh') {
       const refreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE];
       if (refreshToken) {
-        const session = await this.sessions.findByRefreshToken(refreshToken);
-        if (session) {
-          return `session:${session.familyId}`;
+        const familyId =
+          await this.sessions.findFamilyIdByRefreshToken(refreshToken);
+        if (familyId) {
+          return `session:${familyId}`;
         }
       }
       return `refresh-ip:${await super.getTracker(req)}`;
@@ -62,7 +67,11 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     const accessToken = req.cookies?.[ACCESS_TOKEN_COOKIE];
     if (accessToken) {
       try {
-        const claims = await this.tokens.verifyAccessToken(accessToken);
+        const claims = await verifyRequestAccessToken(
+          req,
+          accessToken,
+          this.tokens,
+        );
         return `user:${claims.sub}`;
       } catch {
         // Fall through to IP for invalid/expired tokens; JWT auth will reject

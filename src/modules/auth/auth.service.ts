@@ -4,6 +4,7 @@ import type { Request, Response } from 'express';
 import { DatabaseService } from '../../database/database.service.js';
 import { users } from '../../database/schema/index.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
+import { hasDefinedFields, trimNullable } from '../../common/utils/dto.js';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -12,7 +13,11 @@ import {
   clearAuthCookieOptions,
   refreshTokenCookieOptions,
 } from '../../common/auth/cookies.js';
-import { accessTokenSeconds, refreshTokenRememberSeconds, refreshTokenSeconds } from '../../config/env.js';
+import {
+  accessTokenSeconds,
+  refreshTokenRememberSeconds,
+  refreshTokenSeconds,
+} from '../../config/env.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
 import { MenuService } from '../rbac/menu.service.js';
@@ -20,30 +25,21 @@ import { CsrfService } from './csrf.service.js';
 import { PasswordService } from './password.service.js';
 import { SessionService } from './session.service.js';
 import { TokenService } from './token.service.js';
-import type { ChangePasswordDto, LoginDto, UpdateProfileDto } from './auth.dto.js';
-import { toAuthContext, toUserResponse, type AuthContext, type UserResponse } from './auth.mapper.js';
+import type {
+  ChangePasswordDto,
+  LoginDto,
+  UpdateProfileDto,
+} from './auth.dto.js';
+import {
+  toAuthContext,
+  toUserResponse,
+  type AuthContext,
+  type UserResponse,
+} from './auth.mapper.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 
 const LOCKOUT_ATTEMPTS = 5;
 const LOCKOUT_MINUTES = 15;
-
-function validationError(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 422,
-    code: 'VALIDATION_ERROR',
-    message: 'Validasi gagal.',
-    errors: { [field]: [message] },
-  });
-}
-
-function conflictError(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 409,
-    code: 'CONFLICT',
-    message,
-    errors: { [field]: [message] },
-  });
-}
 
 @Injectable()
 export class AuthService {
@@ -70,7 +66,9 @@ export class AuthService {
       accessToken,
       accessTokenCookieOptions(accessTokenSeconds * 1000),
     );
-    const refreshTtl = remember ? refreshTokenRememberSeconds : refreshTokenSeconds;
+    const refreshTtl = remember
+      ? refreshTokenRememberSeconds
+      : refreshTokenSeconds;
     response.cookie(
       REFRESH_TOKEN_COOKIE,
       refreshToken,
@@ -81,7 +79,10 @@ export class AuthService {
 
   private clearAuthCookies(response: Response): void {
     response.clearCookie(ACCESS_TOKEN_COOKIE, clearAuthCookieOptions('/'));
-    response.clearCookie(REFRESH_TOKEN_COOKIE, clearAuthCookieOptions(REFRESH_COOKIE_PATH));
+    response.clearCookie(
+      REFRESH_TOKEN_COOKIE,
+      clearAuthCookieOptions(REFRESH_COOKIE_PATH),
+    );
     this.csrf.clearCookie(response);
   }
 
@@ -92,11 +93,9 @@ export class AuthService {
       .where(eq(users.id, userId))
       .limit(1);
     if (!user) {
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Sesi tidak valid. Silakan login kembali.',
-      });
+      throw BusinessException.unauthenticated(
+        'Sesi tidak valid. Silakan login kembali.',
+      );
     }
     const [permissionList, menuTree] = await Promise.all([
       this.permissions.getEffectivePermissions(userId),
@@ -105,7 +104,11 @@ export class AuthService {
     return toAuthContext(user, permissionList, menuTree);
   }
 
-  async login(dto: LoginDto, request: Request, response: Response): Promise<AuthContext> {
+  async login(
+    dto: LoginDto,
+    request: Request,
+    response: Response,
+  ): Promise<AuthContext> {
     const username = dto.username.trim().toLowerCase();
     const [user] = await this.database.db
       .select()
@@ -121,11 +124,7 @@ export class AuthService {
         entityId: username,
         request,
       });
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Username atau password salah.',
-      });
+      throw BusinessException.unauthenticated('Username atau password salah.');
     }
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
@@ -136,25 +135,22 @@ export class AuthService {
         entityId: user.id,
         request,
       });
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Username atau password salah.',
-      });
+      throw BusinessException.unauthenticated('Username atau password salah.');
     }
 
-    const passwordOk = await this.passwords.verify(user.passwordHash, dto.password);
+    const passwordOk = await this.passwords.verify(
+      user.passwordHash,
+      dto.password,
+    );
     if (!passwordOk) {
-      const attempts = user.failedLoginAttempts + 1;
-      const lockedUntil =
-        attempts >= LOCKOUT_ATTEMPTS
-          ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000)
-          : null;
+      const lockUntilIso = new Date(
+        Date.now() + LOCKOUT_MINUTES * 60 * 1000,
+      ).toISOString();
       await this.database.db
         .update(users)
         .set({
-          failedLoginAttempts: attempts >= LOCKOUT_ATTEMPTS ? 0 : attempts,
-          lockedUntil,
+          failedLoginAttempts: sql`case when ${users.failedLoginAttempts} + 1 >= ${LOCKOUT_ATTEMPTS} then 0 else ${users.failedLoginAttempts} + 1 end`,
+          lockedUntil: sql`case when ${users.failedLoginAttempts} + 1 >= ${LOCKOUT_ATTEMPTS} then ${lockUntilIso}::timestamptz else null end`,
         })
         .where(eq(users.id, user.id));
       await this.audit.record({
@@ -164,11 +160,7 @@ export class AuthService {
         entityId: user.id,
         request,
       });
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Username atau password salah.',
-      });
+      throw BusinessException.unauthenticated('Username atau password salah.');
     }
 
     if (!user.isActive) {
@@ -179,11 +171,9 @@ export class AuthService {
         entityId: user.id,
         request,
       });
-      throw new BusinessException({
-        status: 403,
-        code: 'FORBIDDEN',
-        message: 'Akun tidak aktif. Hubungi administrator.',
-      });
+      throw BusinessException.forbidden(
+        'Akun tidak aktif. Hubungi administrator.',
+      );
     }
 
     await this.database.db
@@ -195,9 +185,22 @@ export class AuthService {
       })
       .where(eq(users.id, user.id));
 
-    const session = await this.sessions.createSession(user.id, dto.remember ?? false, request);
-    const accessToken = await this.tokens.signAccessToken(user.id, session.sessionId);
-    this.setAuthCookies(request, response, accessToken, session.refreshToken, dto.remember ?? false);
+    const session = await this.sessions.createSession(
+      user.id,
+      dto.remember ?? false,
+      request,
+    );
+    const accessToken = await this.tokens.signAccessToken(
+      user.id,
+      session.sessionId,
+    );
+    this.setAuthCookies(
+      request,
+      response,
+      accessToken,
+      session.refreshToken,
+      dto.remember ?? false,
+    );
 
     await this.audit.record({
       actorUserId: user.id,
@@ -213,42 +216,46 @@ export class AuthService {
   async refresh(request: Request, response: Response): Promise<AuthContext> {
     const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE];
     if (!refreshToken) {
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Refresh token tidak ditemukan.',
-      });
+      throw BusinessException.unauthenticated(
+        'Refresh token tidak ditemukan.',
+      );
     }
 
-    const { session, next } = await this.sessions.rotateSession(refreshToken, request);
-
-    const [user] = await this.database.db
-      .select()
-      .from(users)
-      .where(eq(users.id, session.userId))
-      .limit(1);
-    if (!user || !user.isActive) {
-      await this.sessions.revokeFamily(session.familyId);
-      this.clearAuthCookies(response);
-      throw new BusinessException({
-        status: 401,
-        code: 'TOKEN_REVOKED',
-        message: 'Sesi telah dicabut. Silakan login kembali.',
-      });
+    let rotated: Awaited<ReturnType<SessionService['rotateSession']>>;
+    try {
+      rotated = await this.sessions.rotateSession(refreshToken, request);
+    } catch (error) {
+      if (
+        error instanceof BusinessException &&
+        error.code === 'TOKEN_REVOKED'
+      ) {
+        this.clearAuthCookies(response);
+      }
+      throw error;
     }
 
-    const accessToken = await this.tokens.signAccessToken(user.id, next.sessionId);
-    this.setAuthCookies(request, response, accessToken, next.refreshToken, session.remember);
+    const { session, next } = rotated;
+    const accessToken = await this.tokens.signAccessToken(
+      session.userId,
+      next.sessionId,
+    );
+    this.setAuthCookies(
+      request,
+      response,
+      accessToken,
+      next.refreshToken,
+      session.remember,
+    );
 
     await this.audit.record({
-      actorUserId: user.id,
+      actorUserId: session.userId,
       action: 'auth.refresh',
       entityType: 'user_session',
       entityId: next.sessionId,
       request,
     });
 
-    return this.buildContext(user.id);
+    return this.buildContext(session.userId);
   }
 
   async logout(request: Request, response: Response): Promise<void> {
@@ -269,7 +276,11 @@ export class AuthService {
     this.clearAuthCookies(response);
   }
 
-  async logoutAll(user: AuthenticatedUser, request: Request, response: Response): Promise<void> {
+  async logoutAll(
+    user: AuthenticatedUser,
+    request: Request,
+    response: Response,
+  ): Promise<void> {
     await this.sessions.revokeAllForUser(user.id);
     this.permissions.invalidate(user.id);
     await this.audit.record({
@@ -297,21 +308,16 @@ export class AuthService {
       .where(eq(users.id, user.id))
       .limit(1);
     if (!current) {
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Sesi tidak valid. Silakan login kembali.',
-      });
+      throw BusinessException.unauthenticated(
+        'Sesi tidak valid. Silakan login kembali.',
+      );
     }
 
-    const hasField =
-      dto.name !== undefined ||
-      dto.username !== undefined ||
-      dto.email !== undefined ||
-      dto.phone !== undefined ||
-      dto.address !== undefined;
-    if (!hasField) {
-      throw validationError('body', 'Minimal satu field harus diisi.');
+    if (!hasDefinedFields(dto)) {
+      throw BusinessException.validation(
+        'body',
+        'Minimal satu field harus diisi.',
+      );
     }
 
     const updates: Partial<typeof users.$inferInsert> = {};
@@ -329,10 +335,18 @@ export class AuthService {
         const [duplicate] = await this.database.db
           .select({ id: users.id })
           .from(users)
-          .where(and(sql`lower(${users.username}) = ${username}`, ne(users.id, user.id)))
+          .where(
+            and(
+              sql`lower(${users.username}) = ${username}`,
+              ne(users.id, user.id),
+            ),
+          )
           .limit(1);
         if (duplicate) {
-          throw conflictError('username', 'Username sudah digunakan.');
+          throw BusinessException.conflict(
+            'Username sudah digunakan.',
+            'username',
+          );
         }
         updates.username = username;
         before.username = current.username;
@@ -354,7 +368,7 @@ export class AuthService {
             )
             .limit(1);
           if (duplicate) {
-            throw conflictError('email', 'Email sudah digunakan.');
+            throw BusinessException.conflict('Email sudah digunakan.', 'email');
           }
         }
         updates.email = email;
@@ -362,15 +376,21 @@ export class AuthService {
         after.email = email;
       }
     }
-    if (dto.phone !== undefined && dto.phone !== current.phone) {
-      updates.phone = dto.phone || null;
-      before.phone = current.phone;
-      after.phone = updates.phone;
+    if (dto.phone !== undefined) {
+      const phone = trimNullable(dto.phone) ?? null;
+      if (phone !== current.phone) {
+        updates.phone = phone;
+        before.phone = current.phone;
+        after.phone = phone;
+      }
     }
-    if (dto.address !== undefined && dto.address !== current.address) {
-      updates.address = dto.address || null;
-      before.address = current.address;
-      after.address = updates.address;
+    if (dto.address !== undefined) {
+      const address = trimNullable(dto.address) ?? null;
+      if (address !== current.address) {
+        updates.address = address;
+        before.address = current.address;
+        after.address = address;
+      }
     }
 
     if (Object.keys(updates).length === 0) {
@@ -404,7 +424,10 @@ export class AuthService {
     response: Response,
   ): Promise<void> {
     if (dto.password !== dto.password_confirmation) {
-      throw validationError('password_confirmation', 'Konfirmasi password tidak cocok.');
+      throw BusinessException.validation(
+        'password_confirmation',
+        'Konfirmasi password tidak cocok.',
+      );
     }
 
     const [row] = await this.database.db
@@ -413,16 +436,20 @@ export class AuthService {
       .where(eq(users.id, user.id))
       .limit(1);
     if (!row) {
-      throw new BusinessException({
-        status: 401,
-        code: 'UNAUTHENTICATED',
-        message: 'Sesi tidak valid. Silakan login kembali.',
-      });
+      throw BusinessException.unauthenticated(
+        'Sesi tidak valid. Silakan login kembali.',
+      );
     }
 
-    const ok = await this.passwords.verify(row.passwordHash, dto.current_password);
+    const ok = await this.passwords.verify(
+      row.passwordHash,
+      dto.current_password,
+    );
     if (!ok) {
-      throw validationError('current_password', 'Password saat ini salah.');
+      throw BusinessException.validation(
+        'current_password',
+        'Password saat ini salah.',
+      );
     }
 
     const passwordHash = await this.passwords.hash(dto.password);
@@ -438,11 +465,9 @@ export class AuthService {
         .where(eq(users.id, user.id))
         .returning({ id: users.id });
       if (!updated) {
-        throw new BusinessException({
-          status: 401,
-          code: 'UNAUTHENTICATED',
-          message: 'Sesi tidak valid. Silakan login kembali.',
-        });
+        throw BusinessException.unauthenticated(
+          'Sesi tidak valid. Silakan login kembali.',
+        );
       }
       return this.sessions.revokeOtherSessionsAndRotateCurrent(
         tx,
@@ -452,7 +477,10 @@ export class AuthService {
       );
     });
 
-    const accessToken = await this.tokens.signAccessToken(user.id, rotated.sessionId);
+    const accessToken = await this.tokens.signAccessToken(
+      user.id,
+      rotated.sessionId,
+    );
     this.setAuthCookies(
       request,
       response,

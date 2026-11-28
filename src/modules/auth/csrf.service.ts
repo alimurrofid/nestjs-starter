@@ -50,32 +50,43 @@ export class CsrfService {
   }
 
   createToken(): string {
-    return this.sign(randomBytes(32).toString('base64url'), Date.now() + CSRF_MAX_AGE_MS);
+    return this.sign(
+      randomBytes(32).toString('base64url'),
+      Date.now() + CSRF_MAX_AGE_MS,
+    );
   }
 
   verifyToken(token: string | undefined): boolean {
     return this.parseToken(token) !== null;
   }
 
-  getOrCreate(request: Request, response: Response): { token: string; expires_at: string } {
+  getOrCreate(
+    request: Request,
+    response: Response,
+  ): { token: string; expires_at: string } {
     const existing = request.cookies?.[CSRF_COOKIE];
     const parsed = this.parseToken(existing);
+    const now = Date.now();
     const token = parsed ? existing : this.createToken();
-    const expiresAt = parsed?.expiresAt ?? Date.now() + CSRF_MAX_AGE_MS;
-    this.setCookie(response, token);
+    const expiresAt = parsed?.expiresAt ?? now + CSRF_MAX_AGE_MS;
+    this.setCookie(response, token, Math.max(0, expiresAt - now));
     return {
       token,
       expires_at: new Date(expiresAt).toISOString(),
     };
   }
 
-  setCookie(response: Response, token: string): void {
+  setCookie(
+    response: Response,
+    token: string,
+    maxAge = CSRF_MAX_AGE_MS,
+  ): void {
     response.cookie(CSRF_COOKIE, token, {
       httpOnly: false,
       secure: env.COOKIE_SECURE,
       sameSite: env.COOKIE_SAME_SITE,
       path: '/',
-      maxAge: CSRF_MAX_AGE_MS,
+      maxAge,
     });
   }
 
