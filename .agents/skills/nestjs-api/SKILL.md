@@ -29,12 +29,11 @@ For each resource (products first, then users/roles/permissions/menus/access):
 1. **Contract**: confirm path, permissions, request/response fields, status codes, errors.
 2. **Schema**: add Drizzle table/index/constraint and migration.
 3. **DTO**: request DTO with `class-validator`; response type in `snake_case`.
-4. **Repository**: Drizzle query + mapper; no business rules.
-5. **Service**: rules, transactions, audit, conflict handling.
-6. **Controller**: route, guard, Swagger decorators, response message.
-7. **Tests**: unit + integration + E2E for the slice.
-8. **OpenAPI**: export and verify operation IDs/schemas.
-9. **Docs**: update README only if behavior changed.
+4. **Service + Mapper**: Drizzle queries inside services, transactions, audit, conflict handling, explicit `snake_case` mappers (`BusinessException` factories, shared `BulkDeleteDto`/`DataTableQueryDto`).
+5. **Controller**: route, guard, Swagger decorators, response message.
+6. **Tests**: unit + integration + E2E for the slice.
+7. **OpenAPI**: export (`pnpm openapi:export`) and verify operation IDs/schemas (`pnpm openapi:lint`, `pnpm contract:test`).
+8. **Docs**: update README only if behavior changed.
 
 ## File map
 
@@ -86,7 +85,7 @@ src/
 - Super-admin bypasses checks.
 - Permission cache TTL ≤ 60 seconds; invalidate on access changes.
 - `@RequirePermissions(...)` uses all-of semantics.
-- Menu tree: active menus, accessible permission or null, include ancestors, prune empty groups, sort.
+- Menu tree (`user`): active menus, accessible permission or null, include ancestors, prune empty groups, sort. Admin mode (`includeInactive`) preserves empty groups for hierarchy management.
 - Prevent menu cycles in service.
 - Hard delete menu subtree.
 
@@ -116,7 +115,7 @@ src/
 - `23505` unique → `409 CONFLICT`.
 - `23503` FK → `409 CONFLICT`.
 - `23514` check → `422 VALIDATION_ERROR`.
-- `22P02` invalid input → `422 VALIDATION_ERROR`.
+- `22P02` / `22007` / `22008` invalid input or datetime/range syntax → `422 VALIDATION_ERROR`.
 - Unknown → `500 INTERNAL_ERROR`.
 
 ## Verification

@@ -97,7 +97,6 @@ Update `.env` as needed:
 | --- | --- | --- |
 | `NODE_ENV` | `development` | Application environment |
 | `PORT` | `3000` | HTTP server port |
-| `FRONTEND_URL` | `http://localhost:5173` | Frontend application URL |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated CORS allowlist |
 | `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string |
 | `DATABASE_SSL` | `false` | Set `true` when SSL is required |
