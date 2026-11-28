@@ -7,9 +7,18 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
 import { BusinessException, type ErrorCode } from '../errors/business.exception.js';
 import { pgErrorCode } from '../errors/pg-error.js';
+import { sanitizeRequestId } from '../request-context/request-id.js';
+
+const PG_VALIDATION_CODES = new Set([
+  '23514', // check_violation
+  '22P02', // invalid_text_representation
+  '22003', // numeric_value_out_of_range
+  '22007', // invalid_datetime_format
+  '22008', // datetime_field_overflow
+  '42883', // undefined_function (operator type mismatch)
+]);
 
 function codeForStatus(status: number): ErrorCode {
   switch (status) {
@@ -40,17 +49,17 @@ export class AllExceptionsFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const context = host.switchToHttp();
     const response = context.getResponse<Response>();
-    const request = context.getRequest<Request & { requestId?: string; user?: { id: number } }>();
+    const request = context.getRequest<
+      Request & { requestId?: string; user?: { id: number } }
+    >();
 
     if (response.headersSent) {
       return;
     }
 
-    const requestId =
-      request.requestId ??
-      (typeof request.headers['x-request-id'] === 'string'
-        ? request.headers['x-request-id']
-        : randomUUID());
+    const requestId = sanitizeRequestId(
+      request.requestId ?? request.headers['x-request-id'],
+    );
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code: ErrorCode = 'INTERNAL_ERROR';
@@ -89,12 +98,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status = HttpStatus.CONFLICT;
         code = 'CONFLICT';
         message = 'Data masih dipakai oleh resource lain.';
-      } else if (
-        pgCode === '23514' ||
-        pgCode === '22P02' ||
-        pgCode === '22003' ||
-        pgCode === '42883'
-      ) {
+      } else if (pgCode && PG_VALIDATION_CODES.has(pgCode)) {
         status = HttpStatus.UNPROCESSABLE_ENTITY;
         code = 'VALIDATION_ERROR';
         message = 'Data tidak valid.';
@@ -114,10 +118,14 @@ export class AllExceptionsFilter implements ExceptionFilter {
       }
     }
 
-    // @nestjs/throttler suffixes the throttler name (e.g. Retry-After-read).
+    // @nestjs/throttler suffixes named throttlers (e.g. Retry-After-read).
     // The contract requires a plain Retry-After header on every 429.
     if (status === HttpStatus.TOO_MANY_REQUESTS && !response.getHeader('Retry-After')) {
-      const retryAfter = response.getHeader('Retry-After-read');
+      const headerNames = response.getHeaderNames?.() ?? [];
+      const suffixed = headerNames.find((name) => /^retry-after-/i.test(name));
+      const retryAfter = suffixed
+        ? response.getHeader(suffixed)
+        : response.getHeader('Retry-After-read');
       if (retryAfter !== undefined) {
         response.setHeader('Retry-After', retryAfter);
       }

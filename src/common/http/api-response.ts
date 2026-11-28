@@ -5,26 +5,6 @@ export interface PaginationMeta {
   total: number;
 }
 
-export interface ApiSuccess<T> {
-  success: true;
-  message: string;
-  data: T;
-  meta?: PaginationMeta;
-}
-
-export function apiSuccess<T>(
-  data: T,
-  message = 'OK',
-  meta?: PaginationMeta,
-): ApiSuccess<T> {
-  return {
-    success: true,
-    message,
-    data,
-    ...(meta ? { meta } : {}),
-  };
-}
-
 export function paginationMeta(
   total: number,
   page: number,

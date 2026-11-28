@@ -33,4 +33,49 @@ export class BusinessException extends Error {
     this.errors = options.errors;
     this.headers = options.headers;
   }
+
+  static notFound(message: string): BusinessException {
+    return new BusinessException({
+      status: 404,
+      code: 'NOT_FOUND',
+      message,
+    });
+  }
+
+  static conflict(message: string, field?: string): BusinessException {
+    return new BusinessException({
+      status: 409,
+      code: 'CONFLICT',
+      message,
+      ...(field ? { errors: { [field]: [message] } } : {}),
+    });
+  }
+
+  static validation(field: string, message: string): BusinessException {
+    return new BusinessException({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      message: 'Validasi gagal.',
+      errors: { [field]: [message] },
+    });
+  }
+
+  static forbidden(message: string): BusinessException {
+    return new BusinessException({
+      status: 403,
+      code: 'FORBIDDEN',
+      message,
+    });
+  }
+
+  static unauthenticated(
+    message: string,
+    code: 'UNAUTHENTICATED' | 'TOKEN_EXPIRED' | 'TOKEN_REVOKED' = 'UNAUTHENTICATED',
+  ): BusinessException {
+    return new BusinessException({
+      status: 401,
+      code,
+      message,
+    });
+  }
 }

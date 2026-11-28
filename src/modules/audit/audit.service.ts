@@ -37,6 +37,34 @@ type RequestWithAuditContext = Request & {
   auditHandler?: string;
 };
 
+const SENSITIVE_KEY_RE =
+  /^(password|password_?hash|password_?confirmation|current_?password|refresh_?token|refresh_?token_?hash|access_?token|csrf_?token|cookie|cookies|secret|authorization)$/i;
+
+function redactValue(value: unknown, seen = new WeakSet<object>()): unknown {
+  if (value === null || value === undefined || typeof value !== 'object') {
+    return value;
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (seen.has(value)) {
+    return '[Circular]';
+  }
+  seen.add(value);
+
+  if (Array.isArray(value)) {
+    return value.map((item) => redactValue(item, seen));
+  }
+
+  const out: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    out[key] = SENSITIVE_KEY_RE.test(key)
+      ? '[REDACTED]'
+      : redactValue(entry, seen);
+  }
+  return out;
+}
+
 @Injectable()
 export class AuditService {
   private readonly logger = new Logger(AuditService.name);
@@ -61,8 +89,8 @@ export class AuditService {
         event.entityId === null || event.entityId === undefined
           ? null
           : String(event.entityId),
-      before: event.before ?? null,
-      after: event.after ?? null,
+      before: redactValue(event.before ?? null),
+      after: redactValue(event.after ?? null),
       request_id: request?.requestId ?? null,
       ip: request?.ip ?? null,
       user_agent: request?.get?.('user-agent') ?? null,
@@ -88,7 +116,11 @@ export class AuditService {
     }
 
     const message = `[${entry.timestamp}] local.INFO: ${entry.handler} ${entry.action}`;
-    await appendFile(join(this.directory, fileName), `${message} ${JSON.stringify(entry)}\n`, 'utf8');
+    await appendFile(
+      join(this.directory, fileName),
+      `${message} ${JSON.stringify(entry)}\n`,
+      'utf8',
+    );
   }
 
   private async removeExpiredFiles(): Promise<void> {
