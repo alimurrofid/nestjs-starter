@@ -1,7 +1,5 @@
-import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsBoolean,
@@ -12,16 +10,20 @@ import {
   IsString,
   Length,
   Matches,
+  Max,
+  Min,
 } from 'class-validator';
 import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
+import { Trim } from '../../common/utils/dto.js';
 
 export class CreateUserDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(1, 100)
   name!: string;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(3, 50)
@@ -30,16 +32,19 @@ export class CreateUserDto {
   })
   username!: string;
 
+  @Trim()
   @IsOptional()
   @IsEmail()
   @Length(3, 150)
   email?: string | null;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 30)
   phone?: string | null;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 2000)
@@ -58,16 +63,19 @@ export class CreateUserDto {
   @ArrayMaxSize(50)
   @ArrayUnique()
   @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(Number.MAX_SAFE_INTEGER, { each: true })
   roles?: number[];
 }
 
 export class UpdateUserDto {
+  @Trim()
   @OptionalField()
   @IsString()
   @Length(1, 100)
   name?: string;
 
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @Trim()
   @OptionalField()
   @IsString()
   @Length(3, 50)
@@ -76,16 +84,19 @@ export class UpdateUserDto {
   })
   username?: string;
 
+  @Trim()
   @IsOptional()
   @IsEmail()
   @Length(3, 150)
   email?: string | null;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 30)
   phone?: string | null;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 2000)
@@ -105,14 +116,7 @@ export class UpdateUserDto {
   @ArrayMaxSize(50)
   @ArrayUnique()
   @IsInt({ each: true })
+  @Min(1, { each: true })
+  @Max(Number.MAX_SAFE_INTEGER, { each: true })
   roles?: number[];
-}
-
-export class BulkDeleteDto {
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(100)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  ids!: number[];
 }

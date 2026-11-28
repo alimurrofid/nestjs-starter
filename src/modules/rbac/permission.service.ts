@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
-import { DatabaseService } from '../../database/database.service.js';
+import {
+  DatabaseService,
+  type DbExecutor,
+} from '../../database/database.service.js';
 import {
   permissions,
   rolePermissions,
@@ -11,6 +14,7 @@ import {
 } from '../../database/schema/index.js';
 
 const CACHE_TTL_MS = 60_000;
+const MAX_CACHE_ENTRIES = 5_000;
 
 interface CacheEntry {
   permissions: string[];
@@ -27,6 +31,24 @@ export class PermissionService {
 
   invalidate(userId: number): void {
     this.cache.delete(userId);
+  }
+
+  private setCache(userId: number, entry: CacheEntry): void {
+    const now = Date.now();
+    if (this.cache.size >= MAX_CACHE_ENTRIES) {
+      for (const [key, value] of this.cache) {
+        if (value.expiresAt <= now) {
+          this.cache.delete(key);
+        }
+      }
+      if (this.cache.size >= MAX_CACHE_ENTRIES) {
+        const oldestKey = this.cache.keys().next().value;
+        if (oldestKey !== undefined) {
+          this.cache.delete(oldestKey);
+        }
+      }
+    }
+    this.cache.set(userId, entry);
   }
 
   async getEffective(userId: number): Promise<{
@@ -52,7 +74,11 @@ export class PermissionService {
       )
       .limit(1);
 
-    let result: { permissions: string[]; permissionIds: number[]; isSuperAdmin: boolean };
+    let result: {
+      permissions: string[];
+      permissionIds: number[];
+      isSuperAdmin: boolean;
+    };
     if (superAdminRow) {
       const rows = await this.database.db
         .select({ id: permissions.id, code: permissions.code })
@@ -80,7 +106,7 @@ export class PermissionService {
       };
     }
 
-    this.cache.set(userId, {
+    this.setCache(userId, {
       permissions: result.permissions,
       permissionIds: result.permissionIds,
       isSuperAdmin: result.isSuperAdmin,
@@ -109,8 +135,11 @@ export class PermissionService {
     return candidates.some((code) => set.has(code));
   }
 
-  async isSuperAdminUser(userId: number): Promise<boolean> {
-    const [row] = await this.database.db
+  async isSuperAdminUser(
+    userId: number,
+    executor: DbExecutor = this.database.db,
+  ): Promise<boolean> {
+    const [row] = await executor
       .select({ id: roles.id })
       .from(userRoles)
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
@@ -121,8 +150,10 @@ export class PermissionService {
     return Boolean(row);
   }
 
-  async countActiveSuperAdminUsers(): Promise<number> {
-    const [row] = await this.database.db
+  async countActiveSuperAdminUsers(
+    executor: DbExecutor = this.database.db,
+  ): Promise<number> {
+    const [row] = await executor
       .select({ count: sql<number>`count(distinct ${users.id})::int` })
       .from(userRoles)
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
@@ -143,6 +174,17 @@ export class PermissionService {
     }
   }
 
+  async invalidateSuperAdmins(): Promise<void> {
+    const rows = await this.database.db
+      .select({ userId: userRoles.userId })
+      .from(userRoles)
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(eq(roles.isSuperAdmin, true));
+    for (const row of rows) {
+      this.invalidate(row.userId);
+    }
+  }
+
   async invalidateUsersWithPermission(permissionId: number): Promise<void> {
     const viaRoles = await this.database.db
       .select({ userId: userRoles.userId })
@@ -156,8 +198,14 @@ export class PermissionService {
       .select({ userId: userPermissions.userId })
       .from(userPermissions)
       .where(eq(userPermissions.permissionId, permissionId));
+    const superAdmins = await this.database.db
+      .select({ userId: userRoles.userId })
+      .from(userRoles)
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(eq(roles.isSuperAdmin, true));
+
     const ids = new Set<number>();
-    for (const row of [...viaRoles, ...direct]) {
+    for (const row of [...viaRoles, ...direct, ...superAdmins]) {
       ids.add(row.userId);
     }
     for (const userId of ids) {

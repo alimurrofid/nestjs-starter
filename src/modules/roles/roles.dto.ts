@@ -1,10 +1,5 @@
 import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  ArrayUnique,
-  IsArray,
   IsBoolean,
-  IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -12,10 +7,12 @@ import {
   Matches,
 } from 'class-validator';
 import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
+import { Trim } from '../../common/utils/dto.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
 
 export class CreateRoleDto {
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(3, 50)
@@ -24,11 +21,13 @@ export class CreateRoleDto {
   })
   code!: string;
 
+  @Trim()
   @IsString()
   @IsNotEmpty()
   @Length(1, 100)
   name!: string;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 2000)
@@ -40,6 +39,7 @@ export class CreateRoleDto {
 }
 
 export class UpdateRoleDto {
+  @Trim()
   @OptionalField()
   @IsString()
   @Length(3, 50)
@@ -48,11 +48,13 @@ export class UpdateRoleDto {
   })
   code?: string;
 
+  @Trim()
   @OptionalField()
   @IsString()
   @Length(1, 100)
   name?: string;
 
+  @Trim()
   @IsOptional()
   @IsString()
   @Length(1, 2000)
@@ -61,13 +63,4 @@ export class UpdateRoleDto {
   @OptionalField()
   @IsBoolean()
   is_active?: boolean;
-}
-
-export class BulkDeleteDto {
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(100)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  ids!: number[];
 }

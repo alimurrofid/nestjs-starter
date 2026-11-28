@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { DatabaseService, type Database } from '../../database/database.service.js';
+import {
+  DatabaseService,
+  type DbExecutor,
+  type DbTransaction,
+} from '../../database/database.service.js';
 import {
   permissions,
   rolePermissions,
@@ -10,19 +14,30 @@ import {
 } from '../../database/schema/index.js';
 import { isUniqueViolation } from '../../common/errors/pg-error.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
+import type { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
 import {
   runDataTable,
   type DataTableConfig,
   type DataTableQueryDto,
 } from '../../common/query/data-table.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
+import { hasDefinedFields, trimNullable } from '../../common/utils/dto.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
-import type { BulkDeleteDto, CreateRoleDto, UpdateRoleDto } from './roles.dto.js';
+import type { CreateRoleDto, UpdateRoleDto } from './roles.dto.js';
 import { toRoleResponse, type RoleDetail, type RoleResponse } from './roles.mapper.js';
 
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
-type Executor = Database | Transaction;
+const permissionsCountSql = sql`(
+  select count(*)::int
+  from r_role_permissions rp
+  where rp.role_id = ${roles.id}
+)`;
+
+const usersCountSql = sql`(
+  select count(*)::int
+  from r_user_roles ur
+  where ur.role_id = ${roles.id}
+)`;
 
 const TABLE_CONFIG: DataTableConfig = {
   searchable: [roles.code, roles.name],
@@ -31,6 +46,7 @@ const TABLE_CONFIG: DataTableConfig = {
     name: roles.name,
     description: roles.description,
     is_active: roles.isActive,
+    is_super_admin: roles.isSuperAdmin,
     created_at: roles.createdAt,
   },
   filterable: {
@@ -38,36 +54,28 @@ const TABLE_CONFIG: DataTableConfig = {
     name: roles.name,
     description: roles.description,
     is_active: roles.isActive,
+    is_super_admin: roles.isSuperAdmin,
+    created_at: roles.createdAt,
+  },
+  customFilters: {
+    permissions_count: {
+      expression: permissionsCountSql,
+      type: 'integer',
+      nullable: false,
+    },
+    users_count: {
+      expression: usersCountSql,
+      type: 'integer',
+      nullable: false,
+    },
+  },
+  customSort: {
+    permissions_count: permissionsCountSql,
+    users_count: usersCountSql,
   },
   defaultSort: 'name',
   tieBreaker: roles.id,
 };
-
-function notFound(): BusinessException {
-  return new BusinessException({
-    status: 404,
-    code: 'NOT_FOUND',
-    message: 'Role tidak ditemukan.',
-  });
-}
-
-function conflict(message: string, field?: string): BusinessException {
-  return new BusinessException({
-    status: 409,
-    code: 'CONFLICT',
-    message,
-    ...(field ? { errors: { [field]: [message] } } : {}),
-  });
-}
-
-function validation(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 422,
-    code: 'VALIDATION_ERROR',
-    message: 'Validasi gagal.',
-    errors: { [field]: [message] },
-  });
-}
 
 @Injectable()
 export class RolesService {
@@ -133,12 +141,13 @@ export class RolesService {
       .from(roles)
       .where(eq(roles.id, id))
       .limit(1);
-    if (!row) throw notFound();
+    if (!row) throw BusinessException.notFound('Role tidak ditemukan.');
     const permRows = await this.database.db
       .select({ id: permissions.id, code: permissions.code, name: permissions.name })
       .from(rolePermissions)
       .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
-      .where(eq(rolePermissions.roleId, id));
+      .where(eq(rolePermissions.roleId, id))
+      .orderBy(permissions.code);
     return {
       ...(await this.toResponse(row)),
       permissions: permRows,
@@ -152,7 +161,7 @@ export class RolesService {
         .values({
           code: dto.code,
           name: dto.name,
-          description: dto.description || null,
+          description: trimNullable(dto.description) ?? null,
           isActive: dto.is_active ?? true,
           isSuperAdmin: false,
           createdBy: actor.id,
@@ -169,7 +178,7 @@ export class RolesService {
       return this.toResponse(row);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw conflict('Code role sudah digunakan.', 'code');
+        throw BusinessException.conflict('Code role sudah digunakan.', 'code');
       }
       throw error;
     }
@@ -181,24 +190,21 @@ export class RolesService {
       .from(roles)
       .where(eq(roles.id, id))
       .limit(1);
-    if (!current) throw notFound();
+    if (!current) throw BusinessException.notFound('Role tidak ditemukan.');
 
-    const hasUpdate =
-      dto.code !== undefined ||
-      dto.name !== undefined ||
-      dto.description !== undefined ||
-      dto.is_active !== undefined;
-    if (!hasUpdate) {
-      throw validation('body', 'Minimal satu field harus diisi.');
+    if (!hasDefinedFields(dto)) {
+      throw BusinessException.validation('body', 'Minimal satu field harus diisi.');
     }
 
     const updates: Partial<typeof roles.$inferInsert> = { updatedBy: actor.id };
     if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.description !== undefined) updates.description = dto.description || null;
+    if (dto.description !== undefined) {
+      updates.description = trimNullable(dto.description) ?? null;
+    }
     if (dto.is_active !== undefined) {
       if (current.isSuperAdmin && !dto.is_active) {
-        throw conflict('Role super-admin tidak dapat dinonaktifkan.');
+        throw BusinessException.conflict('Role super-admin tidak dapat dinonaktifkan.');
       }
       updates.isActive = dto.is_active;
     }
@@ -212,11 +218,11 @@ export class RolesService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw conflict('Code role sudah digunakan.', 'code');
+        throw BusinessException.conflict('Code role sudah digunakan.', 'code');
       }
       throw error;
     }
-    if (!row) throw notFound();
+    if (!row) throw BusinessException.notFound('Role tidak ditemukan.');
 
     if (updates.isActive !== undefined) {
       await this.permissionService.invalidateUsersWithRole(id);
@@ -232,60 +238,64 @@ export class RolesService {
   }
 
   private async assertDeletable(
-    ids: number[],
-    executor: Executor = this.database.db,
+    lockedRows: { id: number; isSuperAdmin: boolean }[],
+    executor: DbExecutor,
   ): Promise<void> {
-    const rows = await executor
-      .select({ id: roles.id, isSuperAdmin: roles.isSuperAdmin })
-      .from(roles)
-      .where(inArray(roles.id, ids));
-    if (rows.some((row) => row.isSuperAdmin)) {
-      throw conflict('Role super-admin tidak dapat dihapus.');
+    if (lockedRows.some((row) => row.isSuperAdmin)) {
+      throw BusinessException.conflict('Role super-admin tidak dapat dihapus.');
     }
+    const ids = lockedRows.map((row) => row.id);
     const usage = await executor
       .select({ roleId: userRoles.roleId, count: sql<number>`count(*)::int` })
       .from(userRoles)
       .where(inArray(userRoles.roleId, ids))
       .groupBy(userRoles.roleId);
     if (usage.length > 0) {
-      throw conflict('Role masih dipakai oleh user dan tidak dapat dihapus.');
+      throw BusinessException.conflict(
+        'Role masih dipakai oleh user dan tidak dapat dihapus.',
+      );
     }
   }
 
-  async remove(id: number, actor: AuthenticatedUser): Promise<void> {
-    const [current] = await this.database.db
-      .select()
+  private async deleteRolesInTx(
+    ids: number[],
+    tx: DbTransaction,
+  ): Promise<{ id: number; code: string }[]> {
+    const locked = await tx
+      .select({ id: roles.id, code: roles.code, isSuperAdmin: roles.isSuperAdmin })
       .from(roles)
-      .where(eq(roles.id, id))
-      .limit(1);
-    if (!current) throw notFound();
-    await this.assertDeletable([id]);
-    await this.database.db.delete(roles).where(eq(roles.id, id));
+      .where(inArray(roles.id, ids))
+      .for('update');
+    if (locked.length === 0) return [];
+
+    await this.assertDeletable(locked, tx);
+    return tx
+      .delete(roles)
+      .where(inArray(roles.id, locked.map((row) => row.id)))
+      .returning({ id: roles.id, code: roles.code });
+  }
+
+  async remove(id: number, actor: AuthenticatedUser): Promise<void> {
+    const deleted = await this.database.db.transaction(async (tx) => {
+      const rows = await this.deleteRolesInTx([id], tx);
+      if (rows.length === 0) {
+        throw BusinessException.notFound('Role tidak ditemukan.');
+      }
+      return rows[0];
+    });
     await this.audit.record({
       actorUserId: actor.id,
       action: 'role.delete',
       entityType: 'role',
       entityId: id,
-      before: { code: current.code },
+      before: { code: deleted.code },
     });
   }
 
   async bulkDelete(dto: BulkDeleteDto, actor: AuthenticatedUser) {
-    const deleted = await this.database.db.transaction(async (tx) => {
-      const locked = await tx
-        .select({ id: roles.id })
-        .from(roles)
-        .where(inArray(roles.id, dto.ids))
-        .for('update');
-      const existingIds = locked.map((row) => row.id);
-      if (existingIds.length === 0) return [];
-
-      await this.assertDeletable(existingIds, tx);
-      return tx
-        .delete(roles)
-        .where(inArray(roles.id, existingIds))
-        .returning({ id: roles.id });
-    });
+    const deleted = await this.database.db.transaction((tx) =>
+      this.deleteRolesInTx(dto.ids, tx),
+    );
 
     if (deleted.length > 0) {
       await this.audit.record({

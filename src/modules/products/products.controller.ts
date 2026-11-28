@@ -16,8 +16,9 @@ import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
+import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
 import { DataTableQueryDto } from '../../common/query/data-table.js';
-import { BulkDeleteDto, CreateProductDto, UpdateProductDto } from './products.dto.js';
+import { CreateProductDto, UpdateProductDto } from './products.dto.js';
 import type { ProductResponse } from './products.mapper.js';
 import { ProductsService } from './products.service.js';
 

@@ -1,35 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service.js';
 import { menus, permissions, type MenuRow } from '../../database/schema/index.js';
+import {
+  toMenuNode,
+  type MenuNode,
+  type MenuTreeRow,
+} from '../menus/menus.mapper.js';
 import { PermissionService } from './permission.service.js';
 
-export interface MenuNode {
-  id: number;
-  code: string;
-  name: string;
-  url: string | null;
-  icon: string | null;
-  parent_id: number | null;
-  sort_order: number;
-  permission_id: number | null;
-  permission_code: string | null;
-  is_active: boolean;
-  children: MenuNode[];
-}
-
-interface MenuTreeRow {
-  id: number;
-  code: string;
-  name: string;
-  url: string | null;
-  icon: string | null;
-  parentId: number | null;
-  sortOrder: number;
-  permissionId: number | null;
-  permissionCode: string | null;
-  isActive: boolean;
-}
+export type { MenuNode } from '../menus/menus.mapper.js';
 
 interface RawMenuTreeRow extends Record<string, unknown> {
   id: number | string;
@@ -41,20 +21,8 @@ interface RawMenuTreeRow extends Record<string, unknown> {
   sort_order: number;
   permission_id: number | string | null;
   permission_code: string | null;
+  permission_is_active?: boolean | null;
   is_active: boolean;
-}
-
-interface RawUserMenuAccessRow extends Record<string, unknown> {
-  menu_id: number | string;
-  menu_code: string;
-  menu_name: string;
-  url: string | null;
-  icon: string | null;
-  parent_id: number | string | null;
-  sort_order: number;
-  permission_id: number | string | null;
-  permission_code: string | null;
-  is_allowed: boolean;
 }
 
 function toMenuTreeRow(row: RawMenuTreeRow): MenuTreeRow {
@@ -66,13 +34,19 @@ function toMenuTreeRow(row: RawMenuTreeRow): MenuTreeRow {
     icon: row.icon,
     parentId: row.parent_id === null ? null : Number(row.parent_id),
     sortOrder: row.sort_order,
-    permissionId: row.permission_id === null ? null : Number(row.permission_id),
+    permissionId:
+      row.permission_id === null ? null : Number(row.permission_id),
     permissionCode: row.permission_code,
+    permissionIsActive: row.permission_is_active ?? true,
     isActive: row.is_active,
   };
 }
 
-function fromMenuRow(row: MenuRow, permissionCode: string | null): MenuTreeRow {
+function fromMenuRow(
+  row: MenuRow,
+  permissionCode: string | null,
+  permissionIsActive: boolean | null,
+): MenuTreeRow {
   return {
     id: row.id,
     code: row.code,
@@ -83,6 +57,7 @@ function fromMenuRow(row: MenuRow, permissionCode: string | null): MenuTreeRow {
     sortOrder: row.sortOrder,
     permissionId: row.permissionId,
     permissionCode,
+    permissionIsActive: permissionIsActive ?? true,
     isActive: row.isActive,
   };
 }
@@ -94,28 +69,12 @@ export class MenuService {
     private readonly permissionService: PermissionService,
   ) {}
 
-  private toNode(row: MenuTreeRow, children: MenuNode[]): MenuNode {
-    return {
-      id: row.id,
-      code: row.code,
-      name: row.name,
-      url: row.url,
-      icon: row.icon,
-      parent_id: row.parentId,
-      sort_order: row.sortOrder,
-      permission_id: row.permissionId,
-      permission_code: row.permissionCode,
-      is_active: row.isActive,
-      children,
-    };
-  }
-
   private buildTree(rows: MenuTreeRow[]): MenuNode[] {
     const byId = new Map<number, MenuNode>();
     const childrenOf = new Map<number | null, MenuTreeRow[]>();
 
     for (const row of rows) {
-      byId.set(row.id, this.toNode(row, []));
+      byId.set(row.id, toMenuNode(row, row.permissionCode));
     }
     for (const row of rows) {
       const list = childrenOf.get(row.parentId) ?? [];
@@ -138,10 +97,27 @@ export class MenuService {
     return roots.map(attach);
   }
 
-  private prune(node: MenuNode): MenuNode | null {
+  private pruneEmptyGroups(node: MenuNode): MenuNode | null {
     node.children = node.children
-      .map((child) => this.prune(child))
+      .map((child) => this.pruneEmptyGroups(child))
       .filter((child): child is MenuNode => child !== null);
+    if (node.url === null && node.children.length === 0) {
+      return null;
+    }
+    return node;
+  }
+
+  private pruneForAccess(
+    node: MenuNode,
+    allowedIds: Set<number>,
+  ): MenuNode | null {
+    node.children = node.children
+      .map((child) => this.pruneForAccess(child, allowedIds))
+      .filter((child): child is MenuNode => child !== null);
+
+    if (!allowedIds.has(node.id) && node.children.length === 0) {
+      return null;
+    }
     if (node.url === null && node.children.length === 0) {
       return null;
     }
@@ -153,10 +129,13 @@ export class MenuService {
       .select({
         menu: menus,
         permissionCode: permissions.code,
+        permissionIsActive: permissions.isActive,
       })
       .from(menus)
       .leftJoin(permissions, eq(permissions.id, menus.permissionId));
-    return rows.map((r) => fromMenuRow(r.menu, r.permissionCode));
+    return rows.map((r) =>
+      fromMenuRow(r.menu, r.permissionCode, r.permissionIsActive),
+    );
   }
 
   private async loadActiveMenus(): Promise<MenuTreeRow[]> {
@@ -171,7 +150,10 @@ export class MenuService {
         join active_tree t on m.parent_id = t.id
         where m.is_active
       )
-      select m.*, p.code as permission_code
+      select
+        m.*,
+        p.code as permission_code,
+        p.is_active as permission_is_active
       from active_tree m
       left join m_permissions p on p.id = m.permission_id
       order by m.sort_order, m.id
@@ -179,95 +161,44 @@ export class MenuService {
     return result.rows.map(toMenuTreeRow);
   }
 
-  private async loadUserMenuAccessRows(
-    userId: number,
-  ): Promise<{ rows: MenuTreeRow[]; allowedIds: Set<number> }> {
-    const result = await this.database.db.execute<RawUserMenuAccessRow>(sql`
-      select
-        menu_id,
-        menu_code,
-        menu_name,
-        url,
-        icon,
-        parent_id,
-        sort_order,
-        permission_id,
-        permission_code,
-        is_allowed
-      from v_user_menu_access
-      where user_id = ${userId}
-      order by sort_order, menu_id
-    `);
-
-    const allowedIds = new Set<number>();
-    const rows = result.rows.map((row) => {
-      const id = Number(row.menu_id);
-      if (row.is_allowed) allowedIds.add(id);
-      return {
-        id,
-        code: row.menu_code,
-        name: row.menu_name,
-        url: row.url,
-        icon: row.icon,
-        parentId: row.parent_id === null ? null : Number(row.parent_id),
-        sortOrder: row.sort_order,
-        permissionId: row.permission_id === null ? null : Number(row.permission_id),
-        permissionCode: row.permission_code,
-        isActive: true,
-      };
-    });
-
-    return { rows, allowedIds };
-  }
-
-  private pruneForAccess(node: MenuNode, allowedIds: Set<number>): MenuNode | null {
-    node.children = node.children
-      .map((child) => this.pruneForAccess(child, allowedIds))
-      .filter((child): child is MenuNode => child !== null);
-
-    if (!allowedIds.has(node.id) && node.children.length === 0) {
-      return null;
-    }
-    if (node.url === null && node.children.length === 0) {
-      return null;
-    }
-    return node;
-  }
-
   async treeForUser(userId: number): Promise<MenuNode[]> {
-    const effective = await this.permissionService.getEffective(userId);
+    const [effective, rows] = await Promise.all([
+      this.permissionService.getEffective(userId),
+      this.loadActiveMenus(),
+    ]);
+    const tree = this.buildTree(rows);
+
     if (effective.isSuperAdmin) {
-      return this.treeForAdmin(false);
+      return tree
+        .map((node) => this.pruneEmptyGroups(node))
+        .filter((node): node is MenuNode => node !== null);
     }
 
-    const { rows, allowedIds } = await this.loadUserMenuAccessRows(userId);
-    const tree = this.buildTree(rows);
+    const allowedPermissionIds = new Set(effective.permissionIds);
+    const allowedMenuIds = new Set<number>();
+    for (const row of rows) {
+      if (
+        row.permissionId === null ||
+        (row.permissionIsActive && allowedPermissionIds.has(row.permissionId))
+      ) {
+        allowedMenuIds.add(row.id);
+      }
+    }
+
     return tree
-      .map((node) => this.pruneForAccess(node, allowedIds))
+      .map((node) => this.pruneForAccess(node, allowedMenuIds))
       .filter((node): node is MenuNode => node !== null);
   }
 
+  /**
+   * Returns the full management tree for `/menus/tree` without pruning empty
+   * group containers (`url: null`), so admins can always view, edit, and attach
+   * children to newly created folders.
+   */
   async treeForAdmin(includeInactive: boolean): Promise<MenuNode[]> {
     const rows = includeInactive
       ? await this.loadAllMenus()
       : await this.loadActiveMenus();
-    const tree = this.buildTree(rows);
-    return tree
-      .map((node) => this.prune(node))
-      .filter((node): node is MenuNode => node !== null);
-  }
-
-  async findByIds(ids: number[]): Promise<MenuRow[]> {
-    if (ids.length === 0) return [];
-    return this.database.db.select().from(menus).where(inArray(menus.id, ids));
-  }
-
-  async findByCode(code: string): Promise<MenuRow | undefined> {
-    const [row] = await this.database.db
-      .select()
-      .from(menus)
-      .where(eq(menus.code, code))
-      .limit(1);
-    return row;
+    return this.buildTree(rows);
   }
 }

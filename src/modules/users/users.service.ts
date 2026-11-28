@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { and, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
-import { DatabaseService, type Database } from '../../database/database.service.js';
+import {
+  DatabaseService,
+  type DbExecutor,
+  type DbTransaction,
+} from '../../database/database.service.js';
 import {
   permissions,
   roles,
@@ -9,7 +13,10 @@ import {
   users,
   type UserRow,
 } from '../../database/schema/index.js';
-import { isUniqueViolation, pgErrorConstraint } from '../../common/errors/pg-error.js';
+import {
+  isUniqueViolation,
+  pgErrorConstraint,
+} from '../../common/errors/pg-error.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
 import {
   runDataTable,
@@ -17,22 +24,40 @@ import {
   type DataTableQueryDto,
 } from '../../common/query/data-table.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
-import { toUserResponse, type UserDetail } from '../../common/mappers/user.mapper.js';
+import type { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import { hasDefinedFields, trimNullable } from '../../common/utils/dto.js';
+import {
+  toUserDetail,
+  toUserResponse,
+  type PublicUserRow,
+  type UserDetail,
+} from '../../common/mappers/user.mapper.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
 import { PasswordService } from '../auth/password.service.js';
 import { SessionService } from '../auth/session.service.js';
-import type { BulkDeleteDto, CreateUserDto, UpdateUserDto } from './users.dto.js';
+import type { CreateUserDto, UpdateUserDto } from './users.dto.js';
 
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
-type Executor = Database | Transaction;
+const USER_LIST_COLUMNS = {
+  id: users.id,
+  name: users.name,
+  username: users.username,
+  email: users.email,
+  phone: users.phone,
+  address: users.address,
+  isActive: users.isActive,
+  lastLoginAt: users.lastLoginAt,
+  createdAt: users.createdAt,
+  updatedAt: users.updatedAt,
+};
 
 const TABLE_CONFIG: DataTableConfig = {
-  searchable: [users.name, users.username, users.email],
+  searchable: [users.name, users.username, users.email, users.phone],
   sortable: {
     name: users.name,
     username: users.username,
     email: users.email,
+    phone: users.phone,
     is_active: users.isActive,
     last_login_at: users.lastLoginAt,
     created_at: users.createdAt,
@@ -41,45 +66,22 @@ const TABLE_CONFIG: DataTableConfig = {
     name: users.name,
     username: users.username,
     email: users.email,
+    phone: users.phone,
     is_active: users.isActive,
+    last_login_at: users.lastLoginAt,
+    created_at: users.createdAt,
   },
   defaultSort: 'created_at',
   defaultDir: 'desc',
   tieBreaker: users.id,
 };
 
-function notFound(): BusinessException {
-  return new BusinessException({
-    status: 404,
-    code: 'NOT_FOUND',
-    message: 'User tidak ditemukan.',
-  });
-}
-
 function uniqueUserConflict(error: unknown): BusinessException {
   const constraint = pgErrorConstraint(error) ?? '';
   if (constraint.toLowerCase().includes('email')) {
-    return conflict('email', 'Email sudah digunakan.');
+    return BusinessException.conflict('Email sudah digunakan.', 'email');
   }
-  return conflict('username', 'Username sudah digunakan.');
-}
-
-function conflict(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 409,
-    code: 'CONFLICT',
-    message,
-    errors: { [field]: [message] },
-  });
-}
-
-function validation(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 422,
-    code: 'VALIDATION_ERROR',
-    message: 'Validasi gagal.',
-    errors: { [field]: [message] },
-  });
+  return BusinessException.conflict('Username sudah digunakan.', 'username');
 }
 
 @Injectable()
@@ -98,36 +100,41 @@ export class UsersService {
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
-    if (!row) throw notFound();
+    if (!row) throw BusinessException.notFound('User tidak ditemukan.');
     return row;
   }
 
-  private async toDetail(row: UserRow): Promise<UserDetail> {
-    const roleRows = await this.database.db
-      .select({ id: roles.id, code: roles.code, name: roles.name })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(eq(userRoles.userId, row.id));
-    const directRows = await this.database.db
-      .select({ id: permissions.id, code: permissions.code, name: permissions.name })
-      .from(userPermissions)
-      .innerJoin(permissions, eq(permissions.id, userPermissions.permissionId))
-      .where(eq(userPermissions.userId, row.id));
-    const effective = await this.permissionService.getEffectivePermissions(row.id);
-    return {
-      ...toUserResponse(row),
-      roles: roleRows,
-      direct_permissions: directRows,
-      effective_permissions: effective,
-    };
+  private async toDetail(row: PublicUserRow): Promise<UserDetail> {
+    const [roleRows, directRows, effective] = await Promise.all([
+      this.database.db
+        .select({ id: roles.id, code: roles.code, name: roles.name })
+        .from(userRoles)
+        .innerJoin(roles, eq(roles.id, userRoles.roleId))
+        .where(eq(userRoles.userId, row.id)),
+      this.database.db
+        .select({
+          id: permissions.id,
+          code: permissions.code,
+          name: permissions.name,
+        })
+        .from(userPermissions)
+        .innerJoin(
+          permissions,
+          eq(permissions.id, userPermissions.permissionId),
+        )
+        .where(eq(userPermissions.userId, row.id)),
+      this.permissionService.getEffectivePermissions(row.id),
+    ]);
+    return toUserDetail(row, roleRows, directRows, effective);
   }
 
   async list(query: DataTableQueryDto) {
-    const result = await runDataTable<UserRow>({
+    const result = await runDataTable<PublicUserRow>({
       db: this.database.db,
       table: users,
       query,
       config: TABLE_CONFIG,
+      columns: USER_LIST_COLUMNS,
     });
     return {
       rows: result.rows.map(toUserResponse),
@@ -141,7 +148,11 @@ export class UsersService {
     return this.toDetail(await this.findRow(id));
   }
 
-  private async assertUnique(username?: string | null, email?: string | null, excludeId?: number) {
+  private async assertUnique(
+    username?: string | null,
+    email?: string | null,
+    excludeId?: number,
+  ) {
     if (username) {
       const conditions = [sql`lower(${users.username}) = ${username}`];
       if (excludeId) conditions.push(ne(users.id, excludeId));
@@ -150,7 +161,12 @@ export class UsersService {
         .from(users)
         .where(and(...conditions))
         .limit(1);
-      if (dup) throw conflict('username', 'Username sudah digunakan.');
+      if (dup) {
+        throw BusinessException.conflict(
+          'Username sudah digunakan.',
+          'username',
+        );
+      }
     }
     if (email) {
       const conditions = [sql`lower(${users.email}) = ${email}`];
@@ -160,7 +176,9 @@ export class UsersService {
         .from(users)
         .where(and(...conditions))
         .limit(1);
-      if (dup) throw conflict('email', 'Email sudah digunakan.');
+      if (dup) {
+        throw BusinessException.conflict('Email sudah digunakan.', 'email');
+      }
     }
   }
 
@@ -171,10 +189,16 @@ export class UsersService {
       .from(roles)
       .where(inArray(roles.id, roleIds));
     if (rows.length !== roleIds.length) {
-      throw validation('roles', 'Salah satu role tidak ditemukan.');
+      throw BusinessException.validation(
+        'roles',
+        'Salah satu role tidak ditemukan.',
+      );
     }
     if (rows.some((row) => !row.isActive)) {
-      throw validation('roles', 'Role nonaktif tidak dapat ditugaskan.');
+      throw BusinessException.validation(
+        'roles',
+        'Role nonaktif tidak dapat ditugaskan.',
+      );
     }
   }
 
@@ -182,8 +206,13 @@ export class UsersService {
     userId: number,
     roleIds: number[],
     actorId: number,
-    executor: Transaction,
-  ): Promise<{ before: number[]; after: number[]; added: number[]; removed: number[] }> {
+    executor: DbTransaction,
+  ): Promise<{
+    before: number[];
+    after: number[];
+    added: number[];
+    removed: number[];
+  }> {
     await executor
       .select({ id: users.id })
       .from(users)
@@ -203,7 +232,12 @@ export class UsersService {
     if (removed.length > 0) {
       await executor
         .delete(userRoles)
-        .where(and(eq(userRoles.userId, userId), inArray(userRoles.roleId, removed)));
+        .where(
+          and(
+            eq(userRoles.userId, userId),
+            inArray(userRoles.roleId, removed),
+          ),
+        );
     }
     if (added.length > 0) {
       await executor
@@ -227,7 +261,10 @@ export class UsersService {
     };
   }
 
-  async create(dto: CreateUserDto, actor: AuthenticatedUser): Promise<UserDetail> {
+  async create(
+    dto: CreateUserDto,
+    actor: AuthenticatedUser,
+  ): Promise<UserDetail> {
     const username = dto.username.trim().toLowerCase();
     const email = dto.email?.trim().toLowerCase() || null;
     await this.assertUnique(username, email);
@@ -257,8 +294,8 @@ export class UsersService {
             name: dto.name,
             username,
             email,
-            phone: dto.phone || null,
-            address: dto.address || null,
+            phone: trimNullable(dto.phone) ?? null,
+            address: trimNullable(dto.address) ?? null,
             passwordHash,
             isActive: dto.is_active ?? true,
             passwordChangedAt: new Date(),
@@ -287,8 +324,10 @@ export class UsersService {
     return this.toDetail(row);
   }
 
-  private async getSuperAdminRoleIds(): Promise<Set<number>> {
-    const rows = await this.database.db
+  private async getSuperAdminRoleIds(
+    executor: DbExecutor = this.database.db,
+  ): Promise<Set<number>> {
+    const rows = await executor
       .select({ id: roles.id })
       .from(roles)
       .where(eq(roles.isSuperAdmin, true));
@@ -299,44 +338,71 @@ export class UsersService {
     actorId: number,
     roleIds: number[],
     targetUserId: number | null,
+    executor: DbExecutor = this.database.db,
   ): Promise<void> {
-    const superRoleIds = await this.getSuperAdminRoleIds();
+    const superRoleIds = await this.getSuperAdminRoleIds(executor);
     const assignsSuper = roleIds.some((id) => superRoleIds.has(id));
-    const actorIsSuper = await this.permissionService.isSuperAdminUser(actorId);
+    const actorIsSuper = await this.permissionService.isSuperAdminUser(
+      actorId,
+      executor,
+    );
 
     if (assignsSuper && !actorIsSuper) {
-      throw new BusinessException({
-        status: 403,
-        code: 'FORBIDDEN',
-        message: 'Hanya super-admin yang dapat memberikan role super-admin.',
-      });
+      throw BusinessException.forbidden(
+        'Hanya super-admin yang dapat memberikan role super-admin.',
+      );
     }
 
     if (targetUserId === null) return;
 
-    const targetIsSuper = await this.permissionService.isSuperAdminUser(targetUserId);
+    const targetIsSuper = await this.permissionService.isSuperAdminUser(
+      targetUserId,
+      executor,
+    );
     if (!targetIsSuper || assignsSuper) return;
 
-    // Revoking super-admin is reserved for super-admins.
     if (!actorIsSuper) {
-      throw new BusinessException({
-        status: 403,
-        code: 'FORBIDDEN',
-        message: 'Hanya super-admin yang dapat mencabut role super-admin.',
-      });
+      throw BusinessException.forbidden(
+        'Hanya super-admin yang dapat mencabut role super-admin.',
+      );
     }
     if (targetUserId === actorId) {
-      throw conflict('roles', 'Tidak dapat mencabut role super-admin dari akun sendiri.');
+      throw BusinessException.conflict(
+        'Tidak dapat mencabut role super-admin dari akun sendiri.',
+        'roles',
+      );
     }
 
-    const remaining = await this.countOtherActiveSuperAdmins(targetUserId);
+    const remaining = await this.lockAndCountOtherActiveSuperAdmins(
+      [targetUserId],
+      executor,
+    );
     if (remaining === 0) {
-      throw conflict('roles', 'Harus selalu ada minimal satu user super-admin aktif.');
+      throw BusinessException.conflict(
+        'Harus selalu ada minimal satu user super-admin aktif.',
+        'roles',
+      );
     }
   }
 
-  private async countOtherActiveSuperAdmins(excludeUserId: number): Promise<number> {
-    const [row] = await this.database.db
+  private async lockAndCountOtherActiveSuperAdmins(
+    excludeUserIds: number[],
+    executor: DbExecutor,
+  ): Promise<number> {
+    await executor
+      .select({ id: users.id })
+      .from(users)
+      .innerJoin(userRoles, eq(userRoles.userId, users.id))
+      .innerJoin(roles, eq(roles.id, userRoles.roleId))
+      .where(
+        and(
+          sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true`,
+          eq(users.isActive, true),
+        ),
+      )
+      .for('update');
+
+    const [row] = await executor
       .select({ count: sql<number>`count(distinct ${users.id})::int` })
       .from(userRoles)
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
@@ -344,7 +410,7 @@ export class UsersService {
       .where(
         and(
           sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true and ${users.isActive} = true`,
-          ne(users.id, excludeUserId),
+          notInArray(users.id, excludeUserIds),
         ),
       );
     return row?.count ?? 0;
@@ -358,24 +424,33 @@ export class UsersService {
     const current = await this.findRow(id);
     const isSelf = id === actor.id;
 
-    const hasUpdate =
-      dto.name !== undefined ||
-      dto.username !== undefined ||
-      dto.email !== undefined ||
-      dto.phone !== undefined ||
-      dto.address !== undefined ||
-      dto.is_active !== undefined ||
-      dto.password !== undefined ||
-      dto.roles !== undefined;
-    if (!hasUpdate) {
-      throw validation('body', 'Minimal satu field harus diisi.');
+    if (!hasDefinedFields(dto)) {
+      throw BusinessException.validation(
+        'body',
+        'Minimal satu field harus diisi.',
+      );
+    }
+
+    const targetIsSuper = await this.permissionService.isSuperAdminUser(id);
+    const actorIsSuper = await this.permissionService.isSuperAdminUser(
+      actor.id,
+    );
+    if (targetIsSuper && !actorIsSuper) {
+      throw BusinessException.forbidden(
+        'Hanya super-admin yang dapat mengubah akun super-admin.',
+      );
     }
 
     if (isSelf && dto.is_active === false) {
-      throw validation('is_active', 'Anda tidak dapat menonaktifkan akun sendiri.');
+      throw BusinessException.validation(
+        'is_active',
+        'Anda tidak dapat menonaktifkan akun sendiri.',
+      );
     }
 
-    const updates: Partial<typeof users.$inferInsert> = { updatedBy: actor.id };
+    const updates: Partial<typeof users.$inferInsert> = {
+      updatedBy: actor.id,
+    };
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
 
@@ -402,15 +477,21 @@ export class UsersService {
         after.email = email;
       }
     }
-    if (dto.phone !== undefined && (dto.phone || null) !== current.phone) {
-      updates.phone = dto.phone || null;
-      before.phone = current.phone;
-      after.phone = updates.phone;
+    if (dto.phone !== undefined) {
+      const phone = trimNullable(dto.phone) ?? null;
+      if (phone !== current.phone) {
+        updates.phone = phone;
+        before.phone = current.phone;
+        after.phone = phone;
+      }
     }
-    if (dto.address !== undefined && (dto.address || null) !== current.address) {
-      updates.address = dto.address || null;
-      before.address = current.address;
-      after.address = updates.address;
+    if (dto.address !== undefined) {
+      const address = trimNullable(dto.address) ?? null;
+      if (address !== current.address) {
+        updates.address = address;
+        before.address = current.address;
+        after.address = address;
+      }
     }
     if (dto.is_active !== undefined && dto.is_active !== current.isActive) {
       updates.isActive = dto.is_active;
@@ -425,20 +506,10 @@ export class UsersService {
       passwordChanged = true;
     }
 
-    // deactivating a super-admin user must keep at least one active super-admin
-    if (updates.isActive === false) {
-      const targetIsSuper = await this.permissionService.isSuperAdminUser(id);
-      if (targetIsSuper && (await this.countOtherActiveSuperAdmins(id)) === 0) {
-        throw conflict('is_active', 'Tidak dapat menonaktifkan super-admin aktif terakhir.');
-      }
-    }
-
     if (dto.roles !== undefined) {
       await this.validateRoleIds(dto.roles);
-      await this.assertCanAssignRoles(actor.id, dto.roles, id);
     }
 
-    let row = current;
     const roleChangesRef: {
       value: {
         before: number[];
@@ -447,8 +518,26 @@ export class UsersService {
         removed: number[];
       } | null;
     } = { value: null };
+
+    let row = current;
     try {
       row = await this.database.db.transaction(async (tx) => {
+        if (updates.isActive === false && targetIsSuper) {
+          const remaining = await this.lockAndCountOtherActiveSuperAdmins(
+            [id],
+            tx,
+          );
+          if (remaining === 0) {
+            throw BusinessException.conflict(
+              'Tidak dapat menonaktifkan super-admin aktif terakhir.',
+              'is_active',
+            );
+          }
+        }
+        if (dto.roles !== undefined) {
+          await this.assertCanAssignRoles(actor.id, dto.roles, id, tx);
+        }
+
         let updated = current;
         if (Object.keys(updates).length > 1) {
           [updated] = await tx
@@ -458,7 +547,12 @@ export class UsersService {
             .returning();
         }
         if (dto.roles !== undefined) {
-          roleChangesRef.value = await this.syncUserRoles(id, dto.roles, actor.id, tx);
+          roleChangesRef.value = await this.syncUserRoles(
+            id,
+            dto.roles,
+            actor.id,
+            tx,
+          );
         }
         return updated;
       });
@@ -469,10 +563,7 @@ export class UsersService {
       throw error;
     }
 
-    if (passwordChanged) {
-      await this.sessions.revokeAllForUser(id);
-    }
-    if (updates.isActive === false) {
+    if (passwordChanged || updates.isActive === false) {
       await this.sessions.revokeAllForUser(id);
     }
     this.permissionService.invalidate(id);
@@ -513,93 +604,107 @@ export class UsersService {
   async assertDeletable(
     ids: number[],
     actor: AuthenticatedUser,
-    executor: Executor = this.database.db,
+    executor: DbExecutor = this.database.db,
   ): Promise<void> {
     if (ids.includes(actor.id)) {
-      throw conflict('ids', 'Anda tidak dapat menghapus akun sendiri.');
+      throw BusinessException.conflict(
+        'Anda tidak dapat menghapus akun sendiri.',
+        'ids',
+      );
     }
-    const superUsers = await executor
-      .select({ userId: userRoles.userId })
+
+    const superRoleUsers = await executor
+      .select({
+        userId: userRoles.userId,
+        userIsActive: users.isActive,
+      })
       .from(userRoles)
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
       .innerJoin(users, eq(users.id, userRoles.userId))
-      .where(
-        and(
-          sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true and ${users.isActive} = true`,
-          inArray(users.id, ids),
-        ),
-      );
-    const superIds = new Set(superUsers.map((row) => row.userId));
-    if (superIds.size === 0) return;
-
-    // Lock every active super-admin so concurrent deletions or role changes
-    // cannot invalidate the "at least one active super-admin" check.
-    await executor
-      .select({ id: users.id })
-      .from(users)
-      .innerJoin(userRoles, eq(userRoles.userId, users.id))
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
       .where(
         and(
           sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true`,
-          eq(users.isActive, true),
-        ),
-      )
-      .for('update');
-
-    const [remaining] = await executor
-      .select({ count: sql<number>`count(distinct ${users.id})::int` })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .innerJoin(users, eq(users.id, userRoles.userId))
-      .where(
-        and(
-          sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true and ${users.isActive} = true`,
-          notInArray(users.id, [...superIds]),
+          inArray(users.id, ids),
         ),
       );
-    if ((remaining?.count ?? 0) === 0) {
-      throw conflict('ids', 'Tidak dapat menghapus seluruh user super-admin aktif.');
+    if (superRoleUsers.length === 0) return;
+
+    const actorIsSuper = await this.permissionService.isSuperAdminUser(
+      actor.id,
+      executor,
+    );
+    if (!actorIsSuper) {
+      throw BusinessException.forbidden(
+        'Hanya super-admin yang dapat menghapus akun super-admin.',
+      );
     }
+
+    const activeSuperIds = new Set(
+      superRoleUsers.filter((row) => row.userIsActive).map((row) => row.userId),
+    );
+    if (activeSuperIds.size === 0) return;
+
+    const remaining = await this.lockAndCountOtherActiveSuperAdmins(
+      [...activeSuperIds],
+      executor,
+    );
+    if (remaining === 0) {
+      throw BusinessException.conflict(
+        'Tidak dapat menghapus seluruh user super-admin aktif.',
+        'ids',
+      );
+    }
+  }
+
+  private async deleteUsersInTx(
+    ids: number[],
+    actor: AuthenticatedUser,
+    tx: DbTransaction,
+  ): Promise<{ id: number; username: string }[]> {
+    const locked = await tx
+      .select({ id: users.id, username: users.username })
+      .from(users)
+      .where(inArray(users.id, ids))
+      .for('update');
+    const existingIds = locked.map((row) => row.id);
+    if (existingIds.length === 0) return [];
+
+    await this.assertDeletable(existingIds, actor, tx);
+    for (const userId of existingIds) {
+      await this.sessions.revokeAllForUser(userId, undefined, tx);
+    }
+    await tx.delete(users).where(inArray(users.id, existingIds));
+    return locked;
   }
 
   async remove(id: number, actor: AuthenticatedUser): Promise<void> {
     if (id === actor.id) {
-      throw conflict('id', 'Anda tidak dapat menghapus akun sendiri.');
+      throw BusinessException.conflict(
+        'Anda tidak dapat menghapus akun sendiri.',
+        'id',
+      );
     }
-    const current = await this.findRow(id);
-    await this.assertDeletable([id], actor);
-    await this.sessions.revokeAllForUser(id);
-    await this.database.db.delete(users).where(eq(users.id, id));
+    const deleted = await this.database.db.transaction(async (tx) => {
+      const rows = await this.deleteUsersInTx([id], actor, tx);
+      if (rows.length === 0) {
+        throw BusinessException.notFound('User tidak ditemukan.');
+      }
+      return rows[0];
+    });
     this.permissionService.invalidate(id);
     await this.audit.record({
       actorUserId: actor.id,
       action: 'user.delete',
       entityType: 'user',
       entityId: id,
-      before: { username: current.username },
+      before: { username: deleted.username },
     });
   }
 
   async bulkDelete(dto: BulkDeleteDto, actor: AuthenticatedUser) {
-    const deleted = await this.database.db.transaction(async (tx) => {
-      const locked = await tx
-        .select({ id: users.id })
-        .from(users)
-        .where(inArray(users.id, dto.ids))
-        .for('update');
-      const existingIds = locked.map((row) => row.id);
-      if (existingIds.length === 0) return [];
-
-      await this.assertDeletable(existingIds, actor, tx);
-      for (const id of existingIds) {
-        await this.sessions.revokeAllForUser(id, undefined, tx);
-      }
-      return tx
-        .delete(users)
-        .where(inArray(users.id, existingIds))
-        .returning({ id: users.id });
-    });
+    const deleted = await this.database.db.transaction((tx) =>
+      this.deleteUsersInTx(dto.ids, actor, tx),
+    );
 
     for (const row of deleted) {
       this.permissionService.invalidate(row.id);

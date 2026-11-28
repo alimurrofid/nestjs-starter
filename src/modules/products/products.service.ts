@@ -10,8 +10,10 @@ import {
   type DataTableQueryDto,
 } from '../../common/query/data-table.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
+import type { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import { hasDefinedFields, trimNullable } from '../../common/utils/dto.js';
 import { AuditService } from '../audit/audit.service.js';
-import type { BulkDeleteDto, CreateProductDto, UpdateProductDto } from './products.dto.js';
+import type { CreateProductDto, UpdateProductDto } from './products.dto.js';
 import { toProductResponse, type ProductResponse } from './products.mapper.js';
 
 const TABLE_CONFIG: DataTableConfig = {
@@ -21,6 +23,7 @@ const TABLE_CONFIG: DataTableConfig = {
     name: products.name,
     brand: products.brand,
     category: products.category,
+    unit: products.unit,
     price: products.price,
     stock: products.stock,
     is_active: products.isActive,
@@ -36,34 +39,13 @@ const TABLE_CONFIG: DataTableConfig = {
     price: products.price,
     stock: products.stock,
     is_active: products.isActive,
+    created_at: products.createdAt,
+    updated_at: products.updatedAt,
   },
   defaultSort: 'created_at',
   defaultDir: 'desc',
   tieBreaker: products.id,
 };
-
-function notFound(): BusinessException {
-  return new BusinessException({
-    status: 404,
-    code: 'NOT_FOUND',
-    message: 'Produk tidak ditemukan.',
-  });
-}
-
-function nullable(value: string | null | undefined): string | null | undefined {
-  if (value === undefined) return undefined;
-  if (value === null) return null;
-  return value.trim() === '' ? null : value;
-}
-
-function validation(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 422,
-    code: 'VALIDATION_ERROR',
-    message: 'Validasi gagal.',
-    errors: { [field]: [message] },
-  });
-}
 
 @Injectable()
 export class ProductsService {
@@ -93,21 +75,24 @@ export class ProductsService {
       .from(products)
       .where(eq(products.id, id))
       .limit(1);
-    if (!row) throw notFound();
+    if (!row) throw BusinessException.notFound('Produk tidak ditemukan.');
     return toProductResponse(row);
   }
 
-  async create(dto: CreateProductDto, user: AuthenticatedUser): Promise<ProductResponse> {
+  async create(
+    dto: CreateProductDto,
+    user: AuthenticatedUser,
+  ): Promise<ProductResponse> {
     try {
       const [row] = await this.database.db
         .insert(products)
         .values({
           code: dto.code,
           name: dto.name,
-          brand: nullable(dto.brand) ?? null,
-          category: nullable(dto.category) ?? null,
-          unit: nullable(dto.unit) ?? null,
-          description: nullable(dto.description) ?? null,
+          brand: trimNullable(dto.brand) ?? null,
+          category: trimNullable(dto.category) ?? null,
+          unit: trimNullable(dto.unit) ?? null,
+          description: trimNullable(dto.description) ?? null,
           price: String(dto.price),
           stock: dto.stock,
           isActive: dto.is_active ?? true,
@@ -125,12 +110,10 @@ export class ProductsService {
       return toProductResponse(row);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new BusinessException({
-          status: 409,
-          code: 'CONFLICT',
-          message: 'Kode produk sudah digunakan.',
-          errors: { code: ['Kode produk sudah digunakan.'] },
-        });
+        throw BusinessException.conflict(
+          'Kode produk sudah digunakan.',
+          'code',
+        );
       }
       throw error;
     }
@@ -146,29 +129,28 @@ export class ProductsService {
       .from(products)
       .where(eq(products.id, id))
       .limit(1);
-    if (!current) throw notFound();
+    if (!current) throw BusinessException.notFound('Produk tidak ditemukan.');
 
-    const hasUpdate =
-      dto.code !== undefined ||
-      dto.name !== undefined ||
-      dto.brand !== undefined ||
-      dto.category !== undefined ||
-      dto.unit !== undefined ||
-      dto.description !== undefined ||
-      dto.price !== undefined ||
-      dto.stock !== undefined ||
-      dto.is_active !== undefined;
-    if (!hasUpdate) {
-      throw validation('body', 'Minimal satu field harus diisi.');
+    if (!hasDefinedFields(dto)) {
+      throw BusinessException.validation(
+        'body',
+        'Minimal satu field harus diisi.',
+      );
     }
 
-    const updates: Partial<typeof products.$inferInsert> = { updatedBy: user.id };
+    const updates: Partial<typeof products.$inferInsert> = {
+      updatedBy: user.id,
+    };
     if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.brand !== undefined) updates.brand = nullable(dto.brand) ?? null;
-    if (dto.category !== undefined) updates.category = nullable(dto.category) ?? null;
-    if (dto.unit !== undefined) updates.unit = nullable(dto.unit) ?? null;
-    if (dto.description !== undefined) updates.description = nullable(dto.description) ?? null;
+    if (dto.brand !== undefined) updates.brand = trimNullable(dto.brand) ?? null;
+    if (dto.category !== undefined) {
+      updates.category = trimNullable(dto.category) ?? null;
+    }
+    if (dto.unit !== undefined) updates.unit = trimNullable(dto.unit) ?? null;
+    if (dto.description !== undefined) {
+      updates.description = trimNullable(dto.description) ?? null;
+    }
     if (dto.price !== undefined) updates.price = String(dto.price);
     if (dto.stock !== undefined) updates.stock = dto.stock;
     if (dto.is_active !== undefined) updates.isActive = dto.is_active;
@@ -190,12 +172,10 @@ export class ProductsService {
       return toProductResponse(row);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw new BusinessException({
-          status: 409,
-          code: 'CONFLICT',
-          message: 'Kode produk sudah digunakan.',
-          errors: { code: ['Kode produk sudah digunakan.'] },
-        });
+        throw BusinessException.conflict(
+          'Kode produk sudah digunakan.',
+          'code',
+        );
       }
       throw error;
     }
@@ -207,7 +187,7 @@ export class ProductsService {
       .from(products)
       .where(eq(products.id, id))
       .limit(1);
-    if (!current) throw notFound();
+    if (!current) throw BusinessException.notFound('Produk tidak ditemukan.');
     await this.database.db.delete(products).where(eq(products.id, id));
     await this.audit.record({
       actorUserId: user.id,

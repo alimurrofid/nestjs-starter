@@ -13,32 +13,19 @@ import {
   Query,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsOptional } from 'class-validator';
-import { Transform } from 'class-transformer';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import type { MenuNode } from '../rbac/menu.service.js';
+import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import type { MenuNode } from './menus.mapper.js';
 import {
-  BulkDeleteDto,
   CreateMenuDto,
+  MenuTreeQueryDto,
   ReorderMenusDto,
   UpdateMenuDto,
 } from './menus.dto.js';
 import { MenusService } from './menus.service.js';
-
-class MenuTreeQueryDto {
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    if (value === true || value === 'true' || value === '1') return true;
-    if (value === false || value === 'false' || value === '0') return false;
-    return value;
-  })
-  @IsBoolean()
-  include_inactive?: boolean;
-}
 
 @ApiTags('menus')
 @Controller('menus')

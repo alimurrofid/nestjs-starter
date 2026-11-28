@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray, sql } from 'drizzle-orm';
-import { DatabaseService } from '../../database/database.service.js';
+import { and, asc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  DatabaseService,
+  type DbTransaction,
+} from '../../database/database.service.js';
 import {
   permissions,
   rolePermissions,
@@ -12,15 +15,34 @@ import {
 } from '../../database/schema/index.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
 import {
+  escapeLike,
   runDataTable,
   type DataTableConfig,
   type DataTableQueryDto,
+  type NormalizedFilterInput,
 } from '../../common/query/data-table.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
-import { toUserAccessResponse } from './access.mapper.js';
+import {
+  toRolePermissionDetail,
+  toRolePermissionSummary,
+  toUserAccessResponse,
+} from './access.mapper.js';
 import type { SetRolePermissionsDto, SetUserAccessDto } from './access.dto.js';
+
+type UserAccessRow = Pick<
+  UserRow,
+  'id' | 'name' | 'username' | 'email' | 'isActive'
+>;
+
+const USER_ACCESS_COLUMNS = {
+  id: users.id,
+  name: users.name,
+  username: users.username,
+  email: users.email,
+  isActive: users.isActive,
+};
 
 const rolesAggregateSql = sql`(
   select coalesce(string_agg(r.name, ', ' order by r.name), '')
@@ -34,6 +56,94 @@ const directPermissionsCountSql = sql`(
   from r_user_permissions up
   where up.user_id = ${users.id}
 )`;
+
+function buildRoleMatchExists(condition: SQL): SQL {
+  return sql`exists (
+    select 1
+    from r_user_roles ur
+    join m_roles r on r.id = ur.role_id
+    where ur.user_id = ${users.id}
+      and (${condition})
+  )`;
+}
+
+export function buildRolesFilterCondition(filter: NormalizedFilterInput): SQL {
+  const noRoles = sql`not exists (
+    select 1 from r_user_roles ur where ur.user_id = ${users.id}
+  )`;
+  const hasRoles = sql`exists (
+    select 1 from r_user_roles ur where ur.user_id = ${users.id}
+  )`;
+
+  switch (filter.operator) {
+    case 'blank':
+      return noRoles;
+    case 'notBlank':
+      return hasRoles;
+    case 'contains': {
+      const pattern = `%${escapeLike(String(filter.value ?? ''))}%`;
+      return buildRoleMatchExists(
+        sql`(r.name ilike ${pattern} escape '\\' or r.code ilike ${pattern} escape '\\')`,
+      );
+    }
+    case 'startsWith': {
+      const pattern = `${escapeLike(String(filter.value ?? ''))}%`;
+      return buildRoleMatchExists(
+        sql`(r.name ilike ${pattern} escape '\\' or r.code ilike ${pattern} escape '\\')`,
+      );
+    }
+    case 'endsWith': {
+      const pattern = `%${escapeLike(String(filter.value ?? ''))}`;
+      return buildRoleMatchExists(
+        sql`(r.name ilike ${pattern} escape '\\' or r.code ilike ${pattern} escape '\\')`,
+      );
+    }
+    case 'equals':
+      if (filter.value === null) return noRoles;
+      return buildRoleMatchExists(
+        sql`(r.name = ${String(filter.value)} or r.code = ${String(filter.value)})`,
+      );
+    case 'notEquals': {
+      if (filter.value === null) return hasRoles;
+      const target = String(filter.value);
+      return sql`not ${buildRoleMatchExists(sql`(r.name = ${target} or r.code = ${target})`)}`;
+    }
+    case 'in':
+    case 'notIn': {
+      const values = Array.isArray(filter.value) ? filter.value : [];
+      if (values.length === 0 || values.length > 100) {
+        throw BusinessException.validation(
+          'filters',
+          `Operator ${filter.operator} membutuhkan 1–100 nilai.`,
+        );
+      }
+      const hasNull = values.some((item) => item === null);
+      const nonNull = values
+        .filter((item): item is string | number | boolean => item !== null)
+        .map((item) => String(item));
+      if (nonNull.length === 0) {
+        return filter.operator === 'in' ? noRoles : hasRoles;
+      }
+      const list = sql.join(
+        nonNull.map((item) => sql`${item}`),
+        sql`, `,
+      );
+      const anyMatch = buildRoleMatchExists(
+        sql`(r.name in (${list}) or r.code in (${list}))`,
+      );
+      if (filter.operator === 'in') {
+        return hasNull ? or(noRoles, anyMatch)! : anyMatch;
+      }
+      const noneMatch = sql`not ${anyMatch}`;
+      return hasNull ? and(hasRoles, noneMatch)! : noneMatch;
+    }
+    default:
+      throw BusinessException.validation(
+        'filters',
+        `Operator "${filter.operator}" tidak didukung untuk filter "roles".`,
+      );
+  }
+}
 
 const USER_ACCESS_CONFIG: DataTableConfig = {
   searchable: [users.name, users.username, users.email],
@@ -49,10 +159,20 @@ const USER_ACCESS_CONFIG: DataTableConfig = {
     username: users.username,
     email: users.email,
     is_active: users.isActive,
+    created_at: users.createdAt,
   },
   customFilters: {
-    roles: rolesAggregateSql,
-    direct_permissions: directPermissionsCountSql,
+    roles: {
+      expression: rolesAggregateSql,
+      type: 'string',
+      nullable: true,
+      custom: buildRolesFilterCondition,
+    },
+    direct_permissions: {
+      expression: directPermissionsCountSql,
+      type: 'integer',
+      nullable: false,
+    },
   },
   customSort: {
     roles: rolesAggregateSql,
@@ -74,23 +194,6 @@ function emptyEffectivePermissions(): EffectivePermissionsByUser {
   return new Map<number, string[]>();
 }
 
-function notFound(message: string): BusinessException {
-  return new BusinessException({ status: 404, code: 'NOT_FOUND', message });
-}
-
-function conflict(message: string): BusinessException {
-  return new BusinessException({ status: 409, code: 'CONFLICT', message });
-}
-
-function validation(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 422,
-    code: 'VALIDATION_ERROR',
-    message: 'Validasi gagal.',
-    errors: { [field]: [message] },
-  });
-}
-
 @Injectable()
 export class AccessService {
   constructor(
@@ -107,19 +210,33 @@ export class AccessService {
       .limit(500);
     if (roleRows.length === 0) return [];
     const roleIds = roleRows.map((row) => row.id);
+    const regularRoleIds = roleRows
+      .filter((row) => !row.isSuperAdmin)
+      .map((row) => row.id);
+    const hasSuperRole = roleRows.some((row) => row.isSuperAdmin);
 
-    const permLinks = await this.database.db
-      .select({
-        roleId: rolePermissions.roleId,
-        permissionId: rolePermissions.permissionId,
-      })
-      .from(rolePermissions)
-      .where(inArray(rolePermissions.roleId, roleIds));
-    const userCounts = await this.database.db
-      .select({ roleId: userRoles.roleId, count: sql<number>`count(*)::int` })
-      .from(userRoles)
-      .where(inArray(userRoles.roleId, roleIds))
-      .groupBy(userRoles.roleId);
+    const [permLinks, activePermissions, userCounts] = await Promise.all([
+      regularRoleIds.length > 0
+        ? this.database.db
+            .select({
+              roleId: rolePermissions.roleId,
+              permissionId: rolePermissions.permissionId,
+            })
+            .from(rolePermissions)
+            .where(inArray(rolePermissions.roleId, regularRoleIds))
+        : Promise.resolve([]),
+      hasSuperRole
+        ? this.database.db
+            .select({ id: permissions.id })
+            .from(permissions)
+            .where(eq(permissions.isActive, true))
+        : Promise.resolve([]),
+      this.database.db
+        .select({ roleId: userRoles.roleId, count: sql<number>`count(*)::int` })
+        .from(userRoles)
+        .where(inArray(userRoles.roleId, roleIds))
+        .groupBy(userRoles.roleId),
+    ]);
 
     const permIdsByRole = new Map<number, number[]>();
     for (const link of permLinks) {
@@ -127,21 +244,16 @@ export class AccessService {
       list.push(link.permissionId);
       permIdsByRole.set(link.roleId, list);
     }
+    const activePermissionIds = activePermissions.map((row) => row.id);
     const userCountByRole = new Map(userCounts.map((row) => [row.roleId, row.count]));
 
-    return roleRows.map((role) => {
-      const ids = (permIdsByRole.get(role.id) ?? []).sort((a, b) => a - b);
-      return {
-        id: role.id,
-        code: role.code,
-        name: role.name,
-        is_active: role.isActive,
-        is_super_admin: role.isSuperAdmin,
-        permission_ids: ids,
-        permissions_count: ids.length,
-        users_count: userCountByRole.get(role.id) ?? 0,
-      };
-    });
+    return roleRows.map((role) =>
+      toRolePermissionSummary(
+        role,
+        role.isSuperAdmin ? activePermissionIds : (permIdsByRole.get(role.id) ?? []),
+        userCountByRole.get(role.id) ?? 0,
+      ),
+    );
   }
 
   async setRolePermissions(
@@ -154,20 +266,28 @@ export class AccessService {
       .from(roles)
       .where(eq(roles.id, roleId))
       .limit(1);
-    if (!role) throw notFound('Role tidak ditemukan.');
+    if (!role) throw BusinessException.notFound('Role tidak ditemukan.');
     if (role.isSuperAdmin) {
-      throw conflict('Permission role super-admin tidak dapat diubah.');
+      throw BusinessException.conflict('Permission role super-admin tidak dapat diubah.');
     }
 
-    const permRows = await this.database.db
-      .select({ id: permissions.id, isActive: permissions.isActive })
-      .from(permissions)
-      .where(inArray(permissions.id, dto.permissions));
+    const permRows = dto.permissions.length
+      ? await this.database.db
+          .select({ id: permissions.id, isActive: permissions.isActive })
+          .from(permissions)
+          .where(inArray(permissions.id, dto.permissions))
+      : [];
     if (permRows.length !== dto.permissions.length) {
-      throw validation('permissions', 'Salah satu permission tidak ditemukan.');
+      throw BusinessException.validation(
+        'permissions',
+        'Salah satu permission tidak ditemukan.',
+      );
     }
     if (permRows.some((row) => !row.isActive)) {
-      throw validation('permissions', 'Permission nonaktif tidak dapat ditugaskan.');
+      throw BusinessException.validation(
+        'permissions',
+        'Permission nonaktif tidak dapat ditugaskan.',
+      );
     }
 
     let previousPermissionIds: number[] = [];
@@ -238,24 +358,12 @@ export class AccessService {
       });
     }
 
-    const permIds = permRows.map((row) => row.id).sort((a, b) => a - b);
+    const permIds = permRows.map((row) => row.id);
     const userCount = await this.database.db
       .select({ count: sql<number>`count(*)::int` })
       .from(userRoles)
       .where(eq(userRoles.roleId, roleId));
-    return {
-      id: role.id,
-      code: role.code,
-      name: role.name,
-      description: role.description,
-      is_active: role.isActive,
-      is_super_admin: role.isSuperAdmin,
-      permission_ids: permIds,
-      permissions_count: permIds.length,
-      users_count: userCount[0]?.count ?? 0,
-      created_at: role.createdAt.toISOString(),
-      updated_at: role.updatedAt.toISOString(),
-    };
+    return toRolePermissionDetail(role, permIds, userCount[0]?.count ?? 0);
   }
 
   /**
@@ -300,31 +408,39 @@ export class AccessService {
   }
 
   async listUserAccess(query: DataTableQueryDto) {
-    const result = await runDataTable<UserRow>({
+    const result = await runDataTable<UserAccessRow>({
       db: this.database.db,
       table: users,
+      columns: USER_ACCESS_COLUMNS,
       query,
       config: USER_ACCESS_CONFIG,
     });
     const userIds = result.rows.map((row) => row.id);
-    const roleLinks = userIds.length
-      ? await this.database.db
-          .select({
-            userId: userRoles.userId,
-            id: roles.id,
-            code: roles.code,
-            name: roles.name,
-          })
-          .from(userRoles)
-          .innerJoin(roles, eq(roles.id, userRoles.roleId))
-          .where(inArray(userRoles.userId, userIds))
-      : [];
-    const directLinks = userIds.length
-      ? await this.database.db
-          .select({ userId: userPermissions.userId, permissionId: userPermissions.permissionId })
-          .from(userPermissions)
-          .where(inArray(userPermissions.userId, userIds))
-      : [];
+    const [roleLinks, directLinks, effectiveByUser] = await Promise.all([
+      userIds.length
+        ? this.database.db
+            .select({
+              userId: userRoles.userId,
+              id: roles.id,
+              code: roles.code,
+              name: roles.name,
+            })
+            .from(userRoles)
+            .innerJoin(roles, eq(roles.id, userRoles.roleId))
+            .where(inArray(userRoles.userId, userIds))
+            .orderBy(asc(roles.name))
+        : Promise.resolve([]),
+      userIds.length
+        ? this.database.db
+            .select({
+              userId: userPermissions.userId,
+              permissionId: userPermissions.permissionId,
+            })
+            .from(userPermissions)
+            .where(inArray(userPermissions.userId, userIds))
+        : Promise.resolve([]),
+      this.loadEffectivePermissions(userIds),
+    ]);
 
     const rolesByUser = new Map<number, { id: number; code: string; name: string }[]>();
     for (const link of roleLinks) {
@@ -339,7 +455,6 @@ export class AccessService {
       directByUser.set(link.userId, list);
     }
 
-    const effectiveByUser = await this.loadEffectivePermissions(userIds);
     const rows = result.rows.map((row) =>
       toUserAccessResponse({
         id: row.id,
@@ -361,62 +476,48 @@ export class AccessService {
   }
 
   async setUserAccess(userId: number, dto: SetUserAccessDto, actor: AuthenticatedUser) {
-    const [user] = await this.database.db
-      .select()
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1);
-    if (!user) throw notFound('User tidak ditemukan.');
+    const [roleRows, permRows] = await Promise.all([
+      dto.roles.length
+        ? this.database.db
+            .select({
+              id: roles.id,
+              isActive: roles.isActive,
+              isSuperAdmin: roles.isSuperAdmin,
+            })
+            .from(roles)
+            .where(inArray(roles.id, dto.roles))
+        : Promise.resolve([]),
+      dto.direct_permissions.length
+        ? this.database.db
+            .select({ id: permissions.id, isActive: permissions.isActive })
+            .from(permissions)
+            .where(inArray(permissions.id, dto.direct_permissions))
+        : Promise.resolve([]),
+    ]);
 
-    const roleRows = await this.database.db
-      .select({ id: roles.id, isActive: roles.isActive, isSuperAdmin: roles.isSuperAdmin })
-      .from(roles)
-      .where(inArray(roles.id, dto.roles));
     if (roleRows.length !== dto.roles.length) {
-      throw validation('roles', 'Salah satu role tidak ditemukan.');
+      throw BusinessException.validation('roles', 'Salah satu role tidak ditemukan.');
     }
     if (roleRows.some((row) => !row.isActive)) {
-      throw validation('roles', 'Role nonaktif tidak dapat ditugaskan.');
+      throw BusinessException.validation(
+        'roles',
+        'Role nonaktif tidak dapat ditugaskan.',
+      );
     }
-
-    const permRows = await this.database.db
-      .select({ id: permissions.id, isActive: permissions.isActive })
-      .from(permissions)
-      .where(inArray(permissions.id, dto.direct_permissions));
     if (permRows.length !== dto.direct_permissions.length) {
-      throw validation('direct_permissions', 'Salah satu permission tidak ditemukan.');
+      throw BusinessException.validation(
+        'direct_permissions',
+        'Salah satu permission tidak ditemukan.',
+      );
     }
     if (permRows.some((row) => !row.isActive)) {
-      throw validation('direct_permissions', 'Permission nonaktif tidak dapat ditugaskan.');
+      throw BusinessException.validation(
+        'direct_permissions',
+        'Permission nonaktif tidak dapat ditugaskan.',
+      );
     }
 
     const assignsSuper = roleRows.some((row) => row.isSuperAdmin);
-    const targetIsSuper = await this.permissionService.isSuperAdminUser(userId);
-    const actorIsSuper = await this.permissionService.isSuperAdminUser(actor.id);
-
-    if (assignsSuper && !actorIsSuper) {
-      throw new BusinessException({
-        status: 403,
-        code: 'FORBIDDEN',
-        message: 'Hanya super-admin yang dapat memberikan role super-admin.',
-      });
-    }
-    if (targetIsSuper && !assignsSuper && !actorIsSuper) {
-      throw new BusinessException({
-        status: 403,
-        code: 'FORBIDDEN',
-        message: 'Hanya super-admin yang dapat mencabut role super-admin.',
-      });
-    }
-    if (userId === actor.id && targetIsSuper && !assignsSuper) {
-      throw conflict('Tidak dapat mencabut role super-admin dari akun sendiri.');
-    }
-    if (targetIsSuper && !assignsSuper) {
-      const remaining = await this.countOtherSuperAdmins(userId);
-      if (remaining === 0) {
-        throw conflict('Harus selalu ada minimal satu user super-admin aktif.');
-      }
-    }
 
     let previousRoleIds: number[] = [];
     let previousDirectPermissionIds: number[] = [];
@@ -425,12 +526,44 @@ export class AccessService {
     let addedDirectPermissionIds: number[] = [];
     let removedDirectPermissionIds: number[] = [];
 
-    await this.database.db.transaction(async (tx) => {
-      await tx
-        .select({ id: users.id })
+    const user = await this.database.db.transaction(async (tx) => {
+      const [lockedUser] = await tx
+        .select(USER_ACCESS_COLUMNS)
         .from(users)
         .where(eq(users.id, userId))
         .for('update');
+      if (!lockedUser) {
+        throw BusinessException.notFound('User tidak ditemukan.');
+      }
+
+      const [targetIsSuper, actorIsSuper] = await Promise.all([
+        this.permissionService.isSuperAdminUser(userId, tx),
+        this.permissionService.isSuperAdminUser(actor.id, tx),
+      ]);
+
+      if (assignsSuper && !actorIsSuper) {
+        throw BusinessException.forbidden(
+          'Hanya super-admin yang dapat memberikan role super-admin.',
+        );
+      }
+      if (targetIsSuper && !assignsSuper && !actorIsSuper) {
+        throw BusinessException.forbidden(
+          'Hanya super-admin yang dapat mencabut role super-admin.',
+        );
+      }
+      if (userId === actor.id && targetIsSuper && !assignsSuper) {
+        throw BusinessException.conflict(
+          'Tidak dapat mencabut role super-admin dari akun sendiri.',
+        );
+      }
+      if (targetIsSuper && !assignsSuper) {
+        const remaining = await this.lockAndCountOtherActiveSuperAdmins(userId, tx);
+        if (remaining === 0) {
+          throw BusinessException.conflict(
+            'Harus selalu ada minimal satu user super-admin aktif.',
+          );
+        }
+      }
 
       const existingRoles = await tx
         .select({ roleId: userRoles.roleId })
@@ -508,6 +641,8 @@ export class AccessService {
           )
           .onConflictDoNothing();
       }
+
+      return lockedUser;
     });
 
     const hasChanges =
@@ -542,33 +677,45 @@ export class AccessService {
       });
     }
 
-    const roleLinks = await this.database.db
-      .select({ id: roles.id, code: roles.code, name: roles.name })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(eq(userRoles.userId, userId));
-    const effective = await this.permissionService.getEffectivePermissions(userId);
-    return {
+    const [roleLinks, effective] = await Promise.all([
+      this.database.db
+        .select({ id: roles.id, code: roles.code, name: roles.name })
+        .from(userRoles)
+        .innerJoin(roles, eq(roles.id, userRoles.roleId))
+        .where(eq(userRoles.userId, userId))
+        .orderBy(asc(roles.name)),
+      this.permissionService.getEffectivePermissions(userId),
+    ]);
+    return toUserAccessResponse({
       id: user.id,
       name: user.name,
       username: user.username,
       email: user.email,
-      is_active: user.isActive,
+      isActive: user.isActive,
       roles: roleLinks,
-      direct_permission_ids: dto.direct_permissions,
-      effective_permissions: effective,
-    };
+      directPermissionIds: dto.direct_permissions,
+      effectivePermissions: effective,
+    });
   }
 
-  private async countOtherSuperAdmins(excludeUserId: number): Promise<number> {
-    const [row] = await this.database.db
-      .select({ count: sql<number>`count(distinct ${users.id})::int` })
-      .from(userRoles)
+  private async lockAndCountOtherActiveSuperAdmins(
+    excludeUserId: number,
+    tx: DbTransaction,
+  ): Promise<number> {
+    const rows = await tx
+      .select({ id: users.id })
+      .from(users)
+      .innerJoin(userRoles, eq(userRoles.userId, users.id))
       .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .innerJoin(users, eq(users.id, userRoles.userId))
       .where(
-        sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true and ${users.isActive} = true and ${users.id} <> ${excludeUserId}`,
-      );
-    return row?.count ?? 0;
+        and(
+          ne(users.id, excludeUserId),
+          eq(users.isActive, true),
+          eq(roles.isSuperAdmin, true),
+          eq(roles.isActive, true),
+        ),
+      )
+      .for('update', { of: users });
+    return new Set(rows.map((row) => row.id)).size;
   }
 }

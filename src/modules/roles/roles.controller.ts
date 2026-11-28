@@ -16,8 +16,9 @@ import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { DataTableQueryDto } from '../../common/query/data-table.js';
-import { BulkDeleteDto, CreateRoleDto, UpdateRoleDto } from './roles.dto.js';
+import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import { DataTableQueryDto } from '../../common/dto/data-table-query.dto.js';
+import { CreateRoleDto, UpdateRoleDto } from './roles.dto.js';
 import type { RoleDetail, RoleResponse } from './roles.mapper.js';
 import { RolesService } from './roles.service.js';
 

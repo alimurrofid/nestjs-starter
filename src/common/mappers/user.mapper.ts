@@ -1,5 +1,19 @@
 import type { UserRow } from '../../database/schema/index.js';
-import type { MenuNode } from '../../modules/rbac/menu.service.js';
+import type { MenuNode } from '../../modules/menus/menus.mapper.js';
+
+export type PublicUserRow = Pick<
+  UserRow,
+  | 'id'
+  | 'name'
+  | 'username'
+  | 'email'
+  | 'phone'
+  | 'address'
+  | 'isActive'
+  | 'lastLoginAt'
+  | 'createdAt'
+  | 'updatedAt'
+>;
 
 export interface UserResponse {
   id: number;
@@ -38,7 +52,7 @@ export interface AuthContext {
   menus: MenuNode[];
 }
 
-export function toUserResponse(row: UserRow): UserResponse {
+export function toUserResponse(row: PublicUserRow): UserResponse {
   return {
     id: row.id,
     name: row.name,
@@ -50,5 +64,19 @@ export function toUserResponse(row: UserRow): UserResponse {
     last_login_at: row.lastLoginAt?.toISOString() ?? null,
     created_at: row.createdAt.toISOString(),
     updated_at: row.updatedAt.toISOString(),
+  };
+}
+
+export function toUserDetail(
+  row: PublicUserRow,
+  roles: RoleBrief[],
+  directPermissions: PermissionBrief[],
+  effectivePermissions: string[],
+): UserDetail {
+  return {
+    ...toUserResponse(row),
+    roles,
+    direct_permissions: directPermissions,
+    effective_permissions: effectivePermissions,
   };
 }

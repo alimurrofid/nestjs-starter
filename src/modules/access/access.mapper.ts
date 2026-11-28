@@ -1,7 +1,26 @@
+import type { RoleRow } from '../../database/schema/index.js';
+
 export interface RoleBriefResponse {
   id: number;
   code: string;
   name: string;
+}
+
+export interface RolePermissionSummary {
+  id: number;
+  code: string;
+  name: string;
+  is_active: boolean;
+  is_super_admin: boolean;
+  permission_ids: number[];
+  permissions_count: number;
+  users_count: number;
+}
+
+export interface RolePermissionDetail extends RolePermissionSummary {
+  description: string | null;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface UserAccessResponse {
@@ -13,6 +32,37 @@ export interface UserAccessResponse {
   roles: RoleBriefResponse[];
   direct_permission_ids: number[];
   effective_permissions: string[];
+}
+
+export function toRolePermissionSummary(
+  role: Pick<RoleRow, 'id' | 'code' | 'name' | 'isActive' | 'isSuperAdmin'>,
+  permissionIds: number[],
+  usersCount: number,
+): RolePermissionSummary {
+  const sortedIds = [...permissionIds].sort((a, b) => a - b);
+  return {
+    id: role.id,
+    code: role.code,
+    name: role.name,
+    is_active: role.isActive,
+    is_super_admin: role.isSuperAdmin,
+    permission_ids: sortedIds,
+    permissions_count: sortedIds.length,
+    users_count: usersCount,
+  };
+}
+
+export function toRolePermissionDetail(
+  role: RoleRow,
+  permissionIds: number[],
+  usersCount: number,
+): RolePermissionDetail {
+  return {
+    ...toRolePermissionSummary(role, permissionIds, usersCount),
+    description: role.description,
+    created_at: role.createdAt.toISOString(),
+    updated_at: role.updatedAt.toISOString(),
+  };
 }
 
 export function toUserAccessResponse(input: {
@@ -32,7 +82,7 @@ export function toUserAccessResponse(input: {
     email: input.email,
     is_active: input.isActive,
     roles: input.roles,
-    direct_permission_ids: input.directPermissionIds,
+    direct_permission_ids: [...input.directPermissionIds].sort((a, b) => a - b),
     effective_permissions: input.effectivePermissions,
   };
 }

@@ -16,9 +16,10 @@ import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
+import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
 import { DataTableQueryDto } from '../../common/query/data-table.js';
 import type { UserDetail } from '../../common/mappers/user.mapper.js';
-import { BulkDeleteDto, CreateUserDto, UpdateUserDto } from './users.dto.js';
+import { CreateUserDto, UpdateUserDto } from './users.dto.js';
 import { UsersService } from './users.service.js';
 
 @ApiTags('users')

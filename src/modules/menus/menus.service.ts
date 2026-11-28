@@ -1,46 +1,23 @@
 import { Injectable } from '@nestjs/common';
 import { eq, inArray, sql } from 'drizzle-orm';
-import { DatabaseService, type Database } from '../../database/database.service.js';
+import {
+  DatabaseService,
+  type DbTransaction,
+} from '../../database/database.service.js';
 import { menus, permissions, type MenuRow } from '../../database/schema/index.js';
 import { isUniqueViolation } from '../../common/errors/pg-error.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
+import type { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import { hasDefinedFields, trimNullable } from '../../common/utils/dto.js';
 import { AuditService } from '../audit/audit.service.js';
-import { MenuService, type MenuNode } from '../rbac/menu.service.js';
+import { MenuService } from '../rbac/menu.service.js';
 import type {
-  BulkDeleteDto,
   CreateMenuDto,
   ReorderMenusDto,
   UpdateMenuDto,
 } from './menus.dto.js';
-
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
-
-function notFound(): BusinessException {
-  return new BusinessException({
-    status: 404,
-    code: 'NOT_FOUND',
-    message: 'Menu tidak ditemukan.',
-  });
-}
-
-function conflict(message: string, field?: string): BusinessException {
-  return new BusinessException({
-    status: 409,
-    code: 'CONFLICT',
-    message,
-    ...(field ? { errors: { [field]: [message] } } : {}),
-  });
-}
-
-function validation(field: string, message: string): BusinessException {
-  return new BusinessException({
-    status: 422,
-    code: 'VALIDATION_ERROR',
-    message: 'Validasi gagal.',
-    errors: { [field]: [message] },
-  });
-}
+import { toMenuNode, type MenuNode } from './menus.mapper.js';
 
 @Injectable()
 export class MenusService {
@@ -49,22 +26,6 @@ export class MenusService {
     private readonly audit: AuditService,
     private readonly menuService: MenuService,
   ) {}
-
-  private toNode(row: MenuRow, permissionCode: string | null): MenuNode {
-    return {
-      id: row.id,
-      code: row.code,
-      name: row.name,
-      url: row.url,
-      icon: row.icon,
-      parent_id: row.parentId,
-      sort_order: row.sortOrder,
-      permission_id: row.permissionId,
-      permission_code: permissionCode,
-      is_active: row.isActive,
-      children: [],
-    };
-  }
 
   private async findRowWithPermission(
     id: number,
@@ -78,28 +39,24 @@ export class MenusService {
       .leftJoin(permissions, eq(permissions.id, menus.permissionId))
       .where(eq(menus.id, id))
       .limit(1);
-    if (!result) throw notFound();
+    if (!result) throw BusinessException.notFound('Menu tidak ditemukan.');
     return { row: result.menu, permissionCode: result.permissionCode };
-  }
-
-  private async findRow(id: number): Promise<MenuRow> {
-    const [row] = await this.database.db
-      .select()
-      .from(menus)
-      .where(eq(menus.id, id))
-      .limit(1);
-    if (!row) throw notFound();
-    return row;
   }
 
   async tree(includeInactive: boolean): Promise<MenuNode[]> {
     return this.menuService.treeForAdmin(includeInactive);
   }
 
-  private async assertParentValid(parentId: number | null | undefined, selfId?: number) {
+  private async assertParentValid(
+    parentId: number | null | undefined,
+    selfId?: number,
+  ) {
     if (parentId === undefined || parentId === null) return;
     if (selfId !== undefined && parentId === selfId) {
-      throw validation('parent_id', 'Menu tidak boleh menjadi parent dirinya sendiri.');
+      throw BusinessException.validation(
+        'parent_id',
+        'Menu tidak boleh menjadi parent dirinya sendiri.',
+      );
     }
     const [parent] = await this.database.db
       .select()
@@ -107,10 +64,16 @@ export class MenusService {
       .where(eq(menus.id, parentId))
       .limit(1);
     if (!parent) {
-      throw validation('parent_id', 'Parent menu tidak ditemukan.');
+      throw BusinessException.validation(
+        'parent_id',
+        'Parent menu tidak ditemukan.',
+      );
     }
     if (!parent.isActive) {
-      throw validation('parent_id', 'Parent menu tidak aktif.');
+      throw BusinessException.validation(
+        'parent_id',
+        'Parent menu tidak aktif.',
+      );
     }
     if (selfId !== undefined) {
       // walk ancestors of parent; if we meet selfId -> cycle
@@ -118,7 +81,10 @@ export class MenusService {
       const seen = new Set<number>();
       while (cursor !== null) {
         if (cursor === selfId) {
-          throw validation('parent_id', 'Parent tidak boleh merupakan descendant menu ini.');
+          throw BusinessException.validation(
+            'parent_id',
+            'Parent tidak boleh merupakan descendant menu ini.',
+          );
         }
         if (seen.has(cursor)) break;
         seen.add(cursor);
@@ -137,15 +103,25 @@ export class MenusService {
   ): Promise<string | null> {
     if (permissionId === undefined || permissionId === null) return null;
     const [perm] = await this.database.db
-      .select({ id: permissions.id, code: permissions.code, isActive: permissions.isActive })
+      .select({
+        id: permissions.id,
+        code: permissions.code,
+        isActive: permissions.isActive,
+      })
       .from(permissions)
       .where(eq(permissions.id, permissionId))
       .limit(1);
     if (!perm) {
-      throw validation('permission_id', 'Permission tidak ditemukan.');
+      throw BusinessException.validation(
+        'permission_id',
+        'Permission tidak ditemukan.',
+      );
     }
     if (!perm.isActive) {
-      throw validation('permission_id', 'Permission tidak aktif.');
+      throw BusinessException.validation(
+        'permission_id',
+        'Permission nonaktif.',
+      );
     }
     return perm.code;
   }
@@ -154,13 +130,19 @@ export class MenusService {
     const [row] = await this.database.db
       .select({ max: sql<number>`coalesce(max(${menus.sortOrder}), -1)::int` })
       .from(menus)
-      .where(parentId === null ? sql`${menus.parentId} is null` : eq(menus.parentId, parentId));
+      .where(
+        parentId === null
+          ? sql`${menus.parentId} is null`
+          : eq(menus.parentId, parentId),
+      );
     return (row?.max ?? -1) + 1;
   }
 
   async create(dto: CreateMenuDto, actor: AuthenticatedUser): Promise<MenuNode> {
     await this.assertParentValid(dto.parent_id ?? null);
-    const permissionCode = await this.assertPermissionValid(dto.permission_id ?? null);
+    const permissionCode = await this.assertPermissionValid(
+      dto.permission_id ?? null,
+    );
     const parentId = dto.parent_id ?? null;
     const sortOrder = dto.sort_order ?? (await this.nextSortOrder(parentId));
     try {
@@ -169,8 +151,8 @@ export class MenusService {
         .values({
           code: dto.code,
           name: dto.name,
-          url: dto.url || null,
-          icon: dto.icon || null,
+          url: trimNullable(dto.url) ?? null,
+          icon: trimNullable(dto.icon) ?? null,
           parentId,
           permissionId: dto.permission_id ?? null,
           sortOrder,
@@ -186,29 +168,27 @@ export class MenusService {
         entityId: row.id,
         after: { code: row.code },
       });
-      return this.toNode(row, permissionCode);
+      return toMenuNode(row, permissionCode);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw conflict('Code menu sudah digunakan.', 'code');
+        throw BusinessException.conflict('Code menu sudah digunakan.', 'code');
       }
       throw error;
     }
   }
 
-  async update(id: number, dto: UpdateMenuDto, actor: AuthenticatedUser): Promise<MenuNode> {
+  async update(
+    id: number,
+    dto: UpdateMenuDto,
+    actor: AuthenticatedUser,
+  ): Promise<MenuNode> {
     const { row: current, permissionCode: currentPermissionCode } =
       await this.findRowWithPermission(id);
-    const hasUpdate =
-      dto.code !== undefined ||
-      dto.name !== undefined ||
-      dto.url !== undefined ||
-      dto.icon !== undefined ||
-      dto.parent_id !== undefined ||
-      dto.permission_id !== undefined ||
-      dto.sort_order !== undefined ||
-      dto.is_active !== undefined;
-    if (!hasUpdate) {
-      throw validation('body', 'Minimal satu field harus diisi.');
+    if (!hasDefinedFields(dto)) {
+      throw BusinessException.validation(
+        'body',
+        'Minimal satu field harus diisi.',
+      );
     }
     if (dto.parent_id !== undefined) {
       await this.assertParentValid(dto.parent_id, id);
@@ -221,14 +201,16 @@ export class MenusService {
     const updates: Partial<typeof menus.$inferInsert> = { updatedBy: actor.id };
     if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.url !== undefined) updates.url = dto.url || null;
-    if (dto.icon !== undefined) updates.icon = dto.icon || null;
+    if (dto.url !== undefined) updates.url = trimNullable(dto.url) ?? null;
+    if (dto.icon !== undefined) updates.icon = trimNullable(dto.icon) ?? null;
     if (dto.parent_id !== undefined) updates.parentId = dto.parent_id;
-    if (dto.permission_id !== undefined) updates.permissionId = dto.permission_id;
+    if (dto.permission_id !== undefined) {
+      updates.permissionId = dto.permission_id;
+    }
     if (dto.sort_order !== undefined) updates.sortOrder = dto.sort_order;
     if (dto.is_active !== undefined) updates.isActive = dto.is_active;
 
-    let row: typeof menus.$inferSelect | undefined;
+    let row: MenuRow | undefined;
     try {
       [row] = await this.database.db
         .update(menus)
@@ -237,11 +219,11 @@ export class MenusService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw conflict('Code menu sudah digunakan.', 'code');
+        throw BusinessException.conflict('Code menu sudah digunakan.', 'code');
       }
       throw error;
     }
-    if (!row) throw notFound();
+    if (!row) throw BusinessException.notFound('Menu tidak ditemukan.');
     await this.audit.record({
       actorUserId: actor.id,
       action: 'menu.update',
@@ -250,12 +232,12 @@ export class MenusService {
       before: { code: current.code },
       after: toPlain(row),
     });
-    return this.toNode(row, permissionCode);
+    return toMenuNode(row, permissionCode);
   }
 
   private async subtreeIds(
     rootIds: number[],
-    executor: Transaction,
+    executor: DbTransaction,
   ): Promise<number[]> {
     if (rootIds.length === 0) return [];
     const idList = sql.join(
@@ -265,7 +247,7 @@ export class MenusService {
     const result = await executor.execute<{ id: number }>(sql`
       with recursive tree as (
         select id from m_menus where id in (${idList})
-        union all
+        union
         select m.id from m_menus m join tree t on m.parent_id = t.id
       )
       select id from tree
@@ -273,41 +255,55 @@ export class MenusService {
     return result.rows.map((row) => Number(row.id));
   }
 
+  private async deleteSubtreesInTx(
+    ids: number[],
+    tx: DbTransaction,
+  ): Promise<number[]> {
+    if (ids.length === 0) return [];
+    const subtree = await this.subtreeIds(ids, tx);
+    if (subtree.length === 0) return [];
+    await tx.select({ id: menus.id }).from(menus).where(inArray(menus.id, subtree)).for('update');
+    const deleted = await tx
+      .delete(menus)
+      .where(inArray(menus.id, subtree))
+      .returning({ id: menus.id });
+    return deleted.map((row) => row.id);
+  }
+
   async remove(id: number, actor: AuthenticatedUser): Promise<void> {
-    await this.findRow(id);
-    const ids = await this.database.db.transaction(async (tx) => {
-      const subtree = await this.subtreeIds([id], tx);
-      await tx.delete(menus).where(inArray(menus.id, subtree));
-      return subtree;
+    const deletedIds = await this.database.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ id: menus.id })
+        .from(menus)
+        .where(eq(menus.id, id))
+        .limit(1)
+        .for('update');
+      if (!existing) throw BusinessException.notFound('Menu tidak ditemukan.');
+      return this.deleteSubtreesInTx([id], tx);
     });
     await this.audit.record({
       actorUserId: actor.id,
       action: 'menu.delete',
       entityType: 'menu',
       entityId: id,
-      after: { deleted_ids: ids },
+      after: { deleted_ids: deletedIds },
     });
   }
 
   async bulkDelete(dto: BulkDeleteDto, actor: AuthenticatedUser) {
-    const deleted = await this.database.db.transaction(async (tx) => {
-      const subtree = await this.subtreeIds(dto.ids, tx);
-      if (subtree.length === 0) return [];
-      return tx
-        .delete(menus)
-        .where(inArray(menus.id, subtree))
-        .returning({ id: menus.id });
-    });
-    if (deleted.length > 0) {
+    const deletedIds = await this.database.db.transaction((tx) =>
+      this.deleteSubtreesInTx(dto.ids, tx),
+    );
+    if (deletedIds.length > 0) {
       await this.audit.record({
         actorUserId: actor.id,
         action: 'menu.bulk_delete',
         entityType: 'menu',
         entityId: null,
-        after: { ids: deleted.map((row) => row.id) },
+        after: { ids: deletedIds },
       });
     }
-    return { deleted: deleted.length };
+    return { deleted: deletedIds.length };
   }
 
   async reorder(dto: ReorderMenusDto, actor: AuthenticatedUser): Promise<void> {
@@ -317,11 +313,14 @@ export class MenusService {
       .from(menus)
       .where(inArray(menus.id, ids));
     if (rows.length !== ids.length) {
-      throw notFound();
+      throw BusinessException.notFound('Menu tidak ditemukan.');
     }
     const parents = new Set(rows.map((row) => row.parentId));
     if (parents.size > 1) {
-      throw validation('items', 'Semua item harus berada dalam parent yang sama.');
+      throw BusinessException.validation(
+        'items',
+        'Semua item harus berada dalam parent yang sama.',
+      );
     }
     await this.database.db.transaction(async (tx) => {
       for (const item of dto.items) {
