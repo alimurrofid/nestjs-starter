@@ -66,7 +66,7 @@ describe('API (e2e)', () => {
     expect(login.body.data.menus.length).toBeGreaterThan(0);
 
     const me = await agent.get('/api/v1/auth/me').expect(200);
-    expect(me.body.data.user.id).toBe(login.body.data.user.id);
+    expect(me.body.data.user.m_users_id).toBe(login.body.data.user.m_users_id);
 
     const logout = await agent
       .post('/api/v1/auth/logout')

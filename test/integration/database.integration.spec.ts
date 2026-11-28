@@ -51,7 +51,7 @@ async function insertUser(username: string): Promise<number> {
   const result = await db.execute<IdRow>(sql`
     insert into m_users (name, username, password_hash)
     values (${`User ${username}`}, ${username}, 'x')
-    returning id
+    returning m_users_id as id
   `);
   return Number(result.rows[0]!.id);
 }
@@ -60,7 +60,7 @@ async function insertPermission(code: string): Promise<number> {
   const result = await db.execute<IdRow>(sql`
     insert into m_permissions (code, name)
     values (${code}, ${code})
-    returning id
+    returning m_permissions_id as id
   `);
   return Number(result.rows[0]!.id);
 }
@@ -69,7 +69,7 @@ async function insertRole(code: string, isSuperAdmin = false): Promise<number> {
   const result = await db.execute<IdRow>(sql`
     insert into m_roles (code, name, is_super_admin)
     values (${code}, ${code}, ${isSuperAdmin})
-    returning id
+    returning m_roles_id as id
   `);
   return Number(result.rows[0]!.id);
 }
@@ -94,7 +94,7 @@ async function insertMenu(input: {
       ${input.sortOrder ?? 0},
       ${input.isActive ?? true}
     )
-    returning id
+    returning m_menus_id as id
   `);
   return Number(result.rows[0]!.id);
 }
@@ -170,15 +170,15 @@ describe('PostgreSQL integration', () => {
 
     const inserted = await db.execute<{
       id: number | string;
-      updated_at: Date | string;
+      updated_at: Date | string | null;
     }>(sql`
       insert into r_user_roles (user_id, role_id)
       values (${userId}, ${roleId})
-      returning id, updated_at
+      returning r_user_roles_id as id, updated_at
     `);
     const row = inserted.rows[0];
     expect(Number(row?.id)).toBeGreaterThan(0);
-    expect(row?.updated_at).toBeTruthy();
+    expect(row?.updated_at).toBeNull();
 
     let duplicateCode: string | undefined;
     try {
@@ -204,7 +204,7 @@ describe('PostgreSQL integration', () => {
       expect(pgErrorCode(error)).toBe('23505');
     }
 
-    await db.execute(sql`delete from m_users where id = ${firstId}`);
+    await db.execute(sql`delete from m_users where m_users_id = ${firstId}`);
     const recreatedId = await insertUser(`caseuser-${suffix}`);
     expect(recreatedId).toBeGreaterThan(0);
   });

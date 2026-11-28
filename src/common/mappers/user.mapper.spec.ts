@@ -29,7 +29,7 @@ describe('toUserResponse', () => {
     const result = toUserResponse(user());
 
     expect(result).toEqual({
-      id: 1,
+      m_users_id: 1,
       name: 'Admin',
       username: 'admin',
       email: 'admin@example.com',
@@ -41,5 +41,6 @@ describe('toUserResponse', () => {
       updated_at: '2026-01-01T00:00:00.000Z',
     });
     expect(result).not.toHaveProperty('passwordHash');
+    expect(toUserResponse(user({ updatedAt: null })).updated_at).toBeNull();
   });
 });

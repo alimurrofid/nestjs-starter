@@ -101,7 +101,7 @@ describe('buildDataTableWhere', () => {
     const customConfig: DataTableConfig = {
       ...config,
       customFilters: {
-        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.id = ur.role_id where ur.user_id = ${users.id})`,
+        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.m_roles_id = ur.role_id where ur.user_id = ${users.id})`,
       },
     };
     const where = buildDataTableWhere(
@@ -274,7 +274,7 @@ describe('buildDataTableOrder', () => {
     const customConfig: DataTableConfig = {
       ...config,
       customSort: {
-        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.id = ur.role_id where ur.user_id = ${users.id})`,
+        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.m_roles_id = ur.role_id where ur.user_id = ${users.id})`,
       },
     };
 
@@ -302,7 +302,7 @@ describe('buildDataTableOrder', () => {
     const customConfig: DataTableConfig = {
       ...config,
       customSort: {
-        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.id = ur.role_id where ur.user_id = ${users.id})`,
+        roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.m_roles_id = ur.role_id where ur.user_id = ${users.id})`,
       },
     };
     for (const sort of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {

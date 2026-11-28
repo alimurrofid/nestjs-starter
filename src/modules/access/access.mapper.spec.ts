@@ -9,18 +9,18 @@ describe('toUserAccessResponse', () => {
       username: 'admin',
       email: 'admin@example.com',
       isActive: true,
-      roles: [{ id: 2, code: 'admin', name: 'Admin' }],
+      roles: [{ m_roles_id: 2, code: 'admin', name: 'Admin' }],
       directPermissionIds: [5],
       effectivePermissions: ['dashboard.view'],
     });
 
     expect(result).toEqual({
-      id: 2,
+      m_users_id: 2,
       name: 'Admin',
       username: 'admin',
       email: 'admin@example.com',
       is_active: true,
-      roles: [{ id: 2, code: 'admin', name: 'Admin' }],
+      roles: [{ m_roles_id: 2, code: 'admin', name: 'Admin' }],
       direct_permission_ids: [5],
       effective_permissions: ['dashboard.view'],
     });

@@ -40,7 +40,7 @@ describe('API CRUD (e2e)', () => {
       .set(headers(csrfToken))
       .send({ username: 'superadmin', password: ADMIN_PASSWORD })
       .expect(200);
-    adminId = login.body.data.user.id as number;
+    adminId = login.body.data.user.m_users_id as number;
   });
 
   afterAll(async () => {
@@ -58,7 +58,8 @@ describe('API CRUD (e2e)', () => {
         .send({ code, name: `Produk ${RUN}`, price: 12500, stock: 10 })
         .expect(201);
       expect(res.body.data.code).toBe(code);
-      productId = res.body.data.id as number;
+      expect(res.body.data.updated_at).toBeNull();
+      productId = res.body.data.m_products_id as number;
     });
 
     it('records audit request context', async () => {
@@ -104,7 +105,7 @@ describe('API CRUD (e2e)', () => {
       expect(log?.user_agent).toBe('audit-test-agent');
 
       await agent
-        .delete(`/api/v1/products/${created.body.data.id}`)
+        .delete(`/api/v1/products/${created.body.data.m_products_id}`)
         .set(headers(csrfToken))
         .expect(204);
     });
@@ -129,7 +130,7 @@ describe('API CRUD (e2e)', () => {
 
     it('shows and updates the product', async () => {
       const show = await agent.get(`/api/v1/products/${productId}`).expect(200);
-      expect(show.body.data.id).toBe(productId);
+      expect(show.body.data.m_products_id).toBe(productId);
 
       const update = await agent
         .patch(`/api/v1/products/${productId}`)
@@ -138,6 +139,7 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
       expect(update.body.data.name).toBe(`Produk Updated ${RUN}`);
       expect(update.body.data.price).toBe(15000);
+      expect(update.body.data.updated_at).toEqual(expect.any(String));
       expect(update.body.data.brand).toBeNull();
     });
 
@@ -258,7 +260,7 @@ describe('API CRUD (e2e)', () => {
       const res = await agent
         .post('/api/v1/products/bulk-delete')
         .set(headers(csrfToken))
-        .send({ ids: [created.body.data.id] })
+        .send({ ids: [created.body.data.m_products_id] })
         .expect(200);
       expect(res.body.data.deleted).toBe(1);
     });
@@ -291,7 +293,7 @@ describe('API CRUD (e2e)', () => {
         .set(headers(csrfToken))
         .send({ code: `role-${suffix}`, name: `Role ${suffix}` })
         .expect(201);
-      roleId = res.body.data.id as number;
+      roleId = res.body.data.m_roles_id as number;
     });
 
     it('rejects role delete while still assigned (409)', async () => {
@@ -305,7 +307,7 @@ describe('API CRUD (e2e)', () => {
           roles: [roleId],
         })
         .expect(201);
-      userId = user.body.data.id as number;
+      userId = user.body.data.m_users_id as number;
 
       const res = await agent
         .delete(`/api/v1/roles/${roleId}`)
@@ -329,7 +331,7 @@ describe('API CRUD (e2e)', () => {
       expect(created.body.data.roles).toEqual([]);
 
       await agent
-        .delete(`/api/v1/users/${created.body.data.id}`)
+        .delete(`/api/v1/users/${created.body.data.m_users_id}`)
         .set(headers(csrfToken))
         .expect(204);
     });
@@ -384,7 +386,9 @@ describe('API CRUD (e2e)', () => {
         .get(`/api/v1/users?search=user_updated.${suffix}`)
         .expect(200);
       expect(
-        list.body.data.some((row: { id: number }) => row.id === userId),
+        list.body.data.some(
+          (row: { m_users_id: number }) => row.m_users_id === userId,
+        ),
       ).toBe(true);
 
       for (const payload of [
@@ -420,14 +424,14 @@ describe('API CRUD (e2e)', () => {
           group_name: 'test',
         })
         .expect(201);
-      permissionId = perm.body.data.id as number;
+      permissionId = perm.body.data.m_permissions_id as number;
 
       const me = await agent.get('/api/v1/auth/me').expect(200);
       expect(me.body.data.permissions).toContain(`perm.${suffix}`);
 
       const list = await agent.get('/api/v1/role-permissions').expect(200);
       const roleEntry = list.body.data.find(
-        (row: { id: number }) => row.id === roleId,
+        (row: { m_roles_id: number }) => row.m_roles_id === roleId,
       );
       expect(roleEntry).toBeTruthy();
 
@@ -459,7 +463,9 @@ describe('API CRUD (e2e)', () => {
         .get(`/api/v1/permissions?search=perm.${suffix}`)
         .expect(200);
       expect(
-        list.body.data.some((row: { id: number }) => row.id === permissionId),
+        list.body.data.some(
+          (row: { m_permissions_id: number }) => row.m_permissions_id === permissionId,
+        ),
       ).toBe(true);
     });
 
@@ -489,7 +495,7 @@ describe('API CRUD (e2e)', () => {
       );
       expect(superRole).toBeTruthy();
       const res = await agent
-        .put(`/api/v1/role-permissions/${superRole.id}`)
+        .put(`/api/v1/role-permissions/${superRole.m_roles_id}`)
         .set(headers(csrfToken))
         .send({ permissions: [] })
         .expect(409);
@@ -565,7 +571,7 @@ describe('API CRUD (e2e)', () => {
         .get(`/api/v1/user-access?search=user_updated.${suffix}`)
         .expect(200);
       const entry = list.body.data.find(
-        (row: { id: number }) => row.id === userId,
+        (row: { m_users_id: number }) => row.m_users_id === userId,
       );
       expect(entry).toBeTruthy();
       expect(entry).not.toHaveProperty('phone');
@@ -574,7 +580,9 @@ describe('API CRUD (e2e)', () => {
       expect(entry).not.toHaveProperty('created_at');
       expect(entry).not.toHaveProperty('updated_at');
       expect(
-        entry.roles.some((role: { id: number }) => role.id === roleId),
+        entry.roles.some(
+          (role: { m_roles_id: number }) => role.m_roles_id === roleId,
+        ),
       ).toBe(true);
 
       const update = await agent
@@ -634,7 +642,7 @@ describe('API CRUD (e2e)', () => {
           sort_order: 900,
         })
         .expect(201);
-      parentId = parent.body.data.id as number;
+      parentId = parent.body.data.m_menus_id as number;
 
       for (const [index, name] of ['Child A', 'Child B'].entries()) {
         const child = await agent
@@ -647,7 +655,7 @@ describe('API CRUD (e2e)', () => {
             sort_order: index,
           })
           .expect(201);
-        childIds.push(child.body.data.id as number);
+        childIds.push(child.body.data.m_menus_id as number);
       }
 
       const update = await agent
@@ -727,11 +735,11 @@ describe('API CRUD (e2e)', () => {
         .send({
           code: `menu-anc-p-${RUN}`,
           name: `Ancestor Parent ${RUN}`,
-          permission_id: parentPermission.body.data[0].id as number,
+          permission_id: parentPermission.body.data[0].m_permissions_id as number,
           sort_order: 800,
         })
         .expect(201);
-      const parentId = parent.body.data.id as number;
+      const parentId = parent.body.data.m_menus_id as number;
 
       await agent
         .post('/api/v1/menus')
@@ -741,7 +749,7 @@ describe('API CRUD (e2e)', () => {
           name: `Ancestor Child ${RUN}`,
           url: `/ancestor-${RUN}`,
           parent_id: parentId,
-          permission_id: childPermission.body.data[0].id as number,
+          permission_id: childPermission.body.data[0].m_permissions_id as number,
           sort_order: 0,
         })
         .expect(201);
@@ -781,21 +789,21 @@ describe('API CRUD (e2e)', () => {
         .send({
           code: `menu-b-${RUN}`,
           name: `Menu B ${RUN}`,
-          parent_id: a.body.data.id,
+          parent_id: a.body.data.m_menus_id,
         })
         .expect(201);
 
       const res = await agent
-        .patch(`/api/v1/menus/${a.body.data.id}`)
+        .patch(`/api/v1/menus/${a.body.data.m_menus_id}`)
         .set(headers(csrfToken))
-        .send({ parent_id: b.body.data.id })
+        .send({ parent_id: b.body.data.m_menus_id })
         .expect(422);
       expect(res.body.code).toBe('VALIDATION_ERROR');
 
       await agent
         .post('/api/v1/menus/bulk-delete')
         .set(headers(csrfToken))
-        .send({ ids: [a.body.data.id, b.body.data.id] })
+        .send({ ids: [a.body.data.m_menus_id, b.body.data.m_menus_id] })
         .expect(200);
     });
   });
@@ -814,7 +822,7 @@ describe('API CRUD (e2e)', () => {
         .set(headers(csrfToken))
         .send({ code: `dash-${RUN}`, name: `Dashboard Role ${RUN}` })
         .expect(201);
-      const roleId = created.body.data.id as number;
+      const roleId = created.body.data.m_roles_id as number;
 
       const afterCreate = await agent
         .get('/api/v1/dashboard/summary')
@@ -857,7 +865,7 @@ describe('API CRUD (e2e)', () => {
         .set(headers(csrfToken))
         .send({ code: `menu-vis-p-${RUN}`, name: `Visible Parent ${RUN}` })
         .expect(201);
-      const parentId = parent.body.data.id as number;
+      const parentId = parent.body.data.m_menus_id as number;
       await agent
         .post('/api/v1/menus')
         .set(headers(csrfToken))
@@ -983,7 +991,7 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
       const deletePerm = permsRes.body.data.find(
         (row: { code: string }) => row.code === 'settings.users.delete',
-      ) as { id: number } | undefined;
+      ) as { m_permissions_id: number } | undefined;
       expect(deletePerm).toBeDefined();
 
       const tempRoleRes = await agent
@@ -991,11 +999,11 @@ describe('API CRUD (e2e)', () => {
         .set(headers(csrfToken))
         .send({ code: `usrdel.${RUN}`, name: `User Deleter ${RUN}` })
         .expect(201);
-      const tempRoleId = tempRoleRes.body.data.id as number;
+      const tempRoleId = tempRoleRes.body.data.m_roles_id as number;
       await agent
         .put(`/api/v1/role-permissions/${tempRoleId}`)
         .set(headers(csrfToken))
-        .send({ permissions: [deletePerm!.id] })
+        .send({ permissions: [deletePerm!.m_permissions_id] })
         .expect(200);
 
       const tempUserRes = await agent
@@ -1008,7 +1016,7 @@ describe('API CRUD (e2e)', () => {
           roles: [tempRoleId],
         })
         .expect(201);
-      const tempUserId = tempUserRes.body.data.id as number;
+      const tempUserId = tempUserRes.body.data.m_users_id as number;
 
       try {
         const tempAgent = request.agent(app.getHttpServer());

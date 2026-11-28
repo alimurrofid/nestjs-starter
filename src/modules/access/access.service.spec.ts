@@ -113,7 +113,7 @@ describe('AccessService', () => {
   it('loads effective permissions for the whole page in one query', async () => {
     const select = vi
       .fn()
-      .mockReturnValueOnce(chain([{ userId: 1, id: 2, code: 'admin', name: 'Admin' }]))
+      .mockReturnValueOnce(chain([{ userId: 1, m_roles_id: 2, code: 'admin', name: 'Admin' }]))
       .mockReturnValueOnce(chain([{ userId: 1, permissionId: 5 }]));
     const execute = vi.fn().mockResolvedValue({
       rows: [
@@ -306,7 +306,7 @@ describe('AccessService', () => {
       .fn()
       .mockReturnValueOnce(chain([{ id: 2, isActive: true, isSuperAdmin: false }]))
       .mockReturnValueOnce(chain([{ id: 5, isActive: true }]))
-      .mockReturnValueOnce(chain([{ id: 2, code: 'admin', name: 'Admin' }]));
+      .mockReturnValueOnce(chain([{ m_roles_id: 2, code: 'admin', name: 'Admin' }]));
     const permissionService = {
       isSuperAdminUser: vi.fn().mockResolvedValue(false),
       getEffectivePermissions: vi.fn().mockResolvedValue(['dashboard.view']),

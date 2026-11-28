@@ -274,7 +274,7 @@ describe('Auth lifecycle (e2e)', () => {
         password: initialPassword,
       })
       .expect(201);
-    const userId = created.body.data.id as number;
+    const userId = created.body.data.m_users_id as number;
 
     try {
       const passwordUser = await loginUser(username, initialPassword);
