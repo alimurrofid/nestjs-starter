@@ -143,7 +143,11 @@ export class RolesService {
       .limit(1);
     if (!row) throw BusinessException.notFound('Role tidak ditemukan.');
     const permRows = await this.database.db
-      .select({ id: permissions.id, code: permissions.code, name: permissions.name })
+      .select({
+        m_permissions_id: permissions.id,
+        code: permissions.code,
+        name: permissions.name,
+      })
       .from(rolePermissions)
       .innerJoin(permissions, eq(permissions.id, rolePermissions.permissionId))
       .where(eq(rolePermissions.roleId, id))

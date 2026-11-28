@@ -16,7 +16,7 @@ export type PublicUserRow = Pick<
 >;
 
 export interface UserResponse {
-  id: number;
+  m_users_id: number;
   name: string;
   username: string;
   email: string | null;
@@ -25,17 +25,17 @@ export interface UserResponse {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at: string | null;
 }
 
 export interface RoleBrief {
-  id: number;
+  m_roles_id: number;
   code: string;
   name: string;
 }
 
 export interface PermissionBrief {
-  id: number;
+  m_permissions_id: number;
   code: string;
   name: string;
 }
@@ -54,7 +54,7 @@ export interface AuthContext {
 
 export function toUserResponse(row: PublicUserRow): UserResponse {
   return {
-    id: row.id,
+    m_users_id: row.id,
     name: row.name,
     username: row.username,
     email: row.email,
@@ -63,7 +63,7 @@ export function toUserResponse(row: PublicUserRow): UserResponse {
     is_active: row.isActive,
     last_login_at: row.lastLoginAt?.toISOString() ?? null,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt.toISOString(),
+    updated_at: row.updatedAt?.toISOString() ?? null,
   };
 }
 

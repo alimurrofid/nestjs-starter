@@ -47,7 +47,7 @@ const USER_ACCESS_COLUMNS = {
 const rolesAggregateSql = sql`(
   select coalesce(string_agg(r.name, ', ' order by r.name), '')
   from r_user_roles ur
-  join m_roles r on r.id = ur.role_id
+  join m_roles r on r.m_roles_id = ur.role_id
   where ur.user_id = ${users.id}
 )`;
 
@@ -61,7 +61,7 @@ function buildRoleMatchExists(condition: SQL): SQL {
   return sql`exists (
     select 1
     from r_user_roles ur
-    join m_roles r on r.id = ur.role_id
+    join m_roles r on r.m_roles_id = ur.role_id
     where ur.user_id = ${users.id}
       and (${condition})
   )`;
@@ -387,8 +387,8 @@ export class AccessService {
       union
       select ur.user_id, p.code as permission_code
       from r_user_roles ur
-      join m_users u on u.id = ur.user_id and u.is_active = true
-      join m_roles r on r.id = ur.role_id
+      join m_users u on u.m_users_id = ur.user_id and u.is_active = true
+      join m_roles r on r.m_roles_id = ur.role_id
       cross join m_permissions p
       where ur.user_id in (${idList})
         and r.is_super_admin = true
@@ -421,7 +421,7 @@ export class AccessService {
         ? this.database.db
             .select({
               userId: userRoles.userId,
-              id: roles.id,
+              m_roles_id: roles.id,
               code: roles.code,
               name: roles.name,
             })
@@ -442,10 +442,13 @@ export class AccessService {
       this.loadEffectivePermissions(userIds),
     ]);
 
-    const rolesByUser = new Map<number, { id: number; code: string; name: string }[]>();
+    const rolesByUser = new Map<
+      number,
+      { m_roles_id: number; code: string; name: string }[]
+    >();
     for (const link of roleLinks) {
       const list = rolesByUser.get(link.userId) ?? [];
-      list.push({ id: link.id, code: link.code, name: link.name });
+      list.push({ m_roles_id: link.m_roles_id, code: link.code, name: link.name });
       rolesByUser.set(link.userId, list);
     }
     const directByUser = new Map<number, number[]>();
@@ -679,7 +682,7 @@ export class AccessService {
 
     const [roleLinks, effective] = await Promise.all([
       this.database.db
-        .select({ id: roles.id, code: roles.code, name: roles.name })
+        .select({ m_roles_id: roles.id, code: roles.code, name: roles.name })
         .from(userRoles)
         .innerJoin(roles, eq(roles.id, userRoles.roleId))
         .where(eq(userRoles.userId, userId))

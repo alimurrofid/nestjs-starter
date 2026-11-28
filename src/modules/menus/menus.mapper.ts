@@ -1,7 +1,7 @@
 import type { MenuRow } from '../../database/schema/index.js';
 
 export interface MenuNode {
-  id: number;
+  m_menus_id: number;
   code: string;
   name: string;
   url: string | null;
@@ -37,7 +37,7 @@ export function toMenuNode(
   children: MenuNode[] = [],
 ): MenuNode {
   return {
-    id: row.id,
+    m_menus_id: row.id,
     code: row.code,
     name: row.name,
     url: row.url,

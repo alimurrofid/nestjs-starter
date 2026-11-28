@@ -115,7 +115,7 @@ export class MenuService {
       .map((child) => this.pruneForAccess(child, allowedIds))
       .filter((child): child is MenuNode => child !== null);
 
-    if (!allowedIds.has(node.id) && node.children.length === 0) {
+    if (!allowedIds.has(node.m_menus_id) && node.children.length === 0) {
       return null;
     }
     if (node.url === null && node.children.length === 0) {
@@ -147,16 +147,24 @@ export class MenuService {
         union all
         select m.*
         from m_menus m
-        join active_tree t on m.parent_id = t.id
+        join active_tree t on m.parent_id = t.m_menus_id
         where m.is_active
       )
       select
-        m.*,
+        m.m_menus_id as id,
+        m.code,
+        m.name,
+        m.url,
+        m.icon,
+        m.parent_id,
+        m.sort_order,
+        m.permission_id,
+        m.is_active,
         p.code as permission_code,
         p.is_active as permission_is_active
       from active_tree m
-      left join m_permissions p on p.id = m.permission_id
-      order by m.sort_order, m.id
+      left join m_permissions p on p.m_permissions_id = m.permission_id
+      order by m.sort_order, m.m_menus_id
     `);
     return result.rows.map(toMenuTreeRow);
   }

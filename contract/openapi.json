@@ -141,7 +141,7 @@
                   "message": "Login berhasil.",
                   "data": {
                     "user": {
-                      "id": 1,
+                      "m_users_id": 1,
                       "name": "Super Admin",
                       "username": "superadmin",
                       "email": "superadmin@example.com",
@@ -150,7 +150,7 @@
                       "is_active": true,
                       "last_login_at": "2026-01-01T00:00:00.000Z",
                       "created_at": "2026-01-01T00:00:00.000Z",
-                      "updated_at": "2026-01-01T00:00:00.000Z"
+                      "updated_at": null
                     },
                     "permissions": [
                       "dashboard.view",
@@ -158,7 +158,7 @@
                     ],
                     "menus": [
                       {
-                        "id": 1,
+                        "m_menus_id": 1,
                         "code": "dashboard",
                         "name": "Dashboard",
                         "url": "/dashboard",
@@ -287,7 +287,7 @@
                   "message": "Token diperbarui.",
                   "data": {
                     "user": {
-                      "id": 1,
+                      "m_users_id": 1,
                       "name": "Super Admin",
                       "username": "superadmin",
                       "email": "superadmin@example.com",
@@ -296,7 +296,7 @@
                       "is_active": true,
                       "last_login_at": "2026-01-01T00:00:00.000Z",
                       "created_at": "2026-01-01T00:00:00.000Z",
-                      "updated_at": "2026-01-01T00:00:00.000Z"
+                      "updated_at": null
                     },
                     "permissions": [
                       "dashboard.view",
@@ -304,7 +304,7 @@
                     ],
                     "menus": [
                       {
-                        "id": 1,
+                        "m_menus_id": 1,
                         "code": "dashboard",
                         "name": "Dashboard",
                         "url": "/dashboard",
@@ -618,7 +618,7 @@
                   "message": "OK",
                   "data": {
                     "user": {
-                      "id": 1,
+                      "m_users_id": 1,
                       "name": "Super Admin",
                       "username": "superadmin",
                       "email": "superadmin@example.com",
@@ -627,7 +627,7 @@
                       "is_active": true,
                       "last_login_at": "2026-01-01T00:00:00.000Z",
                       "created_at": "2026-01-01T00:00:00.000Z",
-                      "updated_at": "2026-01-01T00:00:00.000Z"
+                      "updated_at": null
                     },
                     "permissions": [
                       "dashboard.view",
@@ -635,7 +635,7 @@
                     ],
                     "menus": [
                       {
-                        "id": 1,
+                        "m_menus_id": 1,
                         "code": "dashboard",
                         "name": "Dashboard",
                         "url": "/dashboard",
@@ -773,7 +773,7 @@
                   "success": true,
                   "message": "Profil diperbarui.",
                   "data": {
-                    "id": 1,
+                    "m_users_id": 1,
                     "name": "Super Admin",
                     "username": "superadmin",
                     "email": "superadmin@example.com",
@@ -782,7 +782,7 @@
                     "is_active": true,
                     "last_login_at": "2026-01-01T00:00:00.000Z",
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -1103,7 +1103,7 @@
                   "message": "OK",
                   "data": [
                     {
-                      "id": 1,
+                      "m_products_id": 1,
                       "code": "SKU-001",
                       "name": "Indomie Goreng",
                       "brand": "Indofood",
@@ -1114,7 +1114,7 @@
                       "stock": 100,
                       "is_active": true,
                       "created_at": "2026-01-01T00:00:00.000Z",
-                      "updated_at": "2026-01-01T00:00:00.000Z"
+                      "updated_at": null
                     }
                   ],
                   "meta": {
@@ -1245,7 +1245,7 @@
                   "success": true,
                   "message": "Data berhasil dibuat.",
                   "data": {
-                    "id": 1,
+                    "m_products_id": 1,
                     "code": "SKU-001",
                     "name": "Indomie Goreng",
                     "brand": "Indofood",
@@ -1256,7 +1256,7 @@
                     "stock": 100,
                     "is_active": true,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -1370,7 +1370,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 1,
+                    "m_products_id": 1,
                     "code": "SKU-001",
                     "name": "Indomie Goreng",
                     "brand": "Indofood",
@@ -1381,7 +1381,7 @@
                     "stock": 100,
                     "is_active": true,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -1523,7 +1523,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 1,
+                    "m_products_id": 1,
                     "code": "SKU-001",
                     "name": "Indomie Goreng",
                     "brand": "Indofood",
@@ -1534,7 +1534,7 @@
                     "stock": 100,
                     "is_active": true,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -1968,7 +1968,7 @@
                   "message": "OK",
                   "data": [
                     {
-                      "id": 1,
+                      "m_users_id": 1,
                       "name": "Super Admin",
                       "username": "superadmin",
                       "email": "superadmin@example.com",
@@ -1977,7 +1977,7 @@
                       "is_active": true,
                       "last_login_at": "2026-01-01T00:00:00.000Z",
                       "created_at": "2026-01-01T00:00:00.000Z",
-                      "updated_at": "2026-01-01T00:00:00.000Z"
+                      "updated_at": null
                     }
                   ],
                   "meta": {
@@ -2108,7 +2108,7 @@
                   "success": true,
                   "message": "Data berhasil dibuat.",
                   "data": {
-                    "id": 1,
+                    "m_users_id": 1,
                     "name": "Super Admin",
                     "username": "superadmin",
                     "email": "superadmin@example.com",
@@ -2117,10 +2117,10 @@
                     "is_active": true,
                     "last_login_at": "2026-01-01T00:00:00.000Z",
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z",
+                    "updated_at": null,
                     "roles": [
                       {
-                        "id": 1,
+                        "m_roles_id": 1,
                         "code": "super-admin",
                         "name": "Super Admin"
                       }
@@ -2243,7 +2243,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 1,
+                    "m_users_id": 1,
                     "name": "Super Admin",
                     "username": "superadmin",
                     "email": "superadmin@example.com",
@@ -2252,10 +2252,10 @@
                     "is_active": true,
                     "last_login_at": "2026-01-01T00:00:00.000Z",
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z",
+                    "updated_at": null,
                     "roles": [
                       {
-                        "id": 1,
+                        "m_roles_id": 1,
                         "code": "super-admin",
                         "name": "Super Admin"
                       }
@@ -2406,7 +2406,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 1,
+                    "m_users_id": 1,
                     "name": "Super Admin",
                     "username": "superadmin",
                     "email": "superadmin@example.com",
@@ -2415,10 +2415,10 @@
                     "is_active": true,
                     "last_login_at": "2026-01-01T00:00:00.000Z",
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z",
+                    "updated_at": null,
                     "roles": [
                       {
-                        "id": 1,
+                        "m_roles_id": 1,
                         "code": "super-admin",
                         "name": "Super Admin"
                       }
@@ -2881,7 +2881,7 @@
                   "message": "OK",
                   "data": [
                     {
-                      "id": 2,
+                      "m_roles_id": 2,
                       "code": "admin",
                       "name": "Admin",
                       "description": "Administrator operasional",
@@ -2890,7 +2890,7 @@
                       "permissions_count": 10,
                       "users_count": 1,
                       "created_at": "2026-01-01T00:00:00.000Z",
-                      "updated_at": "2026-01-01T00:00:00.000Z"
+                      "updated_at": null
                     }
                   ],
                   "meta": {
@@ -3021,7 +3021,7 @@
                   "success": true,
                   "message": "Data berhasil dibuat.",
                   "data": {
-                    "id": 2,
+                    "m_roles_id": 2,
                     "code": "admin",
                     "name": "Admin",
                     "description": "Administrator operasional",
@@ -3030,7 +3030,7 @@
                     "permissions_count": 10,
                     "users_count": 1,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -3144,7 +3144,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 2,
+                    "m_roles_id": 2,
                     "code": "admin",
                     "name": "Admin",
                     "description": "Administrator operasional",
@@ -3153,10 +3153,10 @@
                     "permissions_count": 10,
                     "users_count": 1,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z",
+                    "updated_at": null,
                     "permissions": [
                       {
-                        "id": 1,
+                        "m_permissions_id": 1,
                         "code": "dashboard.view",
                         "name": "Melihat dashboard"
                       }
@@ -3302,7 +3302,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 2,
+                    "m_roles_id": 2,
                     "code": "admin",
                     "name": "Admin",
                     "description": "Administrator operasional",
@@ -3311,7 +3311,7 @@
                     "permissions_count": 10,
                     "users_count": 1,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -3765,7 +3765,7 @@
                   "message": "OK",
                   "data": [
                     {
-                      "id": 1,
+                      "m_permissions_id": 1,
                       "code": "dashboard.view",
                       "name": "Melihat dashboard",
                       "group_name": "dashboard",
@@ -3774,7 +3774,7 @@
                       "roles_count": 3,
                       "users_count": 0,
                       "created_at": "2026-01-01T00:00:00.000Z",
-                      "updated_at": "2026-01-01T00:00:00.000Z"
+                      "updated_at": null
                     }
                   ],
                   "meta": {
@@ -3905,7 +3905,7 @@
                   "success": true,
                   "message": "Data berhasil dibuat.",
                   "data": {
-                    "id": 1,
+                    "m_permissions_id": 1,
                     "code": "dashboard.view",
                     "name": "Melihat dashboard",
                     "group_name": "dashboard",
@@ -3914,7 +3914,7 @@
                     "roles_count": 3,
                     "users_count": 0,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -4059,7 +4059,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 1,
+                    "m_permissions_id": 1,
                     "code": "dashboard.view",
                     "name": "Melihat dashboard",
                     "group_name": "dashboard",
@@ -4068,7 +4068,7 @@
                     "roles_count": 3,
                     "users_count": 0,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z"
+                    "updated_at": null
                   }
                 }
               }
@@ -4450,7 +4450,7 @@
                   "message": "OK",
                   "data": [
                     {
-                      "id": 2,
+                      "m_roles_id": 2,
                       "code": "admin",
                       "name": "Admin",
                       "is_active": true,
@@ -4595,7 +4595,7 @@
                   "success": true,
                   "message": "Permission role diperbarui.",
                   "data": {
-                    "id": 2,
+                    "m_roles_id": 2,
                     "code": "admin",
                     "name": "Admin",
                     "description": "Administrator operasional",
@@ -4604,7 +4604,7 @@
                     "permissions_count": 2,
                     "users_count": 1,
                     "created_at": "2026-01-01T00:00:00.000Z",
-                    "updated_at": "2026-01-01T00:00:00.000Z",
+                    "updated_at": null,
                     "permission_ids": [
                       1,
                       2
@@ -4796,14 +4796,14 @@
                   "message": "OK",
                   "data": [
                     {
-                      "id": 2,
+                      "m_users_id": 2,
                       "name": "Admin",
                       "username": "admin",
                       "email": "admin@example.com",
                       "is_active": true,
                       "roles": [
                         {
-                          "id": 2,
+                          "m_roles_id": 2,
                           "code": "admin",
                           "name": "Admin"
                         }
@@ -4952,14 +4952,14 @@
                   "success": true,
                   "message": "Akses user diperbarui.",
                   "data": {
-                    "id": 2,
+                    "m_users_id": 2,
                     "name": "Admin",
                     "username": "admin",
                     "email": "admin@example.com",
                     "is_active": true,
                     "roles": [
                       {
-                        "id": 2,
+                        "m_roles_id": 2,
                         "code": "admin",
                         "name": "Admin"
                       }
@@ -5092,7 +5092,7 @@
                   "message": "OK",
                   "data": [
                     {
-                      "id": 1,
+                      "m_menus_id": 1,
                       "code": "dashboard",
                       "name": "Dashboard",
                       "url": "/dashboard",
@@ -5229,7 +5229,7 @@
                   "success": true,
                   "message": "Data berhasil dibuat.",
                   "data": {
-                    "id": 1,
+                    "m_menus_id": 1,
                     "code": "dashboard",
                     "name": "Dashboard",
                     "url": "/dashboard",
@@ -5384,7 +5384,7 @@
                   "success": true,
                   "message": "OK",
                   "data": {
-                    "id": 1,
+                    "m_menus_id": 1,
                     "code": "dashboard",
                     "name": "Dashboard",
                     "url": "/dashboard",
@@ -6788,12 +6788,12 @@
       "RoleBrief": {
         "type": "object",
         "required": [
-          "id",
+          "m_roles_id",
           "code",
           "name"
         ],
         "properties": {
-          "id": {
+          "m_roles_id": {
             "type": "integer"
           },
           "code": {
@@ -6807,12 +6807,12 @@
       "PermissionBrief": {
         "type": "object",
         "required": [
-          "id",
+          "m_permissions_id",
           "code",
           "name"
         ],
         "properties": {
-          "id": {
+          "m_permissions_id": {
             "type": "integer"
           },
           "code": {
@@ -6826,7 +6826,7 @@
       "User": {
         "type": "object",
         "required": [
-          "id",
+          "m_users_id",
           "name",
           "username",
           "email",
@@ -6838,7 +6838,7 @@
           "updated_at"
         ],
         "properties": {
-          "id": {
+          "m_users_id": {
             "type": "integer"
           },
           "name": {
@@ -6880,7 +6880,10 @@
             "format": "date-time"
           },
           "updated_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -6923,7 +6926,7 @@
       "Role": {
         "type": "object",
         "required": [
-          "id",
+          "m_roles_id",
           "code",
           "name",
           "description",
@@ -6935,7 +6938,7 @@
           "updated_at"
         ],
         "properties": {
-          "id": {
+          "m_roles_id": {
             "type": "integer"
           },
           "code": {
@@ -6967,7 +6970,10 @@
             "format": "date-time"
           },
           "updated_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -6996,7 +7002,7 @@
       "Permission": {
         "type": "object",
         "required": [
-          "id",
+          "m_permissions_id",
           "code",
           "name",
           "group_name",
@@ -7008,7 +7014,7 @@
           "updated_at"
         ],
         "properties": {
-          "id": {
+          "m_permissions_id": {
             "type": "integer"
           },
           "code": {
@@ -7043,7 +7049,10 @@
             "format": "date-time"
           },
           "updated_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -7051,7 +7060,7 @@
       "MenuNode": {
         "type": "object",
         "required": [
-          "id",
+          "m_menus_id",
           "code",
           "name",
           "url",
@@ -7064,7 +7073,7 @@
           "children"
         ],
         "properties": {
-          "id": {
+          "m_menus_id": {
             "type": "integer"
           },
           "code": {
@@ -7120,7 +7129,7 @@
       "Product": {
         "type": "object",
         "required": [
-          "id",
+          "m_products_id",
           "code",
           "name",
           "brand",
@@ -7134,7 +7143,7 @@
           "updated_at"
         ],
         "properties": {
-          "id": {
+          "m_products_id": {
             "type": "integer"
           },
           "code": {
@@ -7181,7 +7190,10 @@
             "format": "date-time"
           },
           "updated_at": {
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -7189,7 +7201,7 @@
       "UserAccess": {
         "type": "object",
         "required": [
-          "id",
+          "m_users_id",
           "name",
           "username",
           "email",
@@ -7199,7 +7211,7 @@
           "effective_permissions"
         ],
         "properties": {
-          "id": {
+          "m_users_id": {
             "type": "integer"
           },
           "name": {
@@ -7240,7 +7252,7 @@
       "RolePermissionSummary": {
         "type": "object",
         "required": [
-          "id",
+          "m_roles_id",
           "code",
           "name",
           "is_active",
@@ -7250,7 +7262,7 @@
           "users_count"
         ],
         "properties": {
-          "id": {
+          "m_roles_id": {
             "type": "integer"
           },
           "code": {

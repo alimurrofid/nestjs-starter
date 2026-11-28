@@ -311,7 +311,7 @@ const FIRST_PAGE_META = {
 };
 
 const USER_EXAMPLE = {
-  id: 1,
+  m_users_id: 1,
   name: 'Super Admin',
   username: 'superadmin',
   email: 'superadmin@example.com',
@@ -320,18 +320,18 @@ const USER_EXAMPLE = {
   is_active: true,
   last_login_at: '2026-01-01T00:00:00.000Z',
   created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
+  updated_at: null,
 };
 
 const USER_DETAIL_EXAMPLE = {
   ...USER_EXAMPLE,
-  roles: [{ id: 1, code: 'super-admin', name: 'Super Admin' }],
+  roles: [{ m_roles_id: 1, code: 'super-admin', name: 'Super Admin' }],
   direct_permissions: [],
   effective_permissions: ['dashboard.view', 'products.view'],
 };
 
 const ROLE_EXAMPLE = {
-  id: 2,
+  m_roles_id: 2,
   code: 'admin',
   name: 'Admin',
   description: 'Administrator operasional',
@@ -340,16 +340,16 @@ const ROLE_EXAMPLE = {
   permissions_count: 10,
   users_count: 1,
   created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
+  updated_at: null,
 };
 
 const ROLE_DETAIL_EXAMPLE = {
   ...ROLE_EXAMPLE,
-  permissions: [{ id: 1, code: 'dashboard.view', name: 'Melihat dashboard' }],
+  permissions: [{ m_permissions_id: 1, code: 'dashboard.view', name: 'Melihat dashboard' }],
 };
 
 const ROLE_PERMISSION_EXAMPLE = {
-  id: 2,
+  m_roles_id: 2,
   code: 'admin',
   name: 'Admin',
   is_active: true,
@@ -367,7 +367,7 @@ const ROLE_PERMISSION_DETAIL_EXAMPLE = {
 };
 
 const PERMISSION_EXAMPLE = {
-  id: 1,
+  m_permissions_id: 1,
   code: 'dashboard.view',
   name: 'Melihat dashboard',
   group_name: 'dashboard',
@@ -376,11 +376,11 @@ const PERMISSION_EXAMPLE = {
   roles_count: 3,
   users_count: 0,
   created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
+  updated_at: null,
 };
 
 const PRODUCT_EXAMPLE = {
-  id: 1,
+  m_products_id: 1,
   code: 'SKU-001',
   name: 'Indomie Goreng',
   brand: 'Indofood',
@@ -391,11 +391,11 @@ const PRODUCT_EXAMPLE = {
   stock: 100,
   is_active: true,
   created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: '2026-01-01T00:00:00.000Z',
+  updated_at: null,
 };
 
 const MENU_EXAMPLE = {
-  id: 1,
+  m_menus_id: 1,
   code: 'dashboard',
   name: 'Dashboard',
   url: '/dashboard',
@@ -409,12 +409,12 @@ const MENU_EXAMPLE = {
 };
 
 const USER_ACCESS_EXAMPLE = {
-  id: 2,
+  m_users_id: 2,
   name: 'Admin',
   username: 'admin',
   email: 'admin@example.com',
   is_active: true,
-  roles: [{ id: 2, code: 'admin', name: 'Admin' }],
+  roles: [{ m_roles_id: 2, code: 'admin', name: 'Admin' }],
   direct_permission_ids: [],
   effective_permissions: ['dashboard.view'],
 };

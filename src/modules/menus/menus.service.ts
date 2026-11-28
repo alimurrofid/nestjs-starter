@@ -246,11 +246,11 @@ export class MenusService {
     );
     const result = await executor.execute<{ id: number }>(sql`
       with recursive tree as (
-        select id from m_menus where id in (${idList})
+        select m_menus_id from m_menus where m_menus_id in (${idList})
         union
-        select m.id from m_menus m join tree t on m.parent_id = t.id
+        select m.m_menus_id from m_menus m join tree t on m.parent_id = t.m_menus_id
       )
-      select id from tree
+      select m_menus_id as id from tree
     `);
     return result.rows.map((row) => Number(row.id));
   }

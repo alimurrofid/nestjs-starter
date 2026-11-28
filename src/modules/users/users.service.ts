@@ -107,13 +107,13 @@ export class UsersService {
   private async toDetail(row: PublicUserRow): Promise<UserDetail> {
     const [roleRows, directRows, effective] = await Promise.all([
       this.database.db
-        .select({ id: roles.id, code: roles.code, name: roles.name })
+        .select({ m_roles_id: roles.id, code: roles.code, name: roles.name })
         .from(userRoles)
         .innerJoin(roles, eq(roles.id, userRoles.roleId))
         .where(eq(userRoles.userId, row.id)),
       this.database.db
         .select({
-          id: permissions.id,
+          m_permissions_id: permissions.id,
           code: permissions.code,
           name: permissions.name,
         })

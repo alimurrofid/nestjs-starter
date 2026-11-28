@@ -1,13 +1,13 @@
 import type { RoleRow } from '../../database/schema/index.js';
 
 export interface RoleBriefResponse {
-  id: number;
+  m_roles_id: number;
   code: string;
   name: string;
 }
 
 export interface RolePermissionSummary {
-  id: number;
+  m_roles_id: number;
   code: string;
   name: string;
   is_active: boolean;
@@ -20,11 +20,11 @@ export interface RolePermissionSummary {
 export interface RolePermissionDetail extends RolePermissionSummary {
   description: string | null;
   created_at: string;
-  updated_at: string;
+  updated_at: string | null;
 }
 
 export interface UserAccessResponse {
-  id: number;
+  m_users_id: number;
   name: string;
   username: string;
   email: string | null;
@@ -41,7 +41,7 @@ export function toRolePermissionSummary(
 ): RolePermissionSummary {
   const sortedIds = [...permissionIds].sort((a, b) => a - b);
   return {
-    id: role.id,
+    m_roles_id: role.id,
     code: role.code,
     name: role.name,
     is_active: role.isActive,
@@ -61,7 +61,7 @@ export function toRolePermissionDetail(
     ...toRolePermissionSummary(role, permissionIds, usersCount),
     description: role.description,
     created_at: role.createdAt.toISOString(),
-    updated_at: role.updatedAt.toISOString(),
+    updated_at: role.updatedAt?.toISOString() ?? null,
   };
 }
 
@@ -76,7 +76,7 @@ export function toUserAccessResponse(input: {
   effectivePermissions: string[];
 }): UserAccessResponse {
   return {
-    id: input.id,
+    m_users_id: input.id,
     name: input.name,
     username: input.username,
     email: input.email,

@@ -2,7 +2,7 @@ import type { RoleRow } from '../../database/schema/index.js';
 import type { PermissionBrief } from '../../common/mappers/user.mapper.js';
 
 export interface RoleResponse {
-  id: number;
+  m_roles_id: number;
   code: string;
   name: string;
   description: string | null;
@@ -11,7 +11,7 @@ export interface RoleResponse {
   permissions_count: number;
   users_count: number;
   created_at: string;
-  updated_at: string;
+  updated_at: string | null;
 }
 
 export interface RoleDetail extends RoleResponse {
@@ -23,7 +23,7 @@ export function toRoleResponse(
   counts: { permissions: number; users: number } = { permissions: 0, users: 0 },
 ): RoleResponse {
   return {
-    id: row.id,
+    m_roles_id: row.id,
     code: row.code,
     name: row.name,
     description: row.description,
@@ -32,6 +32,6 @@ export function toRoleResponse(
     permissions_count: counts.permissions,
     users_count: counts.users,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt.toISOString(),
+    updated_at: row.updatedAt?.toISOString() ?? null,
   };
 }

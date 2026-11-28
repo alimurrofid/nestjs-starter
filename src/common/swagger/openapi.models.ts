@@ -93,13 +93,17 @@ function paginatedEnvelope(item: ReferenceObject): SchemaObject {
 }
 
 const TIMESTAMP: SchemaObject = { type: 'string', format: 'date-time' };
+const NULLABLE_TIMESTAMP: SchemaObject = {
+  type: ['string', 'null'],
+  format: 'date-time',
+};
 const ID: SchemaObject = { type: 'integer' };
 
 const ROLE_BRIEF: SchemaObject = {
   type: 'object',
-  required: ['id', 'code', 'name'],
+  required: ['m_roles_id', 'code', 'name'],
   properties: {
-    id: ID,
+    m_roles_id: ID,
     code: { type: 'string' },
     name: { type: 'string' },
   },
@@ -107,9 +111,9 @@ const ROLE_BRIEF: SchemaObject = {
 
 const PERMISSION_BRIEF: SchemaObject = {
   type: 'object',
-  required: ['id', 'code', 'name'],
+  required: ['m_permissions_id', 'code', 'name'],
   properties: {
-    id: ID,
+    m_permissions_id: ID,
     code: { type: 'string' },
     name: { type: 'string' },
   },
@@ -118,7 +122,7 @@ const PERMISSION_BRIEF: SchemaObject = {
 const USER: SchemaObject = {
   type: 'object',
   required: [
-    'id',
+    'm_users_id',
     'name',
     'username',
     'email',
@@ -130,16 +134,16 @@ const USER: SchemaObject = {
     'updated_at',
   ],
   properties: {
-    id: ID,
+    m_users_id: ID,
     name: { type: 'string' },
     username: { type: 'string' },
     email: nullableString(),
     phone: nullableString(),
     address: nullableString(),
     is_active: { type: 'boolean' },
-    last_login_at: { type: ['string', 'null'], format: 'date-time' },
+    last_login_at: NULLABLE_TIMESTAMP,
     created_at: TIMESTAMP,
-    updated_at: TIMESTAMP,
+    updated_at: NULLABLE_TIMESTAMP,
   },
 };
 
@@ -161,7 +165,7 @@ const USER_DETAIL: SchemaObject = {
 const ROLE: SchemaObject = {
   type: 'object',
   required: [
-    'id',
+    'm_roles_id',
     'code',
     'name',
     'description',
@@ -173,7 +177,7 @@ const ROLE: SchemaObject = {
     'updated_at',
   ],
   properties: {
-    id: ID,
+    m_roles_id: ID,
     code: { type: 'string' },
     name: { type: 'string' },
     description: nullableString(),
@@ -182,7 +186,7 @@ const ROLE: SchemaObject = {
     permissions_count: { type: 'integer' },
     users_count: { type: 'integer' },
     created_at: TIMESTAMP,
-    updated_at: TIMESTAMP,
+    updated_at: NULLABLE_TIMESTAMP,
   },
 };
 
@@ -202,7 +206,7 @@ const ROLE_DETAIL: SchemaObject = {
 const PERMISSION: SchemaObject = {
   type: 'object',
   required: [
-    'id',
+    'm_permissions_id',
     'code',
     'name',
     'group_name',
@@ -214,7 +218,7 @@ const PERMISSION: SchemaObject = {
     'updated_at',
   ],
   properties: {
-    id: ID,
+    m_permissions_id: ID,
     code: { type: 'string' },
     name: { type: 'string' },
     group_name: nullableString(),
@@ -223,14 +227,14 @@ const PERMISSION: SchemaObject = {
     roles_count: { type: 'integer' },
     users_count: { type: 'integer' },
     created_at: TIMESTAMP,
-    updated_at: TIMESTAMP,
+    updated_at: NULLABLE_TIMESTAMP,
   },
 };
 
 const MENU_NODE: SchemaObject = {
   type: 'object',
   required: [
-    'id',
+    'm_menus_id',
     'code',
     'name',
     'url',
@@ -243,7 +247,7 @@ const MENU_NODE: SchemaObject = {
     'children',
   ],
   properties: {
-    id: ID,
+    m_menus_id: ID,
     code: { type: 'string' },
     name: { type: 'string' },
     url: nullableString(),
@@ -260,7 +264,7 @@ const MENU_NODE: SchemaObject = {
 const PRODUCT: SchemaObject = {
   type: 'object',
   required: [
-    'id',
+    'm_products_id',
     'code',
     'name',
     'brand',
@@ -274,7 +278,7 @@ const PRODUCT: SchemaObject = {
     'updated_at',
   ],
   properties: {
-    id: ID,
+    m_products_id: ID,
     code: { type: 'string' },
     name: { type: 'string' },
     brand: nullableString(),
@@ -285,14 +289,14 @@ const PRODUCT: SchemaObject = {
     stock: { type: 'integer' },
     is_active: { type: 'boolean' },
     created_at: TIMESTAMP,
-    updated_at: TIMESTAMP,
+    updated_at: NULLABLE_TIMESTAMP,
   },
 };
 
 const USER_ACCESS: SchemaObject = {
   type: 'object',
   required: [
-    'id',
+    'm_users_id',
     'name',
     'username',
     'email',
@@ -302,7 +306,7 @@ const USER_ACCESS: SchemaObject = {
     'effective_permissions',
   ],
   properties: {
-    id: ID,
+    m_users_id: ID,
     name: { type: 'string' },
     username: { type: 'string' },
     email: nullableString(),
@@ -316,7 +320,7 @@ const USER_ACCESS: SchemaObject = {
 const ROLE_PERMISSION_SUMMARY: SchemaObject = {
   type: 'object',
   required: [
-    'id',
+    'm_roles_id',
     'code',
     'name',
     'is_active',
@@ -326,7 +330,7 @@ const ROLE_PERMISSION_SUMMARY: SchemaObject = {
     'users_count',
   ],
   properties: {
-    id: ID,
+    m_roles_id: ID,
     code: { type: 'string' },
     name: { type: 'string' },
     is_active: { type: 'boolean' },

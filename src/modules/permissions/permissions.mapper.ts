@@ -1,7 +1,7 @@
 import type { PermissionRow } from '../../database/schema/index.js';
 
 export interface PermissionResponse {
-  id: number;
+  m_permissions_id: number;
   code: string;
   name: string;
   group_name: string | null;
@@ -10,7 +10,7 @@ export interface PermissionResponse {
   roles_count: number;
   users_count: number;
   created_at: string;
-  updated_at: string;
+  updated_at: string | null;
 }
 
 export function toPermissionResponse(
@@ -18,7 +18,7 @@ export function toPermissionResponse(
   counts: { roles: number; users: number } = { roles: 0, users: 0 },
 ): PermissionResponse {
   return {
-    id: row.id,
+    m_permissions_id: row.id,
     code: row.code,
     name: row.name,
     group_name: row.groupName,
@@ -27,6 +27,6 @@ export function toPermissionResponse(
     roles_count: counts.roles,
     users_count: counts.users,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt.toISOString(),
+    updated_at: row.updatedAt?.toISOString() ?? null,
   };
 }

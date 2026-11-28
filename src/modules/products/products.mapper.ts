@@ -1,7 +1,7 @@
 import type { ProductRow } from '../../database/schema/index.js';
 
 export interface ProductResponse {
-  id: number;
+  m_products_id: number;
   code: string;
   name: string;
   brand: string | null;
@@ -12,12 +12,12 @@ export interface ProductResponse {
   stock: number;
   is_active: boolean;
   created_at: string;
-  updated_at: string;
+  updated_at: string | null;
 }
 
 export function toProductResponse(row: ProductRow): ProductResponse {
   return {
-    id: row.id,
+    m_products_id: row.id,
     code: row.code,
     name: row.name,
     brand: row.brand,
@@ -28,6 +28,6 @@ export function toProductResponse(row: ProductRow): ProductResponse {
     stock: row.stock,
     is_active: row.isActive,
     created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt.toISOString(),
+    updated_at: row.updatedAt?.toISOString() ?? null,
   };
 }
