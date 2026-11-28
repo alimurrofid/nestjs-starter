@@ -14,7 +14,7 @@ import { users } from './users.js';
 export const roles = pgTable(
   'm_roles',
   {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('m_roles_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     code: varchar('code', { length: 50 }).notNull(),
     name: varchar('name', { length: 100 }).notNull(),
     description: text('description'),
@@ -24,7 +24,7 @@ export const roles = pgTable(
     createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
     updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),

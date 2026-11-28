@@ -12,7 +12,7 @@ import { users } from './users.js';
 export const userRoles = pgTable(
   'r_user_roles',
   {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('r_user_roles_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     userId: bigint('user_id', { mode: 'number' })
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
@@ -23,7 +23,7 @@ export const userRoles = pgTable(
     createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
     updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),
@@ -39,7 +39,7 @@ export const userRoles = pgTable(
 export const rolePermissions = pgTable(
   'r_role_permissions',
   {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('r_role_permissions_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     roleId: bigint('role_id', { mode: 'number' })
       .notNull()
       .references(() => roles.id, { onDelete: 'cascade' }),
@@ -50,7 +50,7 @@ export const rolePermissions = pgTable(
     createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
     updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),
@@ -69,7 +69,7 @@ export const rolePermissions = pgTable(
 export const userPermissions = pgTable(
   'r_user_permissions',
   {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('r_user_permissions_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     userId: bigint('user_id', { mode: 'number' })
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
@@ -80,7 +80,7 @@ export const userPermissions = pgTable(
     createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
     updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),

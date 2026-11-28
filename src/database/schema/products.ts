@@ -17,7 +17,7 @@ import { users } from './users.js';
 export const products = pgTable(
   'm_products',
   {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('m_products_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     code: varchar('code', { length: 50 }).notNull(),
     name: varchar('name', { length: 150 }).notNull(),
     brand: varchar('brand', { length: 100 }),
@@ -31,7 +31,7 @@ export const products = pgTable(
     createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
     updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
       onDelete: 'set null',
     }),

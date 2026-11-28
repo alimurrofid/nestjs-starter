@@ -1,5 +1,5 @@
 import { hash as argonHash } from 'argon2';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { databaseEnv } from '../../config/database-env.js';
@@ -376,6 +376,48 @@ async function main(): Promise<void> {
   try {
     await poolDb.transaction(async (tx) => {
       const db = tx;
+
+      console.log('Seeding users...');
+      const passwordHash = await argonHash(SEED_PASSWORD, {
+        type: 2,
+        memoryCost: 65_536,
+        timeCost: 3,
+        parallelism: 1,
+      });
+      console.warn(
+        'WARNING: seluruh user seed memakai password default password. Ganti lewat menu ubah password setelah login pertama.',
+      );
+      const userIdByUsername = new Map<string, number>();
+      let superAdminId: number | null = null;
+      for (const def of USER_DEFS) {
+        const [existing] = await db
+          .select()
+          .from(users)
+          .where(eq(users.username, def.username))
+          .limit(1);
+        let userId: number;
+        if (existing) {
+          userId = existing.id;
+        } else {
+          const [created] = await db
+            .insert(users)
+            .values({
+              name: def.name,
+              username: def.username,
+              email: `${def.username}@example.com`,
+              passwordHash,
+              isActive: true,
+              createdBy: superAdminId,
+            })
+            .returning({ id: users.id });
+          userId = created.id;
+        }
+        userIdByUsername.set(def.username, userId);
+        if (def.username === 'superadmin') {
+          superAdminId = userId;
+        }
+      }
+
       console.log('Seeding permissions...');
       const permissionIdByCode = new Map<string, number>();
       const existingPermissions = await db.select().from(permissions);
@@ -408,6 +450,7 @@ async function main(): Promise<void> {
             name: def.name,
             groupName: def.group,
             description: def.description,
+            createdBy: superAdminId,
           })
           .returning({ id: permissions.id });
         permissionIdByCode.set(def.code, created.id);
@@ -449,6 +492,7 @@ async function main(): Promise<void> {
               description: def.description,
               isActive: true,
               isSuperAdmin: def.isSuperAdmin,
+              createdBy: superAdminId,
             })
             .returning({ id: roles.id });
           roleId = created.id;
@@ -480,45 +524,21 @@ async function main(): Promise<void> {
         if (toAdd.length > 0) {
           await db
             .insert(rolePermissions)
-            .values(toAdd.map((permissionId) => ({ roleId, permissionId })))
+            .values(
+              toAdd.map((permissionId) => ({
+                roleId,
+                permissionId,
+                createdBy: superAdminId,
+              })),
+            )
             .onConflictDoNothing();
         }
       }
 
-      console.log('Seeding users...');
-      const passwordHash = await argonHash(SEED_PASSWORD, {
-        type: 2,
-        memoryCost: 65_536,
-        timeCost: 3,
-        parallelism: 1,
-      });
-      console.warn(
-        'WARNING: seluruh user seed memakai password default password. Ganti lewat menu ubah password setelah login pertama.',
-      );
-      const userIdByUsername = new Map<string, number>();
+      console.log('Assigning user roles...');
       for (const def of USER_DEFS) {
-        const [existing] = await db
-          .select()
-          .from(users)
-          .where(eq(users.username, def.username))
-          .limit(1);
-        let userId: number;
-        if (existing) {
-          userId = existing.id;
-        } else {
-          const [created] = await db
-            .insert(users)
-            .values({
-              name: def.name,
-              username: def.username,
-              email: `${def.username}@example.com`,
-              passwordHash,
-              isActive: true,
-            })
-            .returning({ id: users.id });
-          userId = created.id;
-        }
-        userIdByUsername.set(def.username, userId);
+        const userId = userIdByUsername.get(def.username);
+        if (userId === undefined) continue;
 
         const roleId = roleIdByCode.get(def.role);
         // Idempotent: the seed defines exactly one role per seeded user.
@@ -545,7 +565,7 @@ async function main(): Promise<void> {
         if (roleId !== undefined && !existingRoleIdSet.has(roleId)) {
           await db
             .insert(userRoles)
-            .values({ userId, roleId })
+            .values({ userId, roleId, createdBy: superAdminId })
             .onConflictDoNothing();
         }
       }
@@ -578,6 +598,7 @@ async function main(): Promise<void> {
               permissionId: permissionId ?? null,
               sortOrder: def.sortOrder,
               isActive: true,
+              createdBy: superAdminId,
             })
             .returning({ id: menus.id });
           menuId = created.id;
@@ -632,35 +653,6 @@ async function main(): Promise<void> {
         }
       }
 
-      console.log('Backfilling audit columns...');
-      const superAdminId = userIdByUsername.get('superadmin') ?? null;
-      if (superAdminId !== null) {
-        await db
-          .update(users)
-          .set({ createdBy: superAdminId, updatedBy: superAdminId })
-          .where(isNull(users.createdBy));
-        await db
-          .update(roles)
-          .set({ createdBy: superAdminId, updatedBy: superAdminId })
-          .where(isNull(roles.createdBy));
-        await db
-          .update(permissions)
-          .set({ createdBy: superAdminId, updatedBy: superAdminId })
-          .where(isNull(permissions.createdBy));
-        await db
-          .update(menus)
-          .set({ createdBy: superAdminId, updatedBy: superAdminId })
-          .where(isNull(menus.createdBy));
-        await db
-          .update(rolePermissions)
-          .set({ createdBy: superAdminId, updatedBy: superAdminId })
-          .where(isNull(rolePermissions.createdBy));
-        await db
-          .update(userRoles)
-          .set({ createdBy: superAdminId, updatedBy: superAdminId })
-          .where(isNull(userRoles.createdBy));
-      }
-
       console.log('Seeding products...');
       const existingProducts = await db
         .select({ code: products.code })
@@ -685,17 +677,10 @@ async function main(): Promise<void> {
           stock: (i * 7) % 200,
           isActive: i % 10 !== 0,
           createdBy: superAdminId,
-          updatedBy: superAdminId,
         });
       }
       if (productRows.length > 0) {
         await db.insert(products).values(productRows);
-      }
-      if (superAdminId !== null) {
-        await db
-          .update(products)
-          .set({ createdBy: superAdminId, updatedBy: superAdminId })
-          .where(isNull(products.createdBy));
       }
 
       console.log('Seed selesai.');

@@ -15,7 +15,7 @@ import { users } from './users.js';
 export const userSessions = pgTable(
   'm_user_sessions',
   {
-    id: uuid('id').primaryKey().defaultRandom(),
+    id: uuid('m_user_sessions_id').primaryKey().defaultRandom(),
     userId: bigint('user_id', { mode: 'number' })
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),

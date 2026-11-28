@@ -15,7 +15,7 @@ import {
 export const users = pgTable(
   'm_users',
   {
-    id: bigint('id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('m_users_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     name: varchar('name', { length: 100 }).notNull(),
     username: varchar('username', { length: 50 }).notNull(),
     email: varchar('email', { length: 150 }),
@@ -32,7 +32,7 @@ export const users = pgTable(
       (): AnyPgColumn => users.id,
       { onDelete: 'set null' },
     ),
-    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }),
     updatedBy: bigint('updated_by', { mode: 'number' }).references(
       (): AnyPgColumn => users.id,
       { onDelete: 'set null' },

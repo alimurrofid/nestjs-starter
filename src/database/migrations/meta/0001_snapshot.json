@@ -1,125 +1,20 @@
 {
-  "id": "81fcff95-9d69-4f87-9db9-7fac4510f9f3",
-  "prevId": "bccf92e6-01b8-4f6c-88de-f835b055e9e4",
+  "id": "bd99dea0-a6f9-4a5b-aa46-9d15d6897200",
+  "prevId": "9ccc3c4a-4959-42de-9b0a-14f7c6871be1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
-    "public.m_audit_logs": {
-      "name": "m_audit_logs",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "name": "m_audit_logs_id_seq",
-            "increment": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "startWith": "1",
-            "cache": "1",
-            "cycle": false,
-            "schema": "public",
-            "type": "always"
-          }
-        },
-        "actor_user_id": {
-          "name": "actor_user_id",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "action": {
-          "name": "action",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entity_type": {
-          "name": "entity_type",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "entity_id": {
-          "name": "entity_id",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "before": {
-          "name": "before",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "after": {
-          "name": "after",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ip_address": {
-          "name": "ip_address",
-          "type": "inet",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "user_agent": {
-          "name": "user_agent",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "request_id": {
-          "name": "request_id",
-          "type": "varchar(100)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "m_audit_logs_actor_user_id_m_users_id_fk": {
-          "name": "m_audit_logs_actor_user_id_m_users_id_fk",
-          "tableFrom": "m_audit_logs",
-          "columnsFrom": [
-            "actor_user_id"
-          ],
-          "tableTo": "m_users",
-          "columnsTo": [
-            "id"
-          ],
-          "onUpdate": "no action",
-          "onDelete": "set null"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.m_menus": {
       "name": "m_menus",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "m_menus_id": {
+          "name": "m_menus_id",
           "type": "bigint",
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "name": "m_menus_id_seq",
+            "name": "m_menus_m_menus_id_seq",
             "increment": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
@@ -197,8 +92,7 @@
           "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": false
         },
         "updated_by": {
           "name": "updated_by",
@@ -258,57 +152,87 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "ix_menus_created_by": {
+          "name": "ix_menus_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_menus_updated_by": {
+          "name": "ix_menus_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
-        "m_menus_parent_id_m_menus_id_fk": {
-          "name": "m_menus_parent_id_m_menus_id_fk",
+        "m_menus_parent_id_m_menus_m_menus_id_fk": {
+          "name": "m_menus_parent_id_m_menus_m_menus_id_fk",
           "tableFrom": "m_menus",
           "columnsFrom": [
             "parent_id"
           ],
           "tableTo": "m_menus",
           "columnsTo": [
-            "id"
+            "m_menus_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "restrict"
         },
-        "m_menus_permission_id_m_permissions_id_fk": {
-          "name": "m_menus_permission_id_m_permissions_id_fk",
+        "m_menus_permission_id_m_permissions_m_permissions_id_fk": {
+          "name": "m_menus_permission_id_m_permissions_m_permissions_id_fk",
           "tableFrom": "m_menus",
           "columnsFrom": [
             "permission_id"
           ],
           "tableTo": "m_permissions",
           "columnsTo": [
-            "id"
+            "m_permissions_id"
           ],
           "onUpdate": "no action",
-          "onDelete": "no action"
+          "onDelete": "restrict"
         },
-        "m_menus_created_by_m_users_id_fk": {
-          "name": "m_menus_created_by_m_users_id_fk",
+        "m_menus_created_by_m_users_m_users_id_fk": {
+          "name": "m_menus_created_by_m_users_m_users_id_fk",
           "tableFrom": "m_menus",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         },
-        "m_menus_updated_by_m_users_id_fk": {
-          "name": "m_menus_updated_by_m_users_id_fk",
+        "m_menus_updated_by_m_users_m_users_id_fk": {
+          "name": "m_menus_updated_by_m_users_m_users_id_fk",
           "tableFrom": "m_menus",
           "columnsFrom": [
             "updated_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
@@ -324,7 +248,7 @@
         },
         "ck_menus_not_self_parent": {
           "name": "ck_menus_not_self_parent",
-          "value": "\"m_menus\".\"parent_id\" is null or \"m_menus\".\"parent_id\" <> \"m_menus\".\"id\""
+          "value": "\"m_menus\".\"parent_id\" is null or \"m_menus\".\"parent_id\" <> \"m_menus\".\"m_menus_id\""
         }
       },
       "isRLSEnabled": false
@@ -333,13 +257,13 @@
       "name": "m_permissions",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "m_permissions_id": {
+          "name": "m_permissions_id",
           "type": "bigint",
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "name": "m_permissions_id_seq",
+            "name": "m_permissions_m_permissions_id_seq",
             "increment": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
@@ -398,8 +322,7 @@
           "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": false
         },
         "updated_by": {
           "name": "updated_by",
@@ -453,31 +376,61 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "ix_permissions_created_by": {
+          "name": "ix_permissions_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_permissions_updated_by": {
+          "name": "ix_permissions_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
-        "m_permissions_created_by_m_users_id_fk": {
-          "name": "m_permissions_created_by_m_users_id_fk",
+        "m_permissions_created_by_m_users_m_users_id_fk": {
+          "name": "m_permissions_created_by_m_users_m_users_id_fk",
           "tableFrom": "m_permissions",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         },
-        "m_permissions_updated_by_m_users_id_fk": {
-          "name": "m_permissions_updated_by_m_users_id_fk",
+        "m_permissions_updated_by_m_users_m_users_id_fk": {
+          "name": "m_permissions_updated_by_m_users_m_users_id_fk",
           "tableFrom": "m_permissions",
           "columnsFrom": [
             "updated_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
@@ -493,6 +446,23 @@
       "name": "r_role_permissions",
       "schema": "",
       "columns": {
+        "r_role_permissions_id": {
+          "name": "r_role_permissions_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "r_role_permissions_r_role_permissions_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
         "role_id": {
           "name": "role_id",
           "type": "bigint",
@@ -517,59 +487,143 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ux_role_permissions_role_permission": {
+          "name": "ux_role_permissions_role_permission",
+          "columns": [
+            {
+              "expression": "role_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_role_permissions_permission": {
+          "name": "ix_role_permissions_permission",
+          "columns": [
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_role_permissions_created_by": {
+          "name": "ix_role_permissions_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_role_permissions_updated_by": {
+          "name": "ix_role_permissions_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
-        "r_role_permissions_role_id_m_roles_id_fk": {
-          "name": "r_role_permissions_role_id_m_roles_id_fk",
+        "r_role_permissions_role_id_m_roles_m_roles_id_fk": {
+          "name": "r_role_permissions_role_id_m_roles_m_roles_id_fk",
           "tableFrom": "r_role_permissions",
           "columnsFrom": [
             "role_id"
           ],
           "tableTo": "m_roles",
           "columnsTo": [
-            "id"
+            "m_roles_id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "r_role_permissions_permission_id_m_permissions_id_fk": {
-          "name": "r_role_permissions_permission_id_m_permissions_id_fk",
+        "r_role_permissions_permission_id_m_permissions_m_permissions_id_fk": {
+          "name": "r_role_permissions_permission_id_m_permissions_m_permissions_id_fk",
           "tableFrom": "r_role_permissions",
           "columnsFrom": [
             "permission_id"
           ],
           "tableTo": "m_permissions",
           "columnsTo": [
-            "id"
+            "m_permissions_id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "r_role_permissions_created_by_m_users_id_fk": {
-          "name": "r_role_permissions_created_by_m_users_id_fk",
+        "r_role_permissions_created_by_m_users_m_users_id_fk": {
+          "name": "r_role_permissions_created_by_m_users_m_users_id_fk",
           "tableFrom": "r_role_permissions",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "r_role_permissions_updated_by_m_users_m_users_id_fk": {
+          "name": "r_role_permissions_updated_by_m_users_m_users_id_fk",
+          "tableFrom": "r_role_permissions",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "m_users",
+          "columnsTo": [
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         }
       },
-      "compositePrimaryKeys": {
-        "r_role_permissions_role_id_permission_id_pk": {
-          "name": "r_role_permissions_role_id_permission_id_pk",
-          "columns": [
-            "role_id",
-            "permission_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -579,6 +633,23 @@
       "name": "r_user_permissions",
       "schema": "",
       "columns": {
+        "r_user_permissions_id": {
+          "name": "r_user_permissions_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "r_user_permissions_r_user_permissions_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
         "user_id": {
           "name": "user_id",
           "type": "bigint",
@@ -590,13 +661,6 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": true
-        },
-        "is_allow_permission": {
-          "name": "is_allow_permission",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -610,59 +674,143 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ux_user_permissions_user_permission": {
+          "name": "ux_user_permissions_user_permission",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_user_permissions_permission": {
+          "name": "ix_user_permissions_permission",
+          "columns": [
+            {
+              "expression": "permission_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_user_permissions_created_by": {
+          "name": "ix_user_permissions_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_user_permissions_updated_by": {
+          "name": "ix_user_permissions_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
-        "r_user_permissions_user_id_m_users_id_fk": {
-          "name": "r_user_permissions_user_id_m_users_id_fk",
+        "r_user_permissions_user_id_m_users_m_users_id_fk": {
+          "name": "r_user_permissions_user_id_m_users_m_users_id_fk",
           "tableFrom": "r_user_permissions",
           "columnsFrom": [
             "user_id"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "r_user_permissions_permission_id_m_permissions_id_fk": {
-          "name": "r_user_permissions_permission_id_m_permissions_id_fk",
+        "r_user_permissions_permission_id_m_permissions_m_permissions_id_fk": {
+          "name": "r_user_permissions_permission_id_m_permissions_m_permissions_id_fk",
           "tableFrom": "r_user_permissions",
           "columnsFrom": [
             "permission_id"
           ],
           "tableTo": "m_permissions",
           "columnsTo": [
-            "id"
+            "m_permissions_id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "r_user_permissions_created_by_m_users_id_fk": {
-          "name": "r_user_permissions_created_by_m_users_id_fk",
+        "r_user_permissions_created_by_m_users_m_users_id_fk": {
+          "name": "r_user_permissions_created_by_m_users_m_users_id_fk",
           "tableFrom": "r_user_permissions",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "r_user_permissions_updated_by_m_users_m_users_id_fk": {
+          "name": "r_user_permissions_updated_by_m_users_m_users_id_fk",
+          "tableFrom": "r_user_permissions",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "m_users",
+          "columnsTo": [
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         }
       },
-      "compositePrimaryKeys": {
-        "r_user_permissions_user_id_permission_id_pk": {
-          "name": "r_user_permissions_user_id_permission_id_pk",
-          "columns": [
-            "user_id",
-            "permission_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -672,6 +820,23 @@
       "name": "r_user_roles",
       "schema": "",
       "columns": {
+        "r_user_roles_id": {
+          "name": "r_user_roles_id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "r_user_roles_r_user_roles_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "public",
+            "type": "always"
+          }
+        },
         "user_id": {
           "name": "user_id",
           "type": "bigint",
@@ -696,59 +861,143 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ux_user_roles_user_role": {
+          "name": "ux_user_roles_user_role",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "role_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_user_roles_role": {
+          "name": "ix_user_roles_role",
+          "columns": [
+            {
+              "expression": "role_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_user_roles_created_by": {
+          "name": "ix_user_roles_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_user_roles_updated_by": {
+          "name": "ix_user_roles_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
       "foreignKeys": {
-        "r_user_roles_user_id_m_users_id_fk": {
-          "name": "r_user_roles_user_id_m_users_id_fk",
+        "r_user_roles_user_id_m_users_m_users_id_fk": {
+          "name": "r_user_roles_user_id_m_users_m_users_id_fk",
           "tableFrom": "r_user_roles",
           "columnsFrom": [
             "user_id"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "r_user_roles_role_id_m_roles_id_fk": {
-          "name": "r_user_roles_role_id_m_roles_id_fk",
+        "r_user_roles_role_id_m_roles_m_roles_id_fk": {
+          "name": "r_user_roles_role_id_m_roles_m_roles_id_fk",
           "tableFrom": "r_user_roles",
           "columnsFrom": [
             "role_id"
           ],
           "tableTo": "m_roles",
           "columnsTo": [
-            "id"
+            "m_roles_id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
         },
-        "r_user_roles_created_by_m_users_id_fk": {
-          "name": "r_user_roles_created_by_m_users_id_fk",
+        "r_user_roles_created_by_m_users_m_users_id_fk": {
+          "name": "r_user_roles_created_by_m_users_m_users_id_fk",
           "tableFrom": "r_user_roles",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "set null"
+        },
+        "r_user_roles_updated_by_m_users_m_users_id_fk": {
+          "name": "r_user_roles_updated_by_m_users_m_users_id_fk",
+          "tableFrom": "r_user_roles",
+          "columnsFrom": [
+            "updated_by"
+          ],
+          "tableTo": "m_users",
+          "columnsTo": [
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         }
       },
-      "compositePrimaryKeys": {
-        "r_user_roles_user_id_role_id_pk": {
-          "name": "r_user_roles_user_id_role_id_pk",
-          "columns": [
-            "user_id",
-            "role_id"
-          ]
-        }
-      },
+      "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
@@ -758,13 +1007,13 @@
       "name": "m_products",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "m_products_id": {
+          "name": "m_products_id",
           "type": "bigint",
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "name": "m_products_id_seq",
+            "name": "m_products_m_products_id_seq",
             "increment": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
@@ -849,8 +1098,7 @@
           "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": false
         },
         "updated_by": {
           "name": "updated_by",
@@ -889,31 +1137,61 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "ix_products_created_by": {
+          "name": "ix_products_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_products_updated_by": {
+          "name": "ix_products_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
-        "m_products_created_by_m_users_id_fk": {
-          "name": "m_products_created_by_m_users_id_fk",
+        "m_products_created_by_m_users_m_users_id_fk": {
+          "name": "m_products_created_by_m_users_m_users_id_fk",
           "tableFrom": "m_products",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         },
-        "m_products_updated_by_m_users_id_fk": {
-          "name": "m_products_updated_by_m_users_id_fk",
+        "m_products_updated_by_m_users_m_users_id_fk": {
+          "name": "m_products_updated_by_m_users_m_users_id_fk",
           "tableFrom": "m_products",
           "columnsFrom": [
             "updated_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
@@ -938,13 +1216,13 @@
       "name": "m_roles",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "m_roles_id": {
+          "name": "m_roles_id",
           "type": "bigint",
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "name": "m_roles_id_seq",
+            "name": "m_roles_m_roles_id_seq",
             "increment": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
@@ -1004,8 +1282,7 @@
           "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": false
         },
         "updated_by": {
           "name": "updated_by",
@@ -1060,31 +1337,61 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "ix_roles_created_by": {
+          "name": "ix_roles_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_roles_updated_by": {
+          "name": "ix_roles_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
-        "m_roles_created_by_m_users_id_fk": {
-          "name": "m_roles_created_by_m_users_id_fk",
+        "m_roles_created_by_m_users_m_users_id_fk": {
+          "name": "m_roles_created_by_m_users_m_users_id_fk",
           "tableFrom": "m_roles",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         },
-        "m_roles_updated_by_m_users_id_fk": {
-          "name": "m_roles_updated_by_m_users_id_fk",
+        "m_roles_updated_by_m_users_m_users_id_fk": {
+          "name": "m_roles_updated_by_m_users_m_users_id_fk",
           "tableFrom": "m_roles",
           "columnsFrom": [
             "updated_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
@@ -1100,8 +1407,8 @@
       "name": "m_user_sessions",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "m_user_sessions_id": {
+          "name": "m_user_sessions_id",
           "type": "uuid",
           "primaryKey": true,
           "notNull": true,
@@ -1241,15 +1548,15 @@
         }
       },
       "foreignKeys": {
-        "m_user_sessions_user_id_m_users_id_fk": {
-          "name": "m_user_sessions_user_id_m_users_id_fk",
+        "m_user_sessions_user_id_m_users_m_users_id_fk": {
+          "name": "m_user_sessions_user_id_m_users_m_users_id_fk",
           "tableFrom": "m_user_sessions",
           "columnsFrom": [
             "user_id"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "cascade"
@@ -1265,13 +1572,13 @@
       "name": "m_users",
       "schema": "",
       "columns": {
-        "id": {
-          "name": "id",
+        "m_users_id": {
+          "name": "m_users_id",
           "type": "bigint",
           "primaryKey": true,
           "notNull": true,
           "identity": {
-            "name": "m_users_id_seq",
+            "name": "m_users_m_users_id_seq",
             "increment": "1",
             "minValue": "1",
             "maxValue": "9223372036854775807",
@@ -1367,8 +1674,7 @@
           "name": "updated_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": false
         },
         "updated_by": {
           "name": "updated_by",
@@ -1423,31 +1729,61 @@
           "with": {},
           "method": "btree",
           "concurrently": false
+        },
+        "ix_users_created_by": {
+          "name": "ix_users_created_by",
+          "columns": [
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "ix_users_updated_by": {
+          "name": "ix_users_updated_by",
+          "columns": [
+            {
+              "expression": "updated_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
         }
       },
       "foreignKeys": {
-        "m_users_created_by_m_users_id_fk": {
-          "name": "m_users_created_by_m_users_id_fk",
+        "m_users_created_by_m_users_m_users_id_fk": {
+          "name": "m_users_created_by_m_users_m_users_id_fk",
           "tableFrom": "m_users",
           "columnsFrom": [
             "created_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
         },
-        "m_users_updated_by_m_users_id_fk": {
-          "name": "m_users_updated_by_m_users_id_fk",
+        "m_users_updated_by_m_users_m_users_id_fk": {
+          "name": "m_users_updated_by_m_users_m_users_id_fk",
           "tableFrom": "m_users",
           "columnsFrom": [
             "updated_by"
           ],
           "tableTo": "m_users",
           "columnsTo": [
-            "id"
+            "m_users_id"
           ],
           "onUpdate": "no action",
           "onDelete": "set null"
