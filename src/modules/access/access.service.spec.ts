@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import type { DatabaseService } from '../../database/database.service.js';
 import type { UserRow } from '../../database/schema/index.js';
 import type { AuditService } from '../audit/audit.service.js';
@@ -8,11 +9,17 @@ const { runDataTableMock } = vi.hoisted(() => ({
   runDataTableMock: vi.fn(),
 }));
 
-vi.mock('../../common/query/data-table.js', () => ({
-  runDataTable: runDataTableMock,
-}));
+vi.mock('../../common/query/data-table.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../common/query/data-table.js')>();
+  return {
+    ...actual,
+    runDataTable: runDataTableMock,
+  };
+});
 
-import { AccessService } from './access.service.js';
+import { AccessService, buildRolesFilterCondition } from './access.service.js';
+
+const dialect = new PgDialect();
 
 function chain(rows: unknown[]) {
   const builder: Record<string, unknown> = {};
@@ -131,10 +138,39 @@ describe('AccessService', () => {
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect(getEffectivePermissions).not.toHaveBeenCalled();
+    expect(runDataTableMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        columns: expect.not.objectContaining({ passwordHash: expect.anything() }),
+      }),
+    );
     expect(result.rows[0]?.effective_permissions).toEqual([
       'dashboard.view',
       'products.view',
     ]);
+  });
+
+  it('includes all active permission ids for super-admin role in listRolePermissions', async () => {
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(
+        chain([
+          { id: 1, code: 'super_admin', name: 'Super Admin', isActive: true, isSuperAdmin: true },
+          { id: 2, code: 'admin', name: 'Admin', isActive: true, isSuperAdmin: false },
+        ]),
+      )
+      .mockReturnValueOnce(chain([{ roleId: 2, permissionId: 5 }]))
+      .mockReturnValueOnce(chain([{ id: 10 }, { id: 5 }]))
+      .mockReturnValueOnce(chain([{ roleId: 1, count: 1 }, { roleId: 2, count: 2 }]));
+    const service = new AccessService(
+      fakeDatabase(select, vi.fn()),
+      { record: vi.fn() } as unknown as AuditService,
+      { getEffectivePermissions: vi.fn() } as unknown as PermissionService,
+    );
+
+    const result = await service.listRolePermissions();
+
+    expect(result[0]?.permission_ids).toEqual([5, 10]);
+    expect(result[1]?.permission_ids).toEqual([5]);
   });
 
   it('sorts role permission ids before returning them', async () => {
@@ -268,6 +304,16 @@ describe('AccessService', () => {
   it('replaces user access in a transaction', async () => {
     const select = vi
       .fn()
+      .mockReturnValueOnce(chain([{ id: 2, isActive: true, isSuperAdmin: false }]))
+      .mockReturnValueOnce(chain([{ id: 5, isActive: true }]))
+      .mockReturnValueOnce(chain([{ id: 2, code: 'admin', name: 'Admin' }]));
+    const permissionService = {
+      isSuperAdminUser: vi.fn().mockResolvedValue(false),
+      getEffectivePermissions: vi.fn().mockResolvedValue(['dashboard.view']),
+      invalidate: vi.fn(),
+    } as unknown as PermissionService;
+    const txSelect = vi
+      .fn()
       .mockReturnValueOnce(
         chain([
           {
@@ -279,17 +325,6 @@ describe('AccessService', () => {
           },
         ]),
       )
-      .mockReturnValueOnce(chain([{ id: 2, isActive: true, isSuperAdmin: false }]))
-      .mockReturnValueOnce(chain([{ id: 5, isActive: true }]))
-      .mockReturnValueOnce(chain([{ id: 2, code: 'admin', name: 'Admin' }]));
-    const permissionService = {
-      isSuperAdminUser: vi.fn().mockResolvedValue(false),
-      getEffectivePermissions: vi.fn().mockResolvedValue(['dashboard.view']),
-      invalidate: vi.fn(),
-    } as unknown as PermissionService;
-    const txSelect = vi
-      .fn()
-      .mockReturnValueOnce(chain([]))
       .mockReturnValueOnce(chain([{ roleId: 2 }]))
       .mockReturnValueOnce(chain([{ permissionId: 5 }]));
     const service = new AccessService(
@@ -308,20 +343,32 @@ describe('AccessService', () => {
     expect(result.effective_permissions).toEqual(['dashboard.view']);
   });
 
+  it('rejects non-super-admin assigning super-admin role inside transaction (403)', async () => {
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(chain([{ id: 1, isActive: true, isSuperAdmin: true }]))
+      .mockReturnValueOnce(chain([]));
+    const permissionService = {
+      isSuperAdminUser: vi.fn().mockResolvedValue(false),
+    } as unknown as PermissionService;
+    const txSelect = vi.fn().mockReturnValueOnce(
+      chain([{ id: 2, name: 'Target', username: 'target', email: null, isActive: true }]),
+    );
+    const service = new AccessService(
+      transactionalDatabase(select, undefined, txSelect),
+      { record: vi.fn() } as unknown as AuditService,
+      permissionService,
+    );
+
+    await expect(
+      service.setUserAccess(2, { roles: [1], direct_permissions: [] }, actor()),
+    ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
+  });
+
   it('rejects user access when a role does not exist', async () => {
     const select = vi
       .fn()
-      .mockReturnValueOnce(
-        chain([
-          {
-            id: 1,
-            name: 'Admin',
-            username: 'admin',
-            email: null,
-            isActive: true,
-          },
-        ]),
-      )
+      .mockReturnValueOnce(chain([]))
       .mockReturnValueOnce(chain([]));
     const service = new AccessService(
       transactionalDatabase(select),
@@ -332,5 +379,114 @@ describe('AccessService', () => {
     await expect(
       service.setUserAccess(1, { roles: [99], direct_permissions: [] }, actor()),
     ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
+  });
+
+  it('handles listRolePermissions empty list and setRolePermissions guard checks', async () => {
+    const emptySelect = vi.fn().mockReturnValueOnce(chain([]));
+    const emptyService = new AccessService(
+      fakeDatabase(emptySelect, vi.fn()),
+      { record: vi.fn() } as unknown as AuditService,
+      { getEffectivePermissions: vi.fn() } as unknown as PermissionService,
+    );
+    await expect(emptyService.listRolePermissions()).resolves.toEqual([]);
+
+    const missingSelect = vi.fn().mockReturnValueOnce(chain([]));
+    const missingService = new AccessService(
+      fakeDatabase(missingSelect, vi.fn()),
+      { record: vi.fn() } as unknown as AuditService,
+      { invalidateUsersWithRole: vi.fn() } as unknown as PermissionService,
+    );
+    await expect(
+      missingService.setRolePermissions(99, { permissions: [] }, actor()),
+    ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+
+    const superSelect = vi.fn().mockReturnValueOnce(chain([{ id: 1, isSuperAdmin: true }]));
+    const superService = new AccessService(
+      fakeDatabase(superSelect, vi.fn()),
+      { record: vi.fn() } as unknown as AuditService,
+      { invalidateUsersWithRole: vi.fn() } as unknown as PermissionService,
+    );
+    await expect(
+      superService.setRolePermissions(1, { permissions: [] }, actor()),
+    ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    const inactivePermSelect = vi
+      .fn()
+      .mockReturnValueOnce(chain([{ id: 2, isSuperAdmin: false }]))
+      .mockReturnValueOnce(chain([{ id: 5, isActive: false }]));
+    const inactivePermService = new AccessService(
+      fakeDatabase(inactivePermSelect, vi.fn()),
+      { record: vi.fn() } as unknown as AuditService,
+      { invalidateUsersWithRole: vi.fn() } as unknown as PermissionService,
+    );
+    await expect(
+      inactivePermService.setRolePermissions(2, { permissions: [5] }, actor()),
+    ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
+  });
+
+  it('rejects self-revoking or removing last active super-admin via setUserAccess (409)', async () => {
+    const selfSelect = vi
+      .fn()
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([]));
+    const selfTx = vi.fn().mockReturnValueOnce(
+      chain([{ id: 1, name: 'Admin', username: 'admin', email: null, isActive: true }]),
+    );
+    const selfService = new AccessService(
+      transactionalDatabase(selfSelect, undefined, selfTx),
+      { record: vi.fn() } as unknown as AuditService,
+      { isSuperAdminUser: vi.fn().mockResolvedValue(true) } as unknown as PermissionService,
+    );
+    await expect(
+      selfService.setUserAccess(1, { roles: [], direct_permissions: [] }, actor()),
+    ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+
+    const lastSelect = vi
+      .fn()
+      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(chain([]));
+    const lastTx = vi
+      .fn()
+      .mockReturnValueOnce(
+        chain([{ id: 2, name: 'Other', username: 'other', email: null, isActive: true }]),
+      )
+      .mockReturnValueOnce(chain([]));
+    const lastService = new AccessService(
+      transactionalDatabase(lastSelect, undefined, lastTx),
+      { record: vi.fn() } as unknown as AuditService,
+      { isSuperAdminUser: vi.fn().mockResolvedValue(true) } as unknown as PermissionService,
+    );
+    await expect(
+      lastService.setUserAccess(2, { roles: [], direct_permissions: [] }, actor()),
+    ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
+  });
+
+  it('compiles EXISTS-based SQL filters for all supported roles operators', () => {
+    for (const filter of [
+      { id: 'roles', operator: 'blank' as const },
+      { id: 'roles', operator: 'notBlank' as const },
+      { id: 'roles', operator: 'contains' as const, value: 'adm' },
+      { id: 'roles', operator: 'startsWith' as const, value: 'sup' },
+      { id: 'roles', operator: 'endsWith' as const, value: 'min' },
+      { id: 'roles', operator: 'equals' as const, value: 'Admin' },
+      { id: 'roles', operator: 'equals' as const, value: null },
+      { id: 'roles', operator: 'notEquals' as const, value: 'Admin' },
+      { id: 'roles', operator: 'notEquals' as const, value: null },
+      { id: 'roles', operator: 'in' as const, value: ['super-admin', null] },
+      { id: 'roles', operator: 'in' as const, value: [null] },
+      { id: 'roles', operator: 'notIn' as const, value: ['admin'] },
+      { id: 'roles', operator: 'notIn' as const, value: [null, 'admin'] },
+      { id: 'roles', operator: 'notIn' as const, value: [null] },
+    ]) {
+      const compiled = dialect.sqlToQuery(buildRolesFilterCondition(filter));
+      expect(compiled.sql).toContain('r_user_roles');
+    }
+
+    expect(() =>
+      buildRolesFilterCondition({ id: 'roles', operator: 'gt', value: 'admin' }),
+    ).toThrow();
+    expect(() =>
+      buildRolesFilterCondition({ id: 'roles', operator: 'in', value: [] }),
+    ).toThrow();
   });
 });

@@ -3,11 +3,8 @@ import { join } from 'node:path';
 import { Test, type TestingModule } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { eq } from 'drizzle-orm';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app-setup.js';
-import { DatabaseService } from './../src/database/database.service.js';
-import { permissions, rolePermissions } from './../src/database/schema/index.js';
 
 const RUN = Date.now().toString(36);
 const ADMIN_PASSWORD = 'password';
@@ -602,19 +599,10 @@ describe('API CRUD (e2e)', () => {
         .set(headers(csrfToken))
         .send({ permissions: [] })
         .expect(200);
-      // New permissions are auto-granted to the super-admin role, so API
-      // delete stays 409 by design. Clean up directly via the database.
-      const denied = await agent
+      await agent
         .delete(`/api/v1/permissions/${permissionId}`)
         .set(headers(csrfToken))
-        .expect(409);
-      expect(denied.body.code).toBe('CONFLICT');
-
-      const db = app.get(DatabaseService).db;
-      await db
-        .delete(rolePermissions)
-        .where(eq(rolePermissions.permissionId, permissionId));
-      await db.delete(permissions).where(eq(permissions.id, permissionId));
+        .expect(204);
 
       await agent
         .delete(`/api/v1/users/${userId}`)
@@ -885,6 +873,9 @@ describe('API CRUD (e2e)', () => {
       const activeOnly = await agent
         .get('/api/v1/menus/tree?include_inactive=false')
         .expect(200);
+      expect(JSON.stringify(activeOnly.body.data)).toContain(
+        `menu-vis-p-${RUN}`,
+      );
       expect(JSON.stringify(activeOnly.body.data)).not.toContain(
         `menu-vis-c-${RUN}`,
       );
@@ -903,6 +894,53 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
     });
 
+    it('handles empty DataTable params, typed filter 422 errors, and EXISTS role filters', async () => {
+      await agent
+        .get('/api/v1/products?page=&per_page=&search=&sort=&dir=&filters=')
+        .expect(200);
+
+      const badIntFilter = await agent
+        .get('/api/v1/products')
+        .query({
+          filters: JSON.stringify([
+            { id: 'stock', value: { operator: 'gt', value: 'abc' } },
+          ]),
+        })
+        .expect(422);
+      expect(badIntFilter.body.code).toBe('VALIDATION_ERROR');
+      expect(badIntFilter.body.errors).toHaveProperty('filters');
+
+      const withSuperRole = await agent
+        .get('/api/v1/user-access')
+        .query({
+          per_page: 100,
+          filters: JSON.stringify([
+            { id: 'roles', value: { operator: 'in', value: ['super-admin'] } },
+          ]),
+        })
+        .expect(200);
+      expect(
+        withSuperRole.body.data.some(
+          (row: { username: string }) => row.username === 'superadmin',
+        ),
+      ).toBe(true);
+
+      const withoutSuperRole = await agent
+        .get('/api/v1/user-access')
+        .query({
+          per_page: 100,
+          filters: JSON.stringify([
+            { id: 'roles', value: { operator: 'notIn', value: ['super-admin'] } },
+          ]),
+        })
+        .expect(200);
+      expect(
+        withoutSuperRole.body.data.some(
+          (row: { username: string }) => row.username === 'superadmin',
+        ),
+      ).toBe(false);
+    });
+
     it('prevents the last super-admin from stripping its own role (409)', async () => {
       const res = await agent
         .put(`/api/v1/user-access/${adminId}`)
@@ -915,7 +953,7 @@ describe('API CRUD (e2e)', () => {
       expect(me.body.data.user.username).toBe('superadmin');
     });
 
-    it('prevents a non-super-admin from revoking a super-admin role (403)', async () => {
+    it('prevents non-super-admins from modifying, deleting, or revoking super-admin accounts (403)', async () => {
       const adminAgent = request.agent(app.getHttpServer());
       const csrf = await adminAgent.get('/api/v1/auth/csrf').expect(200);
       const token = csrf.body.data.token as string;
@@ -925,12 +963,79 @@ describe('API CRUD (e2e)', () => {
         .send({ username: 'admin', password: ADMIN_PASSWORD })
         .expect(200);
 
-      const res = await adminAgent
+      const accessRes = await adminAgent
         .put(`/api/v1/user-access/${adminId}`)
         .set(headers(token))
         .send({ roles: [], direct_permissions: [] })
         .expect(403);
-      expect(res.body.message).toContain('super-admin');
+      expect(accessRes.body.message).toContain('super-admin');
+
+      const updateRes = await adminAgent
+        .patch(`/api/v1/users/${adminId}`)
+        .set(headers(token))
+        .send({ name: 'Hijacked Admin' })
+        .expect(403);
+      expect(updateRes.body.code).toBe('FORBIDDEN');
+      expect(updateRes.body.message).toContain('super-admin');
+
+      const permsRes = await agent
+        .get('/api/v1/permissions?search=settings.users.delete')
+        .expect(200);
+      const deletePerm = permsRes.body.data.find(
+        (row: { code: string }) => row.code === 'settings.users.delete',
+      ) as { id: number } | undefined;
+      expect(deletePerm).toBeDefined();
+
+      const tempRoleRes = await agent
+        .post('/api/v1/roles')
+        .set(headers(csrfToken))
+        .send({ code: `usrdel.${RUN}`, name: `User Deleter ${RUN}` })
+        .expect(201);
+      const tempRoleId = tempRoleRes.body.data.id as number;
+      await agent
+        .put(`/api/v1/role-permissions/${tempRoleId}`)
+        .set(headers(csrfToken))
+        .send({ permissions: [deletePerm!.id] })
+        .expect(200);
+
+      const tempUserRes = await agent
+        .post('/api/v1/users')
+        .set(headers(csrfToken))
+        .send({
+          name: `Temp Deleter ${RUN}`,
+          username: `tempdel_${RUN}`,
+          password: 'Password123!',
+          roles: [tempRoleId],
+        })
+        .expect(201);
+      const tempUserId = tempUserRes.body.data.id as number;
+
+      try {
+        const tempAgent = request.agent(app.getHttpServer());
+        const tempCsrf = await tempAgent.get('/api/v1/auth/csrf').expect(200);
+        const tempToken = tempCsrf.body.data.token as string;
+        await tempAgent
+          .post('/api/v1/auth/login')
+          .set(headers(tempToken))
+          .send({ username: `tempdel_${RUN}`, password: 'Password123!' })
+          .expect(200);
+
+        const delRes = await tempAgent
+          .delete(`/api/v1/users/${adminId}`)
+          .set(headers(tempToken))
+          .expect(403);
+        expect(delRes.body.code).toBe('FORBIDDEN');
+        expect(delRes.body.message).toContain('super-admin');
+      } finally {
+        await agent
+          .delete(`/api/v1/users/${tempUserId}`)
+          .set(headers(csrfToken))
+          .expect(204);
+        await agent
+          .delete(`/api/v1/roles/${tempRoleId}`)
+          .set(headers(csrfToken))
+          .expect(204);
+      }
     });
   });
 });

@@ -29,10 +29,10 @@ function contextFor(handler: string): ExecutionContext {
 function makeGuard(): {
   guard: TestGuard;
   tokens: { verifyAccessToken: ReturnType<typeof vi.fn> };
-  sessions: { findByRefreshToken: ReturnType<typeof vi.fn> };
+  sessions: { findFamilyIdByRefreshToken: ReturnType<typeof vi.fn> };
 } {
   const tokens = { verifyAccessToken: vi.fn() };
-  const sessions = { findByRefreshToken: vi.fn() };
+  const sessions = { findFamilyIdByRefreshToken: vi.fn() };
   const guard = new TestGuard(
     options,
     new ThrottlerStorageService(),
@@ -55,7 +55,7 @@ describe('AppThrottlerGuard', () => {
 
   it('uses the session family for refresh requests', async () => {
     const { guard, sessions } = makeGuard();
-    sessions.findByRefreshToken.mockResolvedValue({ familyId: 'family-1' });
+    sessions.findFamilyIdByRefreshToken.mockResolvedValue('family-1');
     const tracker = await guard.tracker(
       { ip: '127.0.0.1', cookies: { refresh_token: 'token' } },
       contextFor('refresh'),

@@ -25,23 +25,8 @@ function row(overrides: Record<string, unknown> = {}) {
     sort_order: 1,
     permission_id: null,
     permission_code: null,
+    permission_is_active: true,
     is_active: true,
-    ...overrides,
-  };
-}
-
-function accessRow(overrides: Record<string, unknown> = {}) {
-  return {
-    menu_id: 1,
-    menu_code: 'parent',
-    menu_name: 'Parent',
-    url: null,
-    icon: null,
-    parent_id: null,
-    sort_order: 1,
-    permission_id: null,
-    permission_code: null,
-    is_allowed: true,
     ...overrides,
   };
 }
@@ -64,6 +49,11 @@ function menuRow(overrides: Record<string, unknown> = {}) {
 function serviceWith(
   executeRows: unknown[],
   selectRows: unknown[] = [],
+  effective: { permissions: string[]; permissionIds: number[]; isSuperAdmin: boolean } = {
+    permissions: ['dashboard.view'],
+    permissionIds: [10],
+    isSuperAdmin: false,
+  },
 ): MenuService {
   const database = {
     db: {
@@ -72,34 +62,39 @@ function serviceWith(
     },
   } as unknown as DatabaseService;
   const permissionService = {
-    getEffective: vi.fn().mockResolvedValue({
-      permissions: ['dashboard.view'],
-      permissionIds: [10],
-      isSuperAdmin: false,
-    }),
+    getEffective: vi.fn().mockResolvedValue(effective),
   } as unknown as PermissionService;
   return new MenuService(database, permissionService);
 }
 
 describe('MenuService', () => {
-  it('builds the user tree from the access view and prunes empty groups', async () => {
+  it('builds the user tree from active menus and prunes empty or disallowed groups', async () => {
     const service = serviceWith([
-      accessRow({ menu_id: 1, menu_code: 'parent' }),
-      accessRow({
-        menu_id: 2,
-        menu_code: 'child',
-        menu_name: 'Child',
+      row({ id: 1, code: 'parent' }),
+      row({
+        id: 2,
+        code: 'child',
+        name: 'Child',
         parent_id: 1,
         url: '/child',
         permission_id: 10,
         permission_code: 'dashboard.view',
         sort_order: 1,
-        is_allowed: true,
       }),
-      accessRow({
-        menu_id: 3,
-        menu_code: 'empty',
-        menu_name: 'Empty',
+      row({
+        id: 3,
+        code: 'forbidden-leaf',
+        name: 'Forbidden',
+        parent_id: 1,
+        url: '/forbidden',
+        permission_id: 99,
+        permission_code: 'secret.view',
+        sort_order: 2,
+      }),
+      row({
+        id: 4,
+        code: 'empty',
+        name: 'Empty',
         sort_order: 2,
       }),
     ]);
@@ -109,23 +104,28 @@ describe('MenuService', () => {
 
     expect(flat).toContain('parent');
     expect(flat).toContain('child');
+    expect(flat).not.toContain('forbidden-leaf');
     expect(flat).not.toContain('empty');
     expect(tree[0]?.children[0]?.code).toBe('child');
   });
 
   it('keeps an ancestor container when only its child is allowed', async () => {
     const service = serviceWith([
-      accessRow({ menu_id: 1, menu_code: 'parent', is_allowed: false }),
-      accessRow({
-        menu_id: 2,
-        menu_code: 'child',
-        menu_name: 'Child',
+      row({
+        id: 1,
+        code: 'parent',
+        permission_id: 99,
+        permission_code: 'admin.only',
+      }),
+      row({
+        id: 2,
+        code: 'child',
+        name: 'Child',
         parent_id: 1,
         url: '/child',
         permission_id: 10,
         permission_code: 'dashboard.view',
         sort_order: 1,
-        is_allowed: true,
       }),
     ]);
 
@@ -136,22 +136,37 @@ describe('MenuService', () => {
     expect(flat).toContain('child');
   });
 
-  it('uses the active CTE for admin without inactive menus', async () => {
+  it('prunes empty groups for super-admin user navigation too', async () => {
+    const service = serviceWith(
+      [
+        row({ id: 1, code: 'empty-group', name: 'Empty Group', url: null }),
+        row({ id: 2, code: 'home', name: 'Home', url: '/home', sort_order: 2 }),
+      ],
+      [],
+      { permissions: [], permissionIds: [], isSuperAdmin: true },
+    );
+
+    const tree = await service.treeForUser(1);
+
+    expect(tree.map((node) => node.code)).toEqual(['home']);
+  });
+
+  it('keeps empty group containers in admin tree (include_inactive=false)', async () => {
     const service = serviceWith([
-      row({ id: 1, code: 'parent' }),
-      row({ id: 2, code: 'child', parent_id: 1, url: '/child' }),
+      row({ id: 1, code: 'empty-group', name: 'Empty Group', url: null }),
+      row({ id: 2, code: 'child', name: 'Child', url: '/child', sort_order: 2 }),
     ]);
 
     const tree = await service.treeForAdmin(false);
 
-    expect(JSON.stringify(tree)).toContain('child');
+    expect(tree.map((node) => node.code)).toEqual(['empty-group', 'child']);
   });
 
   it('loads all menus including inactive ones for admin include_inactive=true', async () => {
     const service = serviceWith(
       [],
       [
-        { menu: menuRow({ id: 1, code: 'parent' }), permissionCode: null },
+        { menu: menuRow({ id: 1, code: 'parent' }), permissionCode: null, permissionIsActive: null },
         {
           menu: menuRow({
             id: 2,
@@ -161,6 +176,7 @@ describe('MenuService', () => {
             sortOrder: 2,
           }),
           permissionCode: null,
+          permissionIsActive: null,
         },
       ],
     );
@@ -168,5 +184,6 @@ describe('MenuService', () => {
     const tree = await service.treeForAdmin(true);
 
     expect(JSON.stringify(tree)).toContain('inactive');
+    expect(JSON.stringify(tree)).toContain('parent');
   });
 });

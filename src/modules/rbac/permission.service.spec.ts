@@ -105,17 +105,64 @@ describe('PermissionService', () => {
     expect(invalidate).toHaveBeenCalledWith(7);
   });
 
-  it('invalidates users with a permission through roles and direct grants', async () => {
+  it('invalidates users with a permission through roles, direct grants, and super-admins', async () => {
     const select = vi
       .fn()
       .mockReturnValueOnce(chain([{ userId: 1 }]))
-      .mockReturnValueOnce(chain([{ userId: 2 }]));
+      .mockReturnValueOnce(chain([{ userId: 2 }]))
+      .mockReturnValueOnce(chain([{ userId: 1 }, { userId: 3 }]));
     const service = serviceWith(select, vi.fn());
     const invalidate = vi.spyOn(service, 'invalidate');
 
     await service.invalidateUsersWithPermission(5);
 
+    expect(invalidate).toHaveBeenCalledTimes(3);
     expect(invalidate).toHaveBeenCalledWith(1);
     expect(invalidate).toHaveBeenCalledWith(2);
+    expect(invalidate).toHaveBeenCalledWith(3);
+  });
+
+  it('invalidates all super-admin users', async () => {
+    const select = vi.fn().mockReturnValueOnce(chain([{ userId: 9 }]));
+    const service = serviceWith(select, vi.fn());
+    const invalidate = vi.spyOn(service, 'invalidate');
+
+    await service.invalidateSuperAdmins();
+
+    expect(invalidate).toHaveBeenCalledWith(9);
+  });
+
+  it('returns sorted permissions via getEffectivePermissions and bounds cache size', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+      const select = vi.fn(() => chain([]));
+      const execute = vi.fn().mockResolvedValue({
+        rows: [{ permission_id: 1, permission_code: 'dashboard.view' }],
+      });
+      const service = serviceWith(select, execute);
+
+      await expect(service.getEffectivePermissions(1)).resolves.toEqual([
+        'dashboard.view',
+      ]);
+      await expect(service.hasAll(1, [])).resolves.toBe(true);
+      await expect(service.hasAny(1, [])).resolves.toBe(true);
+
+      // Populate cache up to limit, expire first batch, then trigger expired cleanup & LRU eviction
+      for (let id = 2; id <= 2500; id++) {
+        await service.getEffective(id);
+      }
+      vi.advanceTimersByTime(61_000);
+      for (let id = 2501; id <= 7505; id++) {
+        await service.getEffective(id);
+      }
+
+      // Expired user 1 and evicted oldest active entries must reload cleanly
+      const callsBefore = select.mock.calls.length;
+      await service.getEffective(1);
+      expect(select.mock.calls.length).toBeGreaterThan(callsBefore);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
