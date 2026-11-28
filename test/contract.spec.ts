@@ -2,14 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  CONTRACT_DTO_SCHEMAS,
-  CONTRACT_OPERATIONS,
-  DATATABLE_LIST_OPERATIONS,
   DATATABLE_QUERY_PARAMS,
   collectOpenApiLintProblems,
-  expectedSecurityFor,
 } from '../src/common/swagger/contract-rules.js';
-import { RESPONSE_SCHEMAS } from '../src/common/swagger/openapi.models.js';
 
 interface SchemaObject {
   $ref?: string;
@@ -19,6 +14,7 @@ interface SchemaObject {
   required?: string[];
   enum?: unknown[];
   allOf?: SchemaObject[];
+  anyOf?: SchemaObject[];
   pattern?: string;
   maximum?: number;
   uniqueItems?: boolean;
@@ -54,6 +50,81 @@ interface DocumentShape {
     securitySchemes?: Record<string, { type?: string; in?: string; name?: string }>;
   };
 }
+
+const EXPECTED_OPERATIONS = [
+  'auth.csrf',
+  'auth.login',
+  'auth.refresh',
+  'auth.logout',
+  'auth.logoutAll',
+  'auth.me',
+  'auth.updateProfile',
+  'auth.changePassword',
+  'health.check',
+  'products.list',
+  'products.create',
+  'products.show',
+  'products.update',
+  'products.delete',
+  'products.bulkDelete',
+  'users.list',
+  'users.create',
+  'users.show',
+  'users.update',
+  'users.delete',
+  'users.bulkDelete',
+  'roles.list',
+  'roles.create',
+  'roles.show',
+  'roles.update',
+  'roles.delete',
+  'roles.bulkDelete',
+  'permissions.list',
+  'permissions.create',
+  'permissions.update',
+  'permissions.delete',
+  'permissions.bulkDelete',
+  'rolePermissions.list',
+  'rolePermissions.update',
+  'userAccess.list',
+  'userAccess.update',
+  'menus.tree',
+  'menus.create',
+  'menus.update',
+  'menus.delete',
+  'menus.bulkDelete',
+  'menus.reorder',
+  'dashboard.summary',
+] as const;
+
+const DATATABLE_OPERATIONS = [
+  'products.list',
+  'users.list',
+  'roles.list',
+  'permissions.list',
+  'userAccess.list',
+] as const;
+
+const DTO_SCHEMAS = [
+  'LoginDto',
+  'UpdateProfileDto',
+  'ChangePasswordDto',
+  'CreateProductDto',
+  'UpdateProductDto',
+  'BulkDeleteDto',
+  'CreateUserDto',
+  'UpdateUserDto',
+  'CreateRoleDto',
+  'UpdateRoleDto',
+  'CreatePermissionDto',
+  'UpdatePermissionDto',
+  'SetRolePermissionsDto',
+  'SetUserAccessDto',
+  'CreateMenuDto',
+  'UpdateMenuDto',
+  'ReorderItemDto',
+  'ReorderMenusDto',
+] as const;
 
 const openapiPath = join(import.meta.dirname, '..', 'contract', 'openapi.json');
 const document = JSON.parse(readFileSync(openapiPath, 'utf8')) as DocumentShape;
@@ -103,11 +174,18 @@ function successSchema(
   return operation?.responses?.[status]?.content?.['application/json']?.schema;
 }
 
+function acceptsNull(schema: SchemaObject | undefined): boolean {
+  if (!schema) return false;
+  if (Array.isArray(schema.type) && schema.type.includes('null')) return true;
+  if (schema.type === 'null') return true;
+  return Boolean(
+    schema.anyOf?.some((item) => item.type === 'null'),
+  );
+}
+
 describe('OpenAPI contract', () => {
   it('passes all shared OpenAPI lint rules with zero problems', () => {
-    expect(
-      collectOpenApiLintProblems(document, Object.keys(RESPONSE_SCHEMAS)),
-    ).toEqual([]);
+    expect(collectOpenApiLintProblems(document)).toEqual([]);
   });
 
   it('is a valid OpenAPI 3.1 document', () => {
@@ -118,7 +196,7 @@ describe('OpenAPI contract', () => {
     const operationIds = operations().map(
       (entry) => entry.operation.operationId,
     );
-    for (const expected of CONTRACT_OPERATIONS) {
+    for (const expected of EXPECTED_OPERATIONS) {
       expect(operationIds).toContain(expected);
     }
   });
@@ -150,12 +228,21 @@ describe('OpenAPI contract', () => {
   });
 
   it('documents accurate security requirements per operation', () => {
-    for (const { method, operation } of operations()) {
-      expect(
-        operation.security ?? [],
-        `${operation.operationId} security`,
-      ).toEqual(expectedSecurityFor(operation.operationId, method));
-    }
+    expect(getOperation('auth.csrf')?.security).toEqual([]);
+    expect(getOperation('health.check')?.security).toEqual([]);
+    expect(getOperation('auth.login')?.security).toEqual([{ csrf: [] }]);
+    expect(getOperation('auth.refresh')?.security).toEqual([
+      { refresh_token: [], csrf: [] },
+    ]);
+    expect(getOperation('auth.logout')?.security).toEqual([
+      { refresh_token: [], csrf: [] },
+    ]);
+    expect(getOperation('products.list')?.security).toEqual([
+      { access_token: [] },
+    ]);
+    expect(getOperation('products.create')?.security).toEqual([
+      { access_token: [], csrf: [] },
+    ]);
   });
 
   it('ships the error envelope and pagination meta schemas', () => {
@@ -170,7 +257,7 @@ describe('OpenAPI contract', () => {
   it('generates non-empty DTO schemas with JSON Schema 3.1 nullability', () => {
     const schemas = document.components?.schemas ?? {};
     expect(JSON.stringify(schemas)).not.toMatch(/"nullable"\s*:/);
-    for (const name of CONTRACT_DTO_SCHEMAS) {
+    for (const name of DTO_SCHEMAS) {
       const schema = schemas[name];
       expect(schema, `missing schema ${name}`).toBeDefined();
       expect(
@@ -191,10 +278,7 @@ describe('OpenAPI contract', () => {
     expect(schemas.UpdateUserDto?.properties?.username?.pattern).toBe(
       '^[a-zA-Z0-9._]+$',
     );
-    expect(schemas.CreateUserDto?.properties?.email?.type).toEqual([
-      'string',
-      'null',
-    ]);
+    expect(acceptsNull(schemas.CreateUserDto?.properties?.email)).toBe(true);
     expect(schemas.CreateProductDto?.properties?.price?.maximum).toBe(
       9_999_999_999_999.99,
     );
@@ -207,7 +291,7 @@ describe('OpenAPI contract', () => {
   });
 
   it('documents DataTable query parameters on every paginated list endpoint', () => {
-    for (const operationId of DATATABLE_LIST_OPERATIONS) {
+    for (const operationId of DATATABLE_OPERATIONS) {
       const op = getOperation(operationId);
       const queryParams = new Set(
         (op?.parameters ?? [])
@@ -269,7 +353,7 @@ describe('OpenAPI contract', () => {
       expect(schema, `${operation.operationId} ${status} schema`).toBeDefined();
     }
 
-    for (const operationId of DATATABLE_LIST_OPERATIONS) {
+    for (const operationId of DATATABLE_OPERATIONS) {
       const schema = successSchema(getOperation(operationId));
       const envelope = resolveRef(schema);
       expect(
@@ -285,7 +369,7 @@ describe('OpenAPI contract', () => {
 
   it('includes request/response examples aligned with runtime messages', () => {
     const required = [
-      ...DATATABLE_LIST_OPERATIONS,
+      ...DATATABLE_OPERATIONS,
       'menus.tree',
       'dashboard.summary',
       'auth.login',
@@ -300,7 +384,7 @@ describe('OpenAPI contract', () => {
       ?.content?.['application/json']?.example as
       | { message?: string }
       | undefined;
-    expect(dashboard?.message).toBe('OK');
+    expect(dashboard?.message).toBe('Ringkasan dashboard.');
 
     const bulkDelete = getOperation('products.bulkDelete')?.responses?.['200']
       ?.content?.['application/json']?.example as

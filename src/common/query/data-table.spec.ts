@@ -1,5 +1,3 @@
-import 'reflect-metadata';
-import { plainToInstance } from 'class-transformer';
 import { describe, expect, it, vi } from 'vitest';
 import { sql, type SQL } from 'drizzle-orm';
 import { PgDialect } from 'drizzle-orm/pg-core';
@@ -13,7 +11,7 @@ import {
   type DataTableConfig,
   type DataTableQueryDto,
 } from './data-table.js';
-import { DataTableQueryDto as QueryDtoClass } from '../dto/data-table-query.dto.js';
+import { DataTableQuerySchema } from '../dto/data-table-query.dto.js';
 
 const dialect = new PgDialect();
 
@@ -431,7 +429,7 @@ describe('DataTable regressions and typed filters', () => {
   }
 
   it('normalizes empty query strings on DataTableQueryDto', () => {
-    const dto = plainToInstance(QueryDtoClass, {
+    const dto = DataTableQuerySchema.parse({
       page: '',
       per_page: '  ',
       search: '',
@@ -439,8 +437,8 @@ describe('DataTable regressions and typed filters', () => {
       dir: '',
       filters: '',
     });
-    expect(dto.page).toBeUndefined();
-    expect(dto.per_page).toBeUndefined();
+    expect(dto.page).toBe(1);
+    expect(dto.per_page).toBe(10);
     expect(dto.search).toBeUndefined();
     expect(dto.sort).toBeUndefined();
     expect(dto.dir).toBeUndefined();
