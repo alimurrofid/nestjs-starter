@@ -1,19 +1,30 @@
+import { HttpStatus, type INestApplication } from '@nestjs/common';
+import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
 import type {
   OpenAPIObject,
   OperationObject,
   ParameterObject,
   ReferenceObject,
   ResponseObject,
+  SchemaObject,
 } from '@nestjs/swagger';
 import { getSchemaPath } from '@nestjs/swagger';
+import { cleanupOpenApiDoc } from 'nestjs-zod';
+import { OPTIONAL_AUTH_KEY } from '../decorators/optional-auth.decorator.js';
+import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
+import { RESPONSE_MESSAGE_KEY } from '../decorators/response-message.decorator.js';
+import {
+  API_ENDPOINT_AUTH_KEY,
+  type EndpointAuthMode,
+} from './api-endpoint.decorator.js';
 import {
   ALL_HTTP_METHODS,
-  CONTRACT_DTO_SCHEMAS,
   GENERIC_ERROR_STATUSES,
   MUTATING_HTTP_METHODS,
-  expectedSecurityFor,
 } from './contract-rules.js';
-import { ErrorResponse, RESPONSE_SCHEMAS } from './openapi.models.js';
+import { ErrorResponse } from './openapi.models.js';
+
+const MUTATING_METHOD_SET = new Set<string>(MUTATING_HTTP_METHODS);
 
 const ERROR_DESCRIPTIONS: Record<string, string> = {
   '400': 'Request malformed (JSON tidak valid).',
@@ -27,553 +38,359 @@ const ERROR_DESCRIPTIONS: Record<string, string> = {
   '503': 'Layanan tidak tersedia (maintenance atau dependency down).',
 };
 
-const OPERATION_ERROR_STATUSES: Record<string, string[]> = {
-  'products.create': ['409'],
-  'products.show': ['404'],
-  'products.update': ['404', '409'],
-  'products.delete': ['404'],
-  'users.create': ['409'],
-  'users.show': ['404'],
-  'users.update': ['404', '409'],
-  'users.delete': ['404', '409'],
-  'users.bulkDelete': ['409'],
-  'roles.create': ['409'],
-  'roles.show': ['404'],
-  'roles.update': ['404', '409'],
-  'roles.delete': ['404', '409'],
-  'roles.bulkDelete': ['409'],
-  'permissions.create': ['409'],
-  'permissions.update': ['404', '409'],
-  'permissions.delete': ['404', '409'],
-  'permissions.bulkDelete': ['409'],
-  'rolePermissions.update': ['404', '409'],
-  'userAccess.update': ['404', '409'],
-  'menus.create': ['409'],
-  'menus.update': ['404'],
-  'menus.delete': ['404'],
-  'menus.reorder': ['404'],
+const EXAMPLE_REQUEST_ID = '7f3a0d1e-2b3e-4c5d-9e6f-8a9b0c1d2e3f';
+const EXAMPLE_TIMESTAMP = '2026-01-01T00:00:00.000Z';
+
+const ERROR_EXAMPLES: Record<string, Record<string, unknown>> = {
+  '400': {
+    success: false,
+    message: 'Format JSON tidak valid.',
+    code: 'VALIDATION_ERROR',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '401': {
+    success: false,
+    message: 'Belum terautentikasi.',
+    code: 'UNAUTHENTICATED',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '403': {
+    success: false,
+    message: 'Anda tidak memiliki izin untuk aksi ini.',
+    code: 'FORBIDDEN',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '404': {
+    success: false,
+    message: 'Resource tidak ditemukan.',
+    code: 'NOT_FOUND',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '409': {
+    success: false,
+    message: 'Data sudah ada atau terjadi konflik state.',
+    code: 'CONFLICT',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '422': {
+    success: false,
+    message: 'Validasi gagal.',
+    code: 'VALIDATION_ERROR',
+    errors: { name: ['name harus berupa string'] },
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '429': {
+    success: false,
+    message: 'Terlalu banyak permintaan. Silakan coba lagi nanti.',
+    code: 'RATE_LIMITED',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '500': {
+    success: false,
+    message: 'Terjadi kesalahan internal pada server.',
+    code: 'INTERNAL_ERROR',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '503': {
+    success: false,
+    message: 'Layanan sedang tidak tersedia.',
+    code: 'SERVICE_UNAVAILABLE',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
 };
 
-
-type SuccessStatus = '200' | '201' | '204';
-
-interface SuccessDocumentation {
-  status: SuccessStatus;
-  description: string;
-  schema?: string;
+export interface RouteSwaggerMeta {
+  isPublic: boolean;
+  isOptionalAuth: boolean;
+  authOverride?: EndpointAuthMode;
+  responseMessage?: string;
 }
 
-const SUCCESS_RESPONSES: Record<string, SuccessDocumentation> = {
-  'auth.csrf': {
-    status: '200',
-    schema: 'CsrfEnvelope',
-    description: 'CSRF token dibuat atau dikembalikan; cookie csrf_token ditetapkan.',
-  },
-  'auth.login': {
-    status: '200',
-    schema: 'AuthContextEnvelope',
-    description: 'Login berhasil; cookie auth ditetapkan.',
-  },
-  'auth.refresh': {
-    status: '200',
-    schema: 'AuthContextEnvelope',
-    description: 'Refresh token dirotasi; cookie auth baru ditetapkan.',
-  },
-  'auth.logout': {
-    status: '204',
-    description: 'Session saat ini dicabut dan seluruh cookie auth dihapus.',
-  },
-  'auth.logoutAll': {
-    status: '204',
-    description: 'Seluruh session user dicabut dan seluruh cookie auth dihapus.',
-  },
-  'auth.me': {
-    status: '200',
-    schema: 'AuthContextEnvelope',
-    description: 'Auth context user saat ini.',
-  },
-  'auth.updateProfile': {
-    status: '200',
-    schema: 'UserEnvelope',
-    description: 'Profil user yang diperbarui.',
-  },
-  'auth.changePassword': {
-    status: '204',
-    description:
-      'Password diubah; session lain dicabut dan session saat ini dirotasi dengan cookie refresh baru.',
-  },
-  'health.check': {
-    status: '200',
-    schema: 'HealthEnvelope',
-    description: 'Aplikasi dan database sehat.',
-  },
-  'products.list': {
-    status: '200',
-    schema: 'ProductListEnvelope',
-    description: 'Daftar produk terpaginasikan.',
-  },
-  'products.show': {
-    status: '200',
-    schema: 'ProductEnvelope',
-    description: 'Detail produk.',
-  },
-  'products.create': {
-    status: '201',
-    schema: 'ProductEnvelope',
-    description: 'Produk dibuat.',
-  },
-  'products.update': {
-    status: '200',
-    schema: 'ProductEnvelope',
-    description: 'Produk diperbarui.',
-  },
-  'products.delete': {
-    status: '204',
-    description: 'Produk dihapus permanen.',
-  },
-  'products.bulkDelete': {
-    status: '200',
-    schema: 'BulkDeleteEnvelope',
-    description: 'Produk dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
-  },
-  'users.list': {
-    status: '200',
-    schema: 'UserListEnvelope',
-    description: 'Daftar user terpaginasikan.',
-  },
-  'users.show': {
-    status: '200',
-    schema: 'UserDetailEnvelope',
-    description: 'Detail user beserta role dan permission.',
-  },
-  'users.create': {
-    status: '201',
-    schema: 'UserDetailEnvelope',
-    description: 'User dibuat.',
-  },
-  'users.update': {
-    status: '200',
-    schema: 'UserDetailEnvelope',
-    description: 'User diperbarui.',
-  },
-  'users.delete': {
-    status: '204',
-    description: 'User dihapus permanen; session dan assignment ikut dicabut.',
-  },
-  'users.bulkDelete': {
-    status: '200',
-    schema: 'BulkDeleteEnvelope',
-    description: 'User dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
-  },
-  'roles.list': {
-    status: '200',
-    schema: 'RoleListEnvelope',
-    description: 'Daftar role terpaginasikan.',
-  },
-  'roles.show': {
-    status: '200',
-    schema: 'RoleDetailEnvelope',
-    description: 'Detail role beserta permission.',
-  },
-  'roles.create': {
-    status: '201',
-    schema: 'RoleEnvelope',
-    description: 'Role dibuat.',
-  },
-  'roles.update': {
-    status: '200',
-    schema: 'RoleEnvelope',
-    description: 'Role diperbarui.',
-  },
-  'roles.delete': {
-    status: '204',
-    description: 'Role dihapus permanen.',
-  },
-  'roles.bulkDelete': {
-    status: '200',
-    schema: 'BulkDeleteEnvelope',
-    description: 'Role dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
-  },
-  'permissions.list': {
-    status: '200',
-    schema: 'PermissionListEnvelope',
-    description: 'Daftar permission terpaginasikan.',
-  },
-  'permissions.create': {
-    status: '201',
-    schema: 'PermissionEnvelope',
-    description: 'Permission dibuat.',
-  },
-  'permissions.update': {
-    status: '200',
-    schema: 'PermissionEnvelope',
-    description: 'Permission diperbarui.',
-  },
-  'permissions.delete': {
-    status: '204',
-    description: 'Permission dihapus permanen.',
-  },
-  'permissions.bulkDelete': {
-    status: '200',
-    schema: 'BulkDeleteEnvelope',
-    description:
-      'Permission dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
-  },
-  'rolePermissions.list': {
-    status: '200',
-    schema: 'RolePermissionListEnvelope',
-    description: 'Daftar role beserta permission ID tanpa pagination.',
-  },
-  'rolePermissions.update': {
-    status: '200',
-    schema: 'RolePermissionDetailEnvelope',
-    description: 'Permission role diganti secara penuh.',
-  },
-  'userAccess.list': {
-    status: '200',
-    schema: 'UserAccessListEnvelope',
-    description: 'Daftar user access terpaginasikan.',
-  },
-  'userAccess.update': {
-    status: '200',
-    schema: 'UserAccessEnvelope',
-    description: 'Role dan direct permission user diganti secara penuh.',
-  },
-  'menus.tree': {
-    status: '200',
-    schema: 'MenuTreeEnvelope',
-    description: 'Tree menu terurut.',
-  },
-  'menus.create': {
-    status: '201',
-    schema: 'MenuNodeEnvelope',
-    description: 'Menu dibuat.',
-  },
-  'menus.update': {
-    status: '200',
-    schema: 'MenuNodeEnvelope',
-    description: 'Menu diperbarui.',
-  },
-  'menus.delete': {
-    status: '204',
-    description: 'Menu dan seluruh descendant-nya dihapus permanen.',
-  },
-  'menus.bulkDelete': {
-    status: '200',
-    schema: 'BulkDeleteEnvelope',
-    description:
-      'Menu dan subtree-nya dihapus permanen; data.deleted berisi jumlah baris yang terhapus.',
-  },
-  'menus.reorder': {
-    status: '204',
-    description: 'Urutan sibling diperbarui.',
-  },
-  'dashboard.summary': {
-    status: '200',
-    schema: 'DashboardSummaryEnvelope',
-    description: 'Ringkasan jumlah data dashboard.',
-  },
-};
+export function defaultOperationId(
+  controllerKey: string,
+  methodKey: string,
+): string {
+  const resource = controllerKey.replace(/Controller$/, '');
+  const prefix = resource.charAt(0).toLowerCase() + resource.slice(1);
+  const action = methodKey === 'remove' ? 'delete' : methodKey;
+  return `${prefix}.${action}`;
+}
 
-function errorResponse(description: string): ResponseObject {
+export function collectRouteMetadata(
+  app: INestApplication,
+): Map<string, RouteSwaggerMeta> {
+  const result = new Map<string, RouteSwaggerMeta>();
+  const modulesContainer = app.get(ModulesContainer);
+  const reflector = app.get(Reflector);
+  const scanner = new MetadataScanner();
+
+  for (const moduleRef of modulesContainer.values()) {
+    for (const wrapper of moduleRef.controllers.values()) {
+      const instance = wrapper.instance as object | null | undefined;
+      const metatype = wrapper.metatype;
+      if (!instance || !metatype) continue;
+
+      const prototype = Object.getPrototypeOf(instance) as Record<
+        string,
+        unknown
+      >;
+      for (const methodKey of scanner.getAllMethodNames(prototype)) {
+        const handler = prototype[methodKey];
+        if (typeof handler !== 'function') continue;
+
+        const apiOperation = Reflect.getMetadata(
+          'swagger/apiOperation',
+          handler,
+        ) as { operationId?: string } | undefined;
+        const operationId =
+          apiOperation?.operationId ??
+          defaultOperationId(metatype.name, methodKey);
+
+        result.set(operationId, {
+          isPublic: Boolean(
+            reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
+              handler,
+              metatype,
+            ]),
+          ),
+          isOptionalAuth: Boolean(
+            reflector.getAllAndOverride<boolean>(OPTIONAL_AUTH_KEY, [
+              handler,
+              metatype,
+            ]),
+          ),
+          authOverride: reflector.get<EndpointAuthMode>(
+            API_ENDPOINT_AUTH_KEY,
+            handler,
+          ),
+          responseMessage: reflector.getAllAndOverride<string>(
+            RESPONSE_MESSAGE_KEY,
+            [handler, metatype],
+          ),
+        });
+      }
+    }
+  }
+
+  return result;
+}
+
+function resolveSecurity(
+  meta: RouteSwaggerMeta | undefined,
+  method: string,
+): Record<string, string[]>[] {
+  const isMutating = MUTATING_METHOD_SET.has(method);
+
+  switch (meta?.authOverride) {
+    case 'public':
+      return [];
+    case 'csrf':
+      return [{ csrf: [] }];
+    case 'refresh':
+      return [{ refresh_token: [], csrf: [] }];
+    case 'access':
+      return isMutating ? [{ access_token: [], csrf: [] }] : [{ access_token: [] }];
+  }
+
+  if (meta?.isOptionalAuth) {
+    return [{ refresh_token: [], csrf: [] }];
+  }
+  if (meta?.isPublic) {
+    return isMutating ? [{ csrf: [] }] : [];
+  }
+  return isMutating ? [{ access_token: [], csrf: [] }] : [{ access_token: [] }];
+}
+
+function defaultRuntimeMessage(status: number, method: string): string {
+  if (method.toUpperCase() === 'POST' && status === HttpStatus.CREATED) {
+    return 'Data berhasil dibuat.';
+  }
+  if (method.toUpperCase() === 'DELETE') {
+    return 'Data berhasil dihapus.';
+  }
+  return 'OK';
+}
+
+function errorResponse(status: string, description: string): ResponseObject {
+  const example = ERROR_EXAMPLES[status];
   return {
     description,
     content: {
       'application/json': {
         schema: { $ref: getSchemaPath(ErrorResponse) },
+        ...(example ? { example } : {}),
       },
     },
   };
 }
 
-function isReference(value: ParameterObject | ReferenceObject): value is ReferenceObject {
-  return '$ref' in value;
+function isReference(value: unknown): value is ReferenceObject {
+  return Boolean(value && typeof value === 'object' && '$ref' in value);
 }
 
-function hasHeader(parameters: (ParameterObject | ReferenceObject)[], name: string): boolean {
+function hasHeader(
+  parameters: (ParameterObject | ReferenceObject)[],
+  name: string,
+): boolean {
   return parameters.some(
-    (parameter) => !isReference(parameter) && parameter.in === 'header' && parameter.name === name,
+    (parameter) =>
+      !isReference(parameter) &&
+      parameter.in === 'header' &&
+      parameter.name === name,
   );
 }
 
-const PAGINATION_META = {
-  current_page: 1,
-  last_page: 10,
-  per_page: 10,
-  total: 100,
-};
+function buildExampleFromSchema(
+  node: SchemaObject | ReferenceObject | undefined,
+  schemas: Record<string, SchemaObject | ReferenceObject>,
+  seenRefs: Set<string>,
+): unknown {
+  if (!node) return undefined;
 
-const FIRST_PAGE_META = {
-  current_page: 1,
-  last_page: 1,
-  per_page: 10,
-  total: 1,
-};
-
-const USER_EXAMPLE = {
-  m_users_id: 1,
-  name: 'Super Admin',
-  username: 'superadmin',
-  email: 'superadmin@example.com',
-  phone: null,
-  address: null,
-  is_active: true,
-  last_login_at: '2026-01-01T00:00:00.000Z',
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: null,
-};
-
-const USER_DETAIL_EXAMPLE = {
-  ...USER_EXAMPLE,
-  roles: [{ m_roles_id: 1, code: 'super-admin', name: 'Super Admin' }],
-  direct_permissions: [],
-  effective_permissions: ['dashboard.view', 'products.view'],
-};
-
-const ROLE_EXAMPLE = {
-  m_roles_id: 2,
-  code: 'admin',
-  name: 'Admin',
-  description: 'Administrator operasional',
-  is_active: true,
-  is_super_admin: false,
-  permissions_count: 10,
-  users_count: 1,
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: null,
-};
-
-const ROLE_DETAIL_EXAMPLE = {
-  ...ROLE_EXAMPLE,
-  permissions: [{ m_permissions_id: 1, code: 'dashboard.view', name: 'Melihat dashboard' }],
-};
-
-const ROLE_PERMISSION_EXAMPLE = {
-  m_roles_id: 2,
-  code: 'admin',
-  name: 'Admin',
-  is_active: true,
-  is_super_admin: false,
-  permission_ids: [1, 2],
-  permissions_count: 2,
-  users_count: 1,
-};
-
-const ROLE_PERMISSION_DETAIL_EXAMPLE = {
-  ...ROLE_EXAMPLE,
-  permission_ids: [1, 2],
-  permissions_count: 2,
-  users_count: 1,
-};
-
-const PERMISSION_EXAMPLE = {
-  m_permissions_id: 1,
-  code: 'dashboard.view',
-  name: 'Melihat dashboard',
-  group_name: 'dashboard',
-  description: 'Akses halaman dashboard',
-  is_active: true,
-  roles_count: 3,
-  users_count: 0,
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: null,
-};
-
-const PRODUCT_EXAMPLE = {
-  m_products_id: 1,
-  code: 'SKU-001',
-  name: 'Indomie Goreng',
-  brand: 'Indofood',
-  category: 'Makanan Instan',
-  unit: 'pcs',
-  description: 'Produk contoh SKU-001',
-  price: 3500,
-  stock: 100,
-  is_active: true,
-  created_at: '2026-01-01T00:00:00.000Z',
-  updated_at: null,
-};
-
-const MENU_EXAMPLE = {
-  m_menus_id: 1,
-  code: 'dashboard',
-  name: 'Dashboard',
-  url: '/dashboard',
-  icon: 'LayoutDashboard',
-  parent_id: null,
-  sort_order: 1,
-  permission_id: 1,
-  permission_code: 'dashboard.view',
-  is_active: true,
-  children: [],
-};
-
-const USER_ACCESS_EXAMPLE = {
-  m_users_id: 2,
-  name: 'Admin',
-  username: 'admin',
-  email: 'admin@example.com',
-  is_active: true,
-  roles: [{ m_roles_id: 2, code: 'admin', name: 'Admin' }],
-  direct_permission_ids: [],
-  effective_permissions: ['dashboard.view'],
-};
-
-const AUTH_CONTEXT_EXAMPLE = {
-  user: USER_EXAMPLE,
-  permissions: ['dashboard.view', 'products.view'],
-  menus: [MENU_EXAMPLE],
-};
-
-const DASHBOARD_SUMMARY_EXAMPLE = {
-  products: { total: 100, active: 90 },
-  users: { total: 3, active: 3 },
-  roles: { total: 3 },
-  permissions: { total: 25 },
-  menus: { total: 8 },
-};
-
-const BULK_DELETE_EXAMPLE = { deleted: 3 };
-
-function successExample(
-  message: string,
-  data: unknown,
-  meta?: unknown,
-): Record<string, unknown> {
-  return {
-    success: true,
-    message,
-    data,
-    ...(meta === undefined ? {} : { meta }),
-  };
-}
-
-const SUCCESS_EXAMPLES: Record<string, unknown> = {
-  'auth.csrf': successExample('OK', {
-    token: 'csrf-token-example',
-    expires_at: '2026-01-08T00:00:00.000Z',
-  }),
-  'auth.login': successExample('Login berhasil.', AUTH_CONTEXT_EXAMPLE),
-  'auth.refresh': successExample('Token diperbarui.', AUTH_CONTEXT_EXAMPLE),
-  'auth.me': successExample('OK', AUTH_CONTEXT_EXAMPLE),
-  'auth.updateProfile': successExample('Profil diperbarui.', USER_EXAMPLE),
-  'health.check': successExample('OK', { status: 'ok' }),
-  'products.list': successExample('OK', [PRODUCT_EXAMPLE], PAGINATION_META),
-  'products.show': successExample('OK', PRODUCT_EXAMPLE),
-  'products.create': successExample('Data berhasil dibuat.', PRODUCT_EXAMPLE),
-  'products.update': successExample('OK', PRODUCT_EXAMPLE),
-  'products.bulkDelete': successExample('Produk berhasil dihapus.', BULK_DELETE_EXAMPLE),
-  'users.list': successExample('OK', [USER_EXAMPLE], FIRST_PAGE_META),
-  'users.show': successExample('OK', USER_DETAIL_EXAMPLE),
-  'users.create': successExample('Data berhasil dibuat.', USER_DETAIL_EXAMPLE),
-  'users.update': successExample('OK', USER_DETAIL_EXAMPLE),
-  'users.bulkDelete': successExample('User berhasil dihapus.', BULK_DELETE_EXAMPLE),
-  'roles.list': successExample('OK', [ROLE_EXAMPLE], FIRST_PAGE_META),
-  'roles.show': successExample('OK', ROLE_DETAIL_EXAMPLE),
-  'roles.create': successExample('Data berhasil dibuat.', ROLE_EXAMPLE),
-  'roles.update': successExample('OK', ROLE_EXAMPLE),
-  'roles.bulkDelete': successExample('Role berhasil dihapus.', BULK_DELETE_EXAMPLE),
-  'permissions.list': successExample('OK', [PERMISSION_EXAMPLE], {
-    current_page: 1,
-    last_page: 3,
-    per_page: 10,
-    total: 25,
-  }),
-  'permissions.create': successExample('Data berhasil dibuat.', PERMISSION_EXAMPLE),
-  'permissions.update': successExample('OK', PERMISSION_EXAMPLE),
-  'permissions.bulkDelete': successExample('Permission berhasil dihapus.', BULK_DELETE_EXAMPLE),
-  'rolePermissions.list': successExample('OK', [ROLE_PERMISSION_EXAMPLE]),
-  'rolePermissions.update': successExample(
-    'Permission role diperbarui.',
-    ROLE_PERMISSION_DETAIL_EXAMPLE,
-  ),
-  'userAccess.list': successExample('OK', [USER_ACCESS_EXAMPLE], FIRST_PAGE_META),
-  'userAccess.update': successExample('Akses user diperbarui.', USER_ACCESS_EXAMPLE),
-  'menus.tree': successExample('OK', [MENU_EXAMPLE]),
-  'menus.create': successExample('Data berhasil dibuat.', MENU_EXAMPLE),
-  'menus.update': successExample('OK', MENU_EXAMPLE),
-  'menus.bulkDelete': successExample('Menu berhasil dihapus.', BULK_DELETE_EXAMPLE),
-  'dashboard.summary': successExample('OK', DASHBOARD_SUMMARY_EXAMPLE),
-};
-
-function applySuccessDocumentation(operation: OperationObject): void {
-  const operationId = operation.operationId;
-  if (!operationId) return;
-
-  const documentation = SUCCESS_RESPONSES[operationId];
-  if (!documentation) return;
-
-  const existing = operation.responses?.[documentation.status];
-  const response: ResponseObject =
-    existing && !('$ref' in existing) ? existing : { description: documentation.description };
-  response.description = documentation.description;
-
-  if (documentation.status === '204' || !documentation.schema) {
-    delete response.content;
-    operation.responses![documentation.status] = response;
-    return;
+  if (isReference(node)) {
+    const name = node.$ref.split('/').pop();
+    if (!name) return undefined;
+    if (seenRefs.has(name)) return undefined;
+    const target = schemas[name];
+    if (!target) return undefined;
+    const nextSeen = new Set(seenRefs);
+    nextSeen.add(name);
+    return buildExampleFromSchema(target, schemas, nextSeen);
   }
 
-  const example = SUCCESS_EXAMPLES[operationId];
-  response.content = {
-    'application/json': {
-      schema: { $ref: `#/components/schemas/${documentation.schema}` },
-      ...(example === undefined ? {} : { example }),
-    },
-  };
-  operation.responses![documentation.status] = response;
-}
-
-/**
- * Swagger still emits the legacy OpenAPI 3.0 `nullable` keyword for DTOs that
- * accept `null`. OpenAPI 3.1 schemas are JSON Schema, where nullability is a
- * type union, so normalize those nodes before writing the document.
- */
-function normalizeNullableSchemas(node: unknown): void {
-  if (Array.isArray(node)) {
-    for (const item of node) normalizeNullableSchemas(item);
-    return;
+  if ('example' in node && node.example !== undefined) {
+    return node.example;
   }
-  if (!node || typeof node !== 'object') return;
-
-  const schema = node as Record<string, unknown>;
-  if (schema.nullable === true) {
-    delete schema.nullable;
-    if (typeof schema.type === 'string') {
-      schema.type = [schema.type, 'null'];
-    } else if (Array.isArray(schema.type)) {
-      if (!schema.type.includes('null')) schema.type = [...schema.type, 'null'];
-    } else {
-      const base = { ...schema };
-      schema.anyOf = [base, { type: 'null' }];
+  if ('const' in node && node.const !== undefined) {
+    return node.const;
+  }
+  if (Array.isArray(node.enum) && node.enum.length > 0) {
+    return node.enum[0];
+  }
+  if (Array.isArray(node.anyOf) && node.anyOf.length > 0) {
+    const nonNull = node.anyOf.find(
+      (candidate) => isReference(candidate) || candidate.type !== 'null',
+    );
+    return buildExampleFromSchema(nonNull ?? node.anyOf[0], schemas, seenRefs);
+  }
+  if (Array.isArray(node.allOf) && node.allOf.length > 0) {
+    const merged: Record<string, unknown> = {};
+    for (const part of node.allOf) {
+      const value = buildExampleFromSchema(part, schemas, seenRefs);
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        Object.assign(merged, value);
+      }
     }
+    return merged;
   }
 
-  for (const value of Object.values(schema)) {
-    normalizeNullableSchemas(value);
+  const primaryType = Array.isArray(node.type)
+    ? (node.type.find((item) => item !== 'null') ?? node.type[0])
+    : node.type;
+
+  if (primaryType === 'array') {
+    const itemExample = buildExampleFromSchema(
+      node.items as SchemaObject | ReferenceObject | undefined,
+      schemas,
+      seenRefs,
+    );
+    return itemExample === undefined ? [] : [itemExample];
+  }
+
+  if (primaryType === 'object' || node.properties) {
+    const out: Record<string, unknown> = {};
+    for (const [key, propSchema] of Object.entries(node.properties ?? {})) {
+      const propExample = buildExampleFromSchema(
+        propSchema as SchemaObject | ReferenceObject,
+        schemas,
+        seenRefs,
+      );
+      if (propExample !== undefined) {
+        out[key] = propExample;
+      }
+    }
+    return out;
+  }
+
+  if (primaryType === 'boolean') return true;
+  if (primaryType === 'integer') {
+    return typeof node.minimum === 'number' ? Math.max(1, node.minimum) : 1;
+  }
+  if (primaryType === 'number') {
+    return typeof node.minimum === 'number' ? Math.max(1, node.minimum) : 1;
+  }
+  if (primaryType === 'string') {
+    if (node.format === 'date-time') return EXAMPLE_TIMESTAMP;
+    if (node.format === 'email') return 'user@example.com';
+    return 'string';
+  }
+  if (primaryType === 'null') return null;
+
+  return undefined;
+}
+
+function applySuccessExample(
+  operation: OperationObject,
+  method: string,
+  meta: RouteSwaggerMeta | undefined,
+  schemas: Record<string, SchemaObject | ReferenceObject>,
+): void {
+  for (const status of ['200', '201'] as const) {
+    const response = operation.responses?.[status];
+    if (!response || '$ref' in response) continue;
+    const jsonContent = response.content?.['application/json'];
+    if (!jsonContent?.schema) continue;
+
+    const example = buildExampleFromSchema(
+      jsonContent.schema as SchemaObject | ReferenceObject,
+      schemas,
+      new Set<string>(),
+    );
+    if (example && typeof example === 'object' && !Array.isArray(example)) {
+      const record = example as Record<string, unknown>;
+      if ('success' in record) {
+        record.message =
+          meta?.responseMessage ?? defaultRuntimeMessage(Number(status), method);
+      }
+      jsonContent.example = record;
+    }
   }
 }
 
 /**
- * Adds cross-cutting OpenAPI documentation:
- * success envelopes, pagination meta, error envelope, per-operation security,
- * CSRF/requested-with headers, examples, and accurate health responses.
+ * Applies `nestjs-zod` OpenAPI cleanup and cross-cutting contract enrichment:
+ * path normalization, metadata-derived security, CSRF headers, error envelopes,
+ * and schema-driven response examples.
  */
-export function enrichOpenApiDocument(document: OpenAPIObject): OpenAPIObject {
-  document.components ??= {};
-  document.components.schemas ??= {};
+export function enrichOpenApiDocument(
+  document: OpenAPIObject,
+  routeMetaByOperationId: Map<string, RouteSwaggerMeta> = new Map(),
+): OpenAPIObject {
+  const cleaned = cleanupOpenApiDoc(document, { version: '3.1' });
 
-  for (const [name, schema] of Object.entries(RESPONSE_SCHEMAS)) {
-    document.components.schemas[name] ??= schema;
+  // Runtime app has global prefix `/api` + URI version `v1`, while OpenAPI
+  // `servers` already defines `/api/v1`. Normalize path keys to avoid `/api/v1/api/v1/...`.
+  const normalizedPaths: OpenAPIObject['paths'] = {};
+  for (const [pathKey, pathItem] of Object.entries(cleaned.paths ?? {})) {
+    const normalizedKey = pathKey.replace(/^\/api\/v1(?=\/|$)/, '') || '/';
+    normalizedPaths[normalizedKey] = pathItem;
   }
-  for (const name of CONTRACT_DTO_SCHEMAS) {
-    const schema = document.components.schemas[name];
-    if (schema && !('$ref' in schema)) {
-      schema.additionalProperties = false;
-    }
-  }
+  cleaned.paths = normalizedPaths;
 
-  for (const pathItem of Object.values(document.paths)) {
+  cleaned.components ??= {};
+  cleaned.components.schemas ??= {};
+  const schemas = cleaned.components.schemas;
+
+  for (const pathItem of Object.values(cleaned.paths)) {
     if (!pathItem) continue;
 
     for (const method of MUTATING_HTTP_METHODS) {
@@ -587,16 +404,11 @@ export function enrichOpenApiDocument(document: OpenAPIObject): OpenAPIObject {
           in: 'header',
           required: true,
           description: 'Wajib bernilai XMLHttpRequest pada semua mutasi.',
-          schema: { type: 'string', enum: ['XMLHttpRequest'] },
-        });
-      }
-      if (!hasHeader(operation.parameters, 'X-CSRF-Token')) {
-        operation.parameters.push({
-          name: 'X-CSRF-Token',
-          in: 'header',
-          required: true,
-          description: 'Nilai yang sama dengan cookie csrf_token (double-submit).',
-          schema: { type: 'string' },
+          schema: {
+            type: 'string',
+            enum: ['XMLHttpRequest'],
+            default: 'XMLHttpRequest',
+          },
         });
       }
     }
@@ -605,32 +417,40 @@ export function enrichOpenApiDocument(document: OpenAPIObject): OpenAPIObject {
       const operation = pathItem[method] as OperationObject | undefined;
       if (!operation) continue;
 
+      const meta = operation.operationId
+        ? routeMetaByOperationId.get(operation.operationId)
+        : undefined;
+
       operation.responses ??= {};
-      operation.security = expectedSecurityFor(operation.operationId, method);
-      applySuccessDocumentation(operation);
+      operation.security = resolveSecurity(meta, method);
+      applySuccessExample(operation, method, meta, schemas);
 
       if (operation.operationId === 'health.check') {
         for (const status of GENERIC_ERROR_STATUSES) {
           delete operation.responses[status];
         }
-        operation.responses['503'] = errorResponse(ERROR_DESCRIPTIONS['503']);
+        operation.responses['503'] = errorResponse('503', ERROR_DESCRIPTIONS['503']);
         continue;
       }
 
-      for (const status of GENERIC_ERROR_STATUSES) {
-        if (!operation.responses[status]) {
-          operation.responses[status] = errorResponse(ERROR_DESCRIPTIONS[status]);
+      for (const status of Object.keys(operation.responses)) {
+        if (ERROR_DESCRIPTIONS[status]) {
+          operation.responses[status] = errorResponse(
+            status,
+            ERROR_DESCRIPTIONS[status],
+          );
         }
       }
-      for (const status of OPERATION_ERROR_STATUSES[operation.operationId ?? ''] ?? []) {
+      for (const status of GENERIC_ERROR_STATUSES) {
         if (!operation.responses[status]) {
-          operation.responses[status] = errorResponse(ERROR_DESCRIPTIONS[status]);
+          operation.responses[status] = errorResponse(
+            status,
+            ERROR_DESCRIPTIONS[status],
+          );
         }
       }
     }
   }
 
-  normalizeNullableSchemas(document.components.schemas);
-
-  return document;
+  return cleaned;
 }

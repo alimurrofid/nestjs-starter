@@ -1,78 +1,24 @@
-import {
-  IsBoolean,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  Length,
-  Matches,
-} from 'class-validator';
-import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
-import { Trim } from '../../common/utils/dto.js';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { trimmedPattern, trimmedString } from '../../common/zod/zod.helpers.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
 
-export class CreatePermissionDto {
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(3, 100)
-  @Matches(CODE_PATTERN, {
-    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
-  })
-  code!: string;
+export const CreatePermissionSchema = z.strictObject({
+  code: trimmedPattern(
+    3,
+    100,
+    CODE_PATTERN,
+    'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  ),
+  name: trimmedString(1, 150),
+  group_name: trimmedString(1, 100).nullish(),
+  description: trimmedString(1, 2000).nullish(),
+  is_active: z.boolean().optional(),
+});
 
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 150)
-  name!: string;
+export class CreatePermissionDto extends createZodDto(CreatePermissionSchema) {}
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 100)
-  group_name?: string | null;
+export const UpdatePermissionSchema = CreatePermissionSchema.partial();
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 2000)
-  description?: string | null;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
-
-export class UpdatePermissionDto {
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(3, 100)
-  @Matches(CODE_PATTERN, {
-    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
-  })
-  code?: string;
-
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(1, 150)
-  name?: string;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 100)
-  group_name?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 2000)
-  description?: string | null;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
+export class UpdatePermissionDto extends createZodDto(UpdatePermissionSchema) {}

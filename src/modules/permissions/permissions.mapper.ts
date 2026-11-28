@@ -1,17 +1,23 @@
+import { z } from 'zod';
 import type { PermissionRow } from '../../database/schema/index.js';
+import { isoDatetime } from '../../common/zod/zod.helpers.js';
 
-export interface PermissionResponse {
-  m_permissions_id: number;
-  code: string;
-  name: string;
-  group_name: string | null;
-  description: string | null;
-  is_active: boolean;
-  roles_count: number;
-  users_count: number;
-  created_at: string;
-  updated_at: string | null;
-}
+export const PermissionSchema = z
+  .object({
+    m_permissions_id: z.number().int().meta({ example: 1 }),
+    code: z.string().meta({ example: 'dashboard.view' }),
+    name: z.string().meta({ example: 'Melihat dashboard' }),
+    group_name: z.string().nullable().meta({ example: 'dashboard' }),
+    description: z.string().nullable().meta({ example: 'Akses halaman dashboard' }),
+    is_active: z.boolean().meta({ example: true }),
+    roles_count: z.number().int().meta({ example: 3 }),
+    users_count: z.number().int().meta({ example: 0 }),
+    created_at: isoDatetime().meta({ example: '2026-01-01T00:00:00.000Z' }),
+    updated_at: isoDatetime().nullable().meta({ example: null }),
+  })
+  .meta({ id: 'Permission' });
+
+export type PermissionResponse = z.infer<typeof PermissionSchema>;
 
 export function toPermissionResponse(
   row: PermissionRow,

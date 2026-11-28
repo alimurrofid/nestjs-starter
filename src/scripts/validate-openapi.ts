@@ -4,16 +4,12 @@ import {
   collectOpenApiLintProblems,
   type OpenApiDocumentLike,
 } from '../common/swagger/contract-rules.js';
-import { RESPONSE_SCHEMAS } from '../common/swagger/openapi.models.js';
 
 function main(): void {
   const file = join(import.meta.dirname, '..', '..', 'contract', 'openapi.json');
   const document = JSON.parse(readFileSync(file, 'utf8')) as OpenApiDocumentLike;
 
-  const problems = collectOpenApiLintProblems(
-    document,
-    Object.keys(RESPONSE_SCHEMAS),
-  );
+  const problems = collectOpenApiLintProblems(document);
 
   if (problems.length > 0) {
     console.error(`OpenAPI lint gagal (${problems.length} masalah):`);

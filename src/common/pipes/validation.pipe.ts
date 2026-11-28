@@ -1,37 +1,76 @@
-import { ValidationPipe, type ValidationError } from '@nestjs/common';
+import type { PipeTransform } from '@nestjs/common';
+import { createZodValidationPipe } from 'nestjs-zod';
+import { ZodError, type z } from 'zod';
 import { BusinessException } from '../errors/business.exception.js';
 
-function flattenValidationErrors(
-  errors: ValidationError[],
-  parent = '',
+function addFieldError(
+  result: Record<string, string[]>,
+  key: string,
+  message: string,
+): void {
+  const list = result[key] ?? [];
+  if (!list.includes(message)) {
+    list.push(message);
+  }
+  result[key] = list;
+}
+
+export function flattenZodIssues(
+  issues: readonly z.core.$ZodIssue[],
 ): Record<string, string[]> {
   const result: Record<string, string[]> = {};
 
-  for (const error of errors) {
-    const key = parent ? `${parent}.${error.property}` : error.property;
-    if (error.constraints) {
-      result[key] = Object.values(error.constraints);
+  for (const issue of issues) {
+    if (issue.code === 'unrecognized_keys') {
+      const prefix = issue.path.length > 0 ? `${issue.path.join('.')}.` : '';
+      if (issue.keys.length > 0) {
+        for (const key of issue.keys) {
+          addFieldError(
+            result,
+            `${prefix}${key}`,
+            `Properti ${key} tidak diizinkan.`,
+          );
+        }
+        continue;
+      }
     }
-    if (error.children?.length) {
-      Object.assign(result, flattenValidationErrors(error.children, key));
-    }
+
+    const key = issue.path.length > 0 ? issue.path.map(String).join('.') : 'body';
+    addFieldError(result, key, issue.message);
   }
 
   return result;
 }
 
-export function createValidationPipe(): ValidationPipe {
-  return new ValidationPipe({
-    whitelist: true,
-    forbidNonWhitelisted: true,
-    transform: true,
-    transformOptions: { enableImplicitConversion: false },
-    exceptionFactory: (errors: ValidationError[]) =>
-      new BusinessException({
-        status: 422,
-        code: 'VALIDATION_ERROR',
-        message: 'Validasi gagal.',
-        errors: flattenValidationErrors(errors),
-      }),
-  });
+function extractIssues(error: unknown): readonly z.core.$ZodIssue[] | null {
+  if (error instanceof ZodError) {
+    return error.issues;
+  }
+  if (
+    error &&
+    typeof error === 'object' &&
+    'issues' in error &&
+    Array.isArray((error as { issues?: unknown }).issues)
+  ) {
+    return (error as { issues: readonly z.core.$ZodIssue[] }).issues;
+  }
+  return null;
+}
+
+const AppZodValidationPipe = createZodValidationPipe({
+  createValidationException: (error: unknown) => {
+    const issues = extractIssues(error);
+    return new BusinessException({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      message: 'Validasi gagal.',
+      errors: issues
+        ? flattenZodIssues(issues)
+        : { body: ['Input tidak valid.'] },
+    });
+  },
+});
+
+export function createValidationPipe(): PipeTransform {
+  return new AppZodValidationPipe();
 }

@@ -1,123 +1,32 @@
-import {
-  IsBoolean,
-  IsInt,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Length,
-  Max,
-  Min,
-} from 'class-validator';
-import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
-import { Trim } from '../../common/utils/dto.js';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { pgInt4, trimmedString } from '../../common/zod/zod.helpers.js';
 
 // PostgreSQL numeric(15,2): 13 integer digits and 2 decimal places.
 const MAX_PRICE = 9_999_999_999_999.99;
-const INT4_MAX = 2_147_483_647;
 
-export class CreateProductDto {
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 50)
-  code!: string;
+const priceSchema = z
+  .number()
+  .min(0)
+  .max(MAX_PRICE)
+  .refine((value) => Number.isFinite(value) && Number(value.toFixed(2)) === value, {
+    message: 'Harga maksimal memiliki 2 angka di belakang koma.',
+  });
 
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 150)
-  name!: string;
+export const CreateProductSchema = z.strictObject({
+  code: trimmedString(1, 50),
+  name: trimmedString(1, 150),
+  brand: trimmedString(1, 100).nullish(),
+  category: trimmedString(1, 100).nullish(),
+  unit: trimmedString(1, 30).nullish(),
+  description: trimmedString(1, 5000).nullish(),
+  price: priceSchema,
+  stock: pgInt4(0),
+  is_active: z.boolean().optional(),
+});
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 100)
-  brand?: string | null;
+export class CreateProductDto extends createZodDto(CreateProductSchema) {}
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 100)
-  category?: string | null;
+export const UpdateProductSchema = CreateProductSchema.partial();
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 30)
-  unit?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 5000)
-  description?: string | null;
-
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(MAX_PRICE)
-  price!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(INT4_MAX)
-  stock!: number;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
-
-export class UpdateProductDto {
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(1, 50)
-  code?: string;
-
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(1, 150)
-  name?: string;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 100)
-  brand?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 100)
-  category?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 30)
-  unit?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 5000)
-  description?: string | null;
-
-  @OptionalField()
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(MAX_PRICE)
-  price?: number;
-
-  @OptionalField()
-  @IsInt()
-  @Min(0)
-  @Max(INT4_MAX)
-  stock?: number;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
+export class UpdateProductDto extends createZodDto(UpdateProductSchema) {}

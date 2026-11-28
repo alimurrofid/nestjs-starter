@@ -1,12 +1,37 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'drizzle-orm';
+import { z } from 'zod';
 import { DatabaseService } from '../../database/database.service.js';
+
+export const DashboardSummarySchema = z
+  .object({
+    products: z.object({
+      total: z.number().int().meta({ example: 100 }),
+      active: z.number().int().meta({ example: 90 }),
+    }),
+    users: z.object({
+      total: z.number().int().meta({ example: 3 }),
+      active: z.number().int().meta({ example: 3 }),
+    }),
+    roles: z.object({
+      total: z.number().int().meta({ example: 3 }),
+    }),
+    permissions: z.object({
+      total: z.number().int().meta({ example: 25 }),
+    }),
+    menus: z.object({
+      total: z.number().int().meta({ example: 8 }),
+    }),
+  })
+  .meta({ id: 'DashboardSummary' });
+
+export type DashboardSummary = z.infer<typeof DashboardSummarySchema>;
 
 @Injectable()
 export class DashboardService {
   constructor(private readonly database: DatabaseService) {}
 
-  async summary() {
+  async summary(): Promise<DashboardSummary> {
     const result = await this.database.db.execute<Record<string, number>>(sql`
       select
         (select count(*)::int from m_products) as products_total,

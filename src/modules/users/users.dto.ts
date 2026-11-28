@@ -1,122 +1,38 @@
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
 import {
-  ArrayMaxSize,
-  ArrayUnique,
-  IsArray,
-  IsBoolean,
-  IsEmail,
-  IsInt,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  Length,
-  Matches,
-  Max,
-  Min,
-} from 'class-validator';
-import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
-import { Trim } from '../../common/utils/dto.js';
+  allUnique,
+  pgIntId,
+  trimmedEmail,
+  trimmedPattern,
+  trimmedString,
+} from '../../common/zod/zod.helpers.js';
 
-export class CreateUserDto {
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 100)
-  name!: string;
+const USERNAME_PATTERN = /^[a-zA-Z0-9._]+$/;
 
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(3, 50)
-  @Matches(/^[a-zA-Z0-9._]+$/, {
-    message: 'Username hanya boleh huruf, angka, underscore, dan titik.',
-  })
-  username!: string;
+export const CreateUserSchema = z.strictObject({
+  name: trimmedString(1, 100),
+  username: trimmedPattern(
+    3,
+    50,
+    USERNAME_PATTERN,
+    'Username hanya boleh huruf, angka, underscore, dan titik.',
+  ),
+  email: trimmedEmail(3, 150).nullish(),
+  phone: trimmedString(1, 30).nullish(),
+  address: trimmedString(1, 2000).nullish(),
+  password: z.string().min(12).max(255),
+  is_active: z.boolean().optional(),
+  roles: z
+    .array(pgIntId())
+    .max(50)
+    .refine(allUnique, { message: 'Role tidak boleh duplikat.' })
+    .meta({ uniqueItems: true })
+    .optional(),
+});
 
-  @Trim()
-  @IsOptional()
-  @IsEmail()
-  @Length(3, 150)
-  email?: string | null;
+export class CreateUserDto extends createZodDto(CreateUserSchema) {}
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 30)
-  phone?: string | null;
+export const UpdateUserSchema = CreateUserSchema.partial();
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 2000)
-  address?: string | null;
-
-  @IsString()
-  @Length(12, 255)
-  password!: string;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-
-  @OptionalField()
-  @IsArray()
-  @ArrayMaxSize(50)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  @Max(Number.MAX_SAFE_INTEGER, { each: true })
-  roles?: number[];
-}
-
-export class UpdateUserDto {
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(1, 100)
-  name?: string;
-
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(3, 50)
-  @Matches(/^[a-zA-Z0-9._]+$/, {
-    message: 'Username hanya boleh huruf, angka, underscore, dan titik.',
-  })
-  username?: string;
-
-  @Trim()
-  @IsOptional()
-  @IsEmail()
-  @Length(3, 150)
-  email?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 30)
-  phone?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 2000)
-  address?: string | null;
-
-  @OptionalField()
-  @IsString()
-  @Length(12, 255)
-  password?: string;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-
-  @OptionalField()
-  @IsArray()
-  @ArrayMaxSize(50)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  @Max(Number.MAX_SAFE_INTEGER, { each: true })
-  roles?: number[];
-}
+export class UpdateUserDto extends createZodDto(UpdateUserSchema) {}

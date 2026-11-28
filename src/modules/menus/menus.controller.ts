@@ -12,19 +12,24 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
-import type { MenuNode } from './menus.mapper.js';
+import {
+  BulkDeleteDto,
+  BulkDeleteResultSchema,
+} from '../../common/dto/bulk-delete.dto.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
 import {
   CreateMenuDto,
   MenuTreeQueryDto,
   ReorderMenusDto,
   UpdateMenuDto,
 } from './menus.dto.js';
+import { MenuNodeSchema, type MenuNode } from './menus.mapper.js';
 import { MenusService } from './menus.service.js';
 
 @ApiTags('menus')
@@ -34,18 +39,26 @@ export class MenusController {
 
   @Get('tree')
   @RequirePermissions('settings.menus.view')
-  @ApiCookieAuth('access_token')
-  @ApiQuery({ name: 'include_inactive', required: false, type: Boolean })
-  @ApiOperation({ operationId: 'menus.tree' })
   @ResponseMessage('Data berhasil diambil.')
+  @ApiEndpoint({
+    summary: 'Ambil tree menu',
+    description: 'Tree menu terurut.',
+    response: z.array(MenuNodeSchema),
+    schemaName: 'MenuTreeEnvelope',
+  })
   tree(@Query() query: MenuTreeQueryDto): Promise<MenuNode[]> {
     return this.menus.tree(query.include_inactive !== false);
   }
 
   @Post()
   @RequirePermissions('settings.menus.create')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'menus.create' })
+  @ApiEndpoint({
+    summary: 'Buat menu baru',
+    description: 'Menu dibuat.',
+    status: 201,
+    response: MenuNodeSchema,
+    errors: [409],
+  })
   create(
     @Body() dto: CreateMenuDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -55,8 +68,12 @@ export class MenusController {
 
   @Patch(':id')
   @RequirePermissions('settings.menus.update')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'menus.update' })
+  @ApiEndpoint({
+    summary: 'Perbarui menu',
+    description: 'Menu diperbarui.',
+    response: MenuNodeSchema,
+    errors: [404],
+  })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateMenuDto,
@@ -68,8 +85,12 @@ export class MenusController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.menus.delete')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'menus.delete' })
+  @ApiEndpoint({
+    summary: 'Hapus menu dan subtree',
+    description: 'Menu dan seluruh descendant-nya dihapus permanen.',
+    status: 204,
+    errors: [404],
+  })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
@@ -80,9 +101,13 @@ export class MenusController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.menus.delete')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('Menu berhasil dihapus.')
-  @ApiOperation({ operationId: 'menus.bulkDelete' })
+  @ApiEndpoint({
+    summary: 'Hapus banyak menu',
+    description:
+      'Menu dan subtree-nya dihapus permanen; data.deleted berisi jumlah baris yang terhapus.',
+    response: BulkDeleteResultSchema,
+  })
   bulkDelete(
     @Body() dto: BulkDeleteDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -93,8 +118,12 @@ export class MenusController {
   @Put('reorder')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.menus.update')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'menus.reorder' })
+  @ApiEndpoint({
+    summary: 'Urutkan ulang menu',
+    description: 'Urutan sibling diperbarui.',
+    status: 204,
+    errors: [404],
+  })
   async reorder(
     @Body() dto: ReorderMenusDto,
     @CurrentUser() user: AuthenticatedUser,

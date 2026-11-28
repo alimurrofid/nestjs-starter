@@ -1,8 +1,12 @@
 import { Controller, Get } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { DashboardService } from './dashboard.service.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
+import {
+  DashboardService,
+  DashboardSummarySchema,
+} from './dashboard.service.js';
 
 @ApiTags('dashboard')
 @Controller('dashboard')
@@ -11,9 +15,12 @@ export class DashboardController {
 
   @Get('summary')
   @RequirePermissions('dashboard.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'dashboard.summary' })
   @ResponseMessage('Ringkasan dashboard.')
+  @ApiEndpoint({
+    summary: 'Ringkasan data dashboard',
+    description: 'Ringkasan jumlah data dashboard.',
+    response: DashboardSummarySchema,
+  })
   summary() {
     return this.dashboard.summary();
   }

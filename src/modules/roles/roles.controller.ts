@@ -11,15 +11,24 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import {
+  BulkDeleteDto,
+  BulkDeleteResultSchema,
+} from '../../common/dto/bulk-delete.dto.js';
 import { DataTableQueryDto } from '../../common/dto/data-table-query.dto.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
 import { CreateRoleDto, UpdateRoleDto } from './roles.dto.js';
-import type { RoleDetail, RoleResponse } from './roles.mapper.js';
+import {
+  RoleDetailSchema,
+  RoleSchema,
+  type RoleDetail,
+  type RoleResponse,
+} from './roles.mapper.js';
 import { RolesService } from './roles.service.js';
 
 @ApiTags('roles')
@@ -29,25 +38,37 @@ export class RolesController {
 
   @Get()
   @RequirePermissions('settings.roles.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'roles.list' })
   @ResponseMessage('Data berhasil diambil.')
+  @ApiEndpoint({
+    summary: 'Daftar role',
+    description: 'Daftar role terpaginasikan.',
+    paginated: RoleSchema,
+  })
   list(@Query() query: DataTableQueryDto) {
     return this.roles.list(query);
   }
 
   @Get(':id')
   @RequirePermissions('settings.roles.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'roles.show' })
+  @ApiEndpoint({
+    summary: 'Detail role',
+    description: 'Detail role beserta permission.',
+    response: RoleDetailSchema,
+    errors: [404],
+  })
   show(@Param('id', ParseIntPipe) id: number): Promise<RoleDetail> {
     return this.roles.findById(id);
   }
 
   @Post()
   @RequirePermissions('settings.roles.create')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'roles.create' })
+  @ApiEndpoint({
+    summary: 'Buat role baru',
+    description: 'Role dibuat.',
+    status: 201,
+    response: RoleSchema,
+    errors: [409],
+  })
   create(
     @Body() dto: CreateRoleDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -57,8 +78,12 @@ export class RolesController {
 
   @Patch(':id')
   @RequirePermissions('settings.roles.update')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'roles.update' })
+  @ApiEndpoint({
+    summary: 'Perbarui role',
+    description: 'Role diperbarui.',
+    response: RoleSchema,
+    errors: [404, 409],
+  })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateRoleDto,
@@ -70,8 +95,12 @@ export class RolesController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.roles.delete')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'roles.delete' })
+  @ApiEndpoint({
+    summary: 'Hapus role',
+    description: 'Role dihapus permanen.',
+    status: 204,
+    errors: [404, 409],
+  })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
@@ -82,9 +111,14 @@ export class RolesController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.roles.delete')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('Role berhasil dihapus.')
-  @ApiOperation({ operationId: 'roles.bulkDelete' })
+  @ApiEndpoint({
+    summary: 'Hapus banyak role',
+    description:
+      'Role dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+    response: BulkDeleteResultSchema,
+    errors: [409],
+  })
   bulkDelete(
     @Body() dto: BulkDeleteDto,
     @CurrentUser() user: AuthenticatedUser,

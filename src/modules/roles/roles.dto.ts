@@ -1,66 +1,23 @@
-import {
-  IsBoolean,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  Length,
-  Matches,
-} from 'class-validator';
-import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
-import { Trim } from '../../common/utils/dto.js';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { trimmedPattern, trimmedString } from '../../common/zod/zod.helpers.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
 
-export class CreateRoleDto {
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(3, 50)
-  @Matches(CODE_PATTERN, {
-    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
-  })
-  code!: string;
+export const CreateRoleSchema = z.strictObject({
+  code: trimmedPattern(
+    3,
+    50,
+    CODE_PATTERN,
+    'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  ),
+  name: trimmedString(1, 100),
+  description: trimmedString(1, 2000).nullish(),
+  is_active: z.boolean().optional(),
+});
 
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 100)
-  name!: string;
+export class CreateRoleDto extends createZodDto(CreateRoleSchema) {}
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 2000)
-  description?: string | null;
+export const UpdateRoleSchema = CreateRoleSchema.partial();
 
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
-
-export class UpdateRoleDto {
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(3, 50)
-  @Matches(CODE_PATTERN, {
-    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
-  })
-  code?: string;
-
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(1, 100)
-  name?: string;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 2000)
-  description?: string | null;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
+export class UpdateRoleDto extends createZodDto(UpdateRoleSchema) {}

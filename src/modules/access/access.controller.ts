@@ -7,13 +7,20 @@ import {
   Put,
   Query,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
+import { z } from 'zod';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
 import { DataTableQueryDto } from '../../common/query/data-table.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
 import { SetRolePermissionsDto, SetUserAccessDto } from './access.dto.js';
+import {
+  RolePermissionDetailSchema,
+  RolePermissionSummarySchema,
+  UserAccessSchema,
+} from './access.mapper.js';
 import { AccessService } from './access.service.js';
 
 @ApiTags('access')
@@ -23,18 +30,28 @@ export class AccessController {
 
   @Get('role-permissions')
   @RequirePermissions('settings.role-permissions.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'rolePermissions.list' })
   @ResponseMessage('Data berhasil diambil.')
+  @ApiEndpoint({
+    id: 'rolePermissions.list',
+    summary: 'Daftar permission per role',
+    description: 'Daftar role beserta permission ID tanpa pagination.',
+    response: z.array(RolePermissionSummarySchema),
+    schemaName: 'RolePermissionListEnvelope',
+  })
   listRolePermissions() {
     return this.access.listRolePermissions();
   }
 
   @Put('role-permissions/:roleId')
   @RequirePermissions('settings.role-permissions.update')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('Permission role diperbarui.')
-  @ApiOperation({ operationId: 'rolePermissions.update' })
+  @ApiEndpoint({
+    id: 'rolePermissions.update',
+    summary: 'Perbarui permission role',
+    description: 'Permission role diganti secara penuh.',
+    response: RolePermissionDetailSchema,
+    errors: [404, 409],
+  })
   setRolePermissions(
     @Param('roleId', ParseIntPipe) roleId: number,
     @Body() dto: SetRolePermissionsDto,
@@ -45,18 +62,27 @@ export class AccessController {
 
   @Get('user-access')
   @RequirePermissions('settings.user-access.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'userAccess.list' })
   @ResponseMessage('Data berhasil diambil.')
+  @ApiEndpoint({
+    id: 'userAccess.list',
+    summary: 'Daftar akses user',
+    description: 'Daftar user access terpaginasikan.',
+    paginated: UserAccessSchema,
+  })
   listUserAccess(@Query() query: DataTableQueryDto) {
     return this.access.listUserAccess(query);
   }
 
   @Put('user-access/:userId')
   @RequirePermissions('settings.user-access.update')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('Akses user diperbarui.')
-  @ApiOperation({ operationId: 'userAccess.update' })
+  @ApiEndpoint({
+    id: 'userAccess.update',
+    summary: 'Perbarui akses user',
+    description: 'Role dan direct permission user diganti secara penuh.',
+    response: UserAccessSchema,
+    errors: [404, 409],
+  })
   setUserAccess(
     @Param('userId', ParseIntPipe) userId: number,
     @Body() dto: SetUserAccessDto,

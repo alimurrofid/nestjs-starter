@@ -1,22 +1,22 @@
-import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  ArrayUnique,
-  IsArray,
-  IsInt,
-  Max,
-  Min,
-} from 'class-validator';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { allUnique, pgIntId } from '../zod/zod.helpers.js';
 
-const MAX_PG_BIGINT_SAFE = Number.MAX_SAFE_INTEGER;
+export const BulkDeleteSchema = z.strictObject({
+  ids: z
+    .array(pgIntId())
+    .min(1)
+    .max(100)
+    .refine(allUnique, { message: 'ID tidak boleh duplikat.' })
+    .meta({ uniqueItems: true }),
+});
 
-export class BulkDeleteDto {
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(100)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  @Max(MAX_PG_BIGINT_SAFE, { each: true })
-  ids!: number[];
-}
+export class BulkDeleteDto extends createZodDto(BulkDeleteSchema) {}
+
+export const BulkDeleteResultSchema = z
+  .object({
+    deleted: z.number().int().min(0).meta({ example: 3 }),
+  })
+  .meta({ id: 'BulkDeleteResult' });
+
+export type BulkDeleteResult = z.infer<typeof BulkDeleteResultSchema>;

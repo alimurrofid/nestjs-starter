@@ -1,12 +1,3 @@
-import { Transform } from 'class-transformer';
-
-/** Trims string values at DTO boundary so whitespace-only strings fail `@Length(1, ...)`. */
-export function Trim(): PropertyDecorator {
-  return Transform(({ value }) =>
-    typeof value === 'string' ? value.trim() : value,
-  );
-}
-
 /** Normalizes optional nullable text fields: trims and turns blank strings into null. */
 export function trimNullable(
   value: string | null | undefined,

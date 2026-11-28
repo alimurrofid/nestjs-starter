@@ -1,22 +1,29 @@
+import { z } from 'zod';
 import type { RoleRow } from '../../database/schema/index.js';
-import type { PermissionBrief } from '../../common/mappers/user.mapper.js';
+import { PermissionBriefSchema } from '../../common/mappers/user.mapper.js';
+import { isoDatetime } from '../../common/zod/zod.helpers.js';
 
-export interface RoleResponse {
-  m_roles_id: number;
-  code: string;
-  name: string;
-  description: string | null;
-  is_active: boolean;
-  is_super_admin: boolean;
-  permissions_count: number;
-  users_count: number;
-  created_at: string;
-  updated_at: string | null;
-}
+export const RoleSchema = z
+  .object({
+    m_roles_id: z.number().int().meta({ example: 2 }),
+    code: z.string().meta({ example: 'admin' }),
+    name: z.string().meta({ example: 'Admin' }),
+    description: z.string().nullable().meta({ example: 'Administrator operasional' }),
+    is_active: z.boolean().meta({ example: true }),
+    is_super_admin: z.boolean().meta({ example: false }),
+    permissions_count: z.number().int().meta({ example: 10 }),
+    users_count: z.number().int().meta({ example: 1 }),
+    created_at: isoDatetime().meta({ example: '2026-01-01T00:00:00.000Z' }),
+    updated_at: isoDatetime().nullable().meta({ example: null }),
+  })
+  .meta({ id: 'Role' });
 
-export interface RoleDetail extends RoleResponse {
-  permissions: PermissionBrief[];
-}
+export const RoleDetailSchema = RoleSchema.extend({
+  permissions: z.array(PermissionBriefSchema),
+}).meta({ id: 'RoleDetail' });
+
+export type RoleResponse = z.infer<typeof RoleSchema>;
+export type RoleDetail = z.infer<typeof RoleDetailSchema>;
 
 export function toRoleResponse(
   row: RoleRow,

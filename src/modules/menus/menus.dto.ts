@@ -1,162 +1,64 @@
-import { Transform, Type } from 'class-transformer';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
 import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  ArrayUnique,
-  IsArray,
-  IsBoolean,
-  IsInt,
-  IsNotEmpty,
-  IsObject,
-  IsOptional,
-  IsString,
-  Length,
-  Matches,
-  Max,
-  Min,
-  ValidateNested,
-} from 'class-validator';
-import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
-import { Trim } from '../../common/utils/dto.js';
+  allUnique,
+  pgInt4,
+  pgIntId,
+  queryBoolean,
+  trimmedPattern,
+  trimmedString,
+} from '../../common/zod/zod.helpers.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
-const INT4_MAX = 2_147_483_647;
 
-export class MenuTreeQueryDto {
-  @IsOptional()
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') return undefined;
-    if (value === true || value === 'true' || value === '1') return true;
-    if (value === false || value === 'false' || value === '0') return false;
-    return value;
+export const MenuTreeQuerySchema = z.object({
+  include_inactive: queryBoolean().meta({
+    description: 'Sertakan menu non-aktif.',
+  }),
+});
+
+export class MenuTreeQueryDto extends createZodDto(MenuTreeQuerySchema) {}
+
+export const CreateMenuSchema = z.strictObject({
+  code: trimmedPattern(
+    2,
+    50,
+    CODE_PATTERN,
+    'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+  ),
+  name: trimmedString(1, 100),
+  url: trimmedPattern(1, 255, /^\//, 'URL harus diawali dengan /.').nullish(),
+  icon: trimmedString(1, 50).nullish(),
+  parent_id: pgIntId().nullish(),
+  permission_id: pgIntId().nullish(),
+  sort_order: pgInt4(0).optional(),
+  is_active: z.boolean().optional(),
+});
+
+export class CreateMenuDto extends createZodDto(CreateMenuSchema) {}
+
+export const UpdateMenuSchema = CreateMenuSchema.partial();
+
+export class UpdateMenuDto extends createZodDto(UpdateMenuSchema) {}
+
+export const ReorderItemSchema = z
+  .strictObject({
+    id: pgIntId(),
+    sort_order: pgInt4(0),
   })
-  @IsBoolean()
-  include_inactive?: boolean;
-}
+  .meta({ id: 'ReorderItemDto' });
 
-export class CreateMenuDto {
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(2, 50)
-  @Matches(CODE_PATTERN, {
-    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
-  })
-  code!: string;
+export class ReorderItemDto extends createZodDto(ReorderItemSchema) {}
 
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 100)
-  name!: string;
+export const ReorderMenusSchema = z.strictObject({
+  items: z
+    .array(ReorderItemSchema)
+    .min(1)
+    .max(500)
+    .refine((items) => allUnique(items.map((item) => item.id)), {
+      message: 'ID menu dalam reorder tidak boleh duplikat.',
+    })
+    .meta({ uniqueItems: true }),
+});
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 255)
-  @Matches(/^\//, { message: 'URL harus diawali dengan /.' })
-  url?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 50)
-  icon?: string | null;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(Number.MAX_SAFE_INTEGER)
-  parent_id?: number | null;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(Number.MAX_SAFE_INTEGER)
-  permission_id?: number | null;
-
-  @OptionalField()
-  @IsInt()
-  @Min(0)
-  @Max(INT4_MAX)
-  sort_order?: number;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
-
-export class UpdateMenuDto {
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(2, 50)
-  @Matches(CODE_PATTERN, {
-    message: 'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
-  })
-  code?: string;
-
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(1, 100)
-  name?: string;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 255)
-  @Matches(/^\//, { message: 'URL harus diawali dengan /.' })
-  url?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 50)
-  icon?: string | null;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(Number.MAX_SAFE_INTEGER)
-  parent_id?: number | null;
-
-  @IsOptional()
-  @IsInt()
-  @Min(1)
-  @Max(Number.MAX_SAFE_INTEGER)
-  permission_id?: number | null;
-
-  @OptionalField()
-  @IsInt()
-  @Min(0)
-  @Max(INT4_MAX)
-  sort_order?: number;
-
-  @OptionalField()
-  @IsBoolean()
-  is_active?: boolean;
-}
-
-export class ReorderItemDto {
-  @IsInt()
-  @Min(1)
-  @Max(Number.MAX_SAFE_INTEGER)
-  id!: number;
-
-  @IsInt()
-  @Min(0)
-  @Max(INT4_MAX)
-  sort_order!: number;
-}
-
-export class ReorderMenusDto {
-  @IsArray()
-  @ArrayMinSize(1)
-  @ArrayMaxSize(500)
-  @IsObject({ each: true })
-  @ArrayUnique((item: ReorderItemDto) => item.id)
-  @ValidateNested({ each: true })
-  @Type(() => ReorderItemDto)
-  items!: ReorderItemDto[];
-}
+export class ReorderMenusDto extends createZodDto(ReorderMenusSchema) {}

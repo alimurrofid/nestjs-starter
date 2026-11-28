@@ -4,7 +4,11 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import { createValidationPipe } from './common/pipes/validation.pipe.js';
-import { enrichOpenApiDocument } from './common/swagger/enrich-openapi.js';
+import {
+  collectRouteMetadata,
+  defaultOperationId,
+  enrichOpenApiDocument,
+} from './common/swagger/enrich-openapi.js';
 import { ErrorResponse, PaginationMeta } from './common/swagger/openapi.models.js';
 import { corsOrigins, env, isProduction } from './config/env.js';
 
@@ -49,6 +53,7 @@ export function configureApp(app: INestApplication): void {
 }
 
 export function buildOpenApiDocument(app: INestApplication) {
+  const routeMeta = collectRouteMetadata(app);
   const document = SwaggerModule.createDocument(
     app,
     new DocumentBuilder()
@@ -82,14 +87,21 @@ export function buildOpenApiDocument(app: INestApplication) {
         'csrf',
       )
       .build(),
-    { extraModels: [ErrorResponse, PaginationMeta] },
+    {
+      extraModels: [ErrorResponse, PaginationMeta],
+      operationIdFactory: defaultOperationId,
+    },
   );
-  return enrichOpenApiDocument(document);
+  return enrichOpenApiDocument(document, routeMeta);
 }
 
 export function setupSwagger(app: INestApplication): void {
   if (isProduction) {
     return;
   }
-  SwaggerModule.setup('api/docs', app, buildOpenApiDocument(app));
+  SwaggerModule.setup('api/docs', app, buildOpenApiDocument(app), {
+    swaggerOptions: {
+      persistAuthorization: true,
+    },
+  });
 }

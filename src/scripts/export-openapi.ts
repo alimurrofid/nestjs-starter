@@ -2,10 +2,11 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../app.module.js';
-import { buildOpenApiDocument } from '../app-setup.js';
+import { buildOpenApiDocument, configureApp } from '../app-setup.js';
 
 async function main(): Promise<void> {
   const app = await NestFactory.create(AppModule, { logger: false });
+  configureApp(app);
   const document = buildOpenApiDocument(app);
   const outDir = join(import.meta.dirname, '..', '..', 'contract');
   mkdirSync(outDir, { recursive: true });

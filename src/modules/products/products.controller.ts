@@ -11,15 +11,19 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import {
+  BulkDeleteDto,
+  BulkDeleteResultSchema,
+} from '../../common/dto/bulk-delete.dto.js';
 import { DataTableQueryDto } from '../../common/query/data-table.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
 import { CreateProductDto, UpdateProductDto } from './products.dto.js';
-import type { ProductResponse } from './products.mapper.js';
+import { ProductSchema, type ProductResponse } from './products.mapper.js';
 import { ProductsService } from './products.service.js';
 
 @ApiTags('products')
@@ -29,25 +33,37 @@ export class ProductsController {
 
   @Get()
   @RequirePermissions('products.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'products.list' })
   @ResponseMessage('Data berhasil diambil.')
+  @ApiEndpoint({
+    summary: 'Daftar produk',
+    description: 'Daftar produk terpaginasikan.',
+    paginated: ProductSchema,
+  })
   list(@Query() query: DataTableQueryDto) {
     return this.products.list(query);
   }
 
   @Get(':id')
   @RequirePermissions('products.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'products.show' })
+  @ApiEndpoint({
+    summary: 'Detail produk',
+    description: 'Detail produk.',
+    response: ProductSchema,
+    errors: [404],
+  })
   show(@Param('id', ParseIntPipe) id: number): Promise<ProductResponse> {
     return this.products.findById(id);
   }
 
   @Post()
   @RequirePermissions('products.create')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'products.create' })
+  @ApiEndpoint({
+    summary: 'Buat produk baru',
+    description: 'Produk dibuat.',
+    status: 201,
+    response: ProductSchema,
+    errors: [409],
+  })
   create(
     @Body() dto: CreateProductDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -57,8 +73,12 @@ export class ProductsController {
 
   @Patch(':id')
   @RequirePermissions('products.update')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'products.update' })
+  @ApiEndpoint({
+    summary: 'Perbarui produk',
+    description: 'Produk diperbarui.',
+    response: ProductSchema,
+    errors: [404, 409],
+  })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateProductDto,
@@ -70,8 +90,12 @@ export class ProductsController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('products.delete')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'products.delete' })
+  @ApiEndpoint({
+    summary: 'Hapus produk',
+    description: 'Produk dihapus permanen.',
+    status: 204,
+    errors: [404],
+  })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
@@ -82,9 +106,13 @@ export class ProductsController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('products.delete')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('Produk berhasil dihapus.')
-  @ApiOperation({ operationId: 'products.bulkDelete' })
+  @ApiEndpoint({
+    summary: 'Hapus banyak produk',
+    description:
+      'Produk dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+    response: BulkDeleteResultSchema,
+  })
   bulkDelete(
     @Body() dto: BulkDeleteDto,
     @CurrentUser() user: AuthenticatedUser,

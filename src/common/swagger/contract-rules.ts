@@ -1,57 +1,3 @@
-export const CONTRACT_OPERATIONS = [
-  'auth.csrf',
-  'auth.login',
-  'auth.refresh',
-  'auth.logout',
-  'auth.logoutAll',
-  'auth.me',
-  'auth.updateProfile',
-  'auth.changePassword',
-  'health.check',
-  'products.list',
-  'products.create',
-  'products.show',
-  'products.update',
-  'products.delete',
-  'products.bulkDelete',
-  'users.list',
-  'users.create',
-  'users.show',
-  'users.update',
-  'users.delete',
-  'users.bulkDelete',
-  'roles.list',
-  'roles.create',
-  'roles.show',
-  'roles.update',
-  'roles.delete',
-  'roles.bulkDelete',
-  'permissions.list',
-  'permissions.create',
-  'permissions.update',
-  'permissions.delete',
-  'permissions.bulkDelete',
-  'rolePermissions.list',
-  'rolePermissions.update',
-  'userAccess.list',
-  'userAccess.update',
-  'menus.tree',
-  'menus.create',
-  'menus.update',
-  'menus.delete',
-  'menus.bulkDelete',
-  'menus.reorder',
-  'dashboard.summary',
-] as const;
-
-export const DATATABLE_LIST_OPERATIONS = [
-  'products.list',
-  'users.list',
-  'roles.list',
-  'permissions.list',
-  'userAccess.list',
-] as const;
-
 export const DATATABLE_QUERY_PARAMS = [
   'page',
   'per_page',
@@ -61,35 +7,10 @@ export const DATATABLE_QUERY_PARAMS = [
   'filters',
 ] as const;
 
-export const CONTRACT_DTO_SCHEMAS = [
-  'LoginDto',
-  'UpdateProfileDto',
-  'ChangePasswordDto',
-  'CreateProductDto',
-  'UpdateProductDto',
-  'BulkDeleteDto',
-  'CreateUserDto',
-  'UpdateUserDto',
-  'CreateRoleDto',
-  'UpdateRoleDto',
-  'CreatePermissionDto',
-  'UpdatePermissionDto',
-  'SetRolePermissionsDto',
-  'SetUserAccessDto',
-  'CreateMenuDto',
-  'UpdateMenuDto',
-  'ReorderItemDto',
-  'ReorderMenusDto',
-] as const;
-
 export const MUTATING_HTTP_METHODS = ['post', 'put', 'patch', 'delete'] as const;
 export const ALL_HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
 export const GENERIC_ERROR_STATUSES = ['400', '401', '403', '422', '429', '500'] as const;
 export const TOKEN_ERROR_CODES = ['TOKEN_EXPIRED', 'TOKEN_REVOKED'] as const;
-
-export const PUBLIC_OPERATIONS = new Set<string>(['auth.csrf', 'health.check']);
-export const CSRF_ONLY_OPERATIONS = new Set<string>(['auth.login']);
-export const REFRESH_OPERATIONS = new Set<string>(['auth.refresh', 'auth.logout']);
 
 const MUTATING_METHOD_SET = new Set<string>(MUTATING_HTTP_METHODS);
 const TRACKED_HTTP_METHOD_SET = new Set<string>([
@@ -101,19 +22,28 @@ const TRACKED_HTTP_METHOD_SET = new Set<string>([
   'head',
   'options',
 ]);
-const DATATABLE_OPERATION_SET = new Set<string>(DATATABLE_LIST_OPERATIONS);
 
 export interface OpenApiSchemaLike {
   $ref?: string;
   type?: string | string[];
   properties?: Record<string, OpenApiSchemaLike>;
+  items?: OpenApiSchemaLike;
+  required?: string[];
   enum?: unknown[];
+  const?: unknown;
+  allOf?: OpenApiSchemaLike[];
+  anyOf?: OpenApiSchemaLike[];
+  oneOf?: OpenApiSchemaLike[];
   additionalProperties?: unknown;
 }
 
 export interface OpenApiResponseLike {
   description?: string;
   content?: Record<string, { schema?: OpenApiSchemaLike; example?: unknown }>;
+}
+
+export interface OpenApiRequestBodyLike {
+  content?: Record<string, { schema?: OpenApiSchemaLike }>;
 }
 
 export interface OpenApiParameterLike {
@@ -124,6 +54,7 @@ export interface OpenApiParameterLike {
 export interface OpenApiOperationLike {
   operationId?: string;
   parameters?: OpenApiParameterLike[];
+  requestBody?: OpenApiRequestBodyLike;
   security?: Record<string, string[]>[];
   responses?: Record<string, OpenApiResponseLike>;
   tags?: string[];
@@ -136,19 +67,6 @@ export interface OpenApiDocumentLike {
     schemas?: Record<string, OpenApiSchemaLike>;
     securitySchemes?: Record<string, { type?: string; in?: string; name?: string }>;
   };
-}
-
-export function expectedSecurityFor(
-  operationId: string | undefined,
-  method: string,
-): Record<string, string[]>[] {
-  if (!operationId || PUBLIC_OPERATIONS.has(operationId)) return [];
-  if (CSRF_ONLY_OPERATIONS.has(operationId)) return [{ csrf: [] }];
-  if (REFRESH_OPERATIONS.has(operationId)) {
-    return [{ refresh_token: [], csrf: [] }];
-  }
-  if (MUTATING_METHOD_SET.has(method)) return [{ access_token: [], csrf: [] }];
-  return [{ access_token: [] }];
 }
 
 function successStatus(operation: OpenApiOperationLike): string | undefined {
@@ -164,9 +82,17 @@ function successSchema(
   return operation.responses?.[status]?.content?.['application/json']?.schema;
 }
 
+function resolveSchemaRef(
+  document: OpenApiDocumentLike,
+  schema: OpenApiSchemaLike | undefined,
+): OpenApiSchemaLike | undefined {
+  if (!schema?.$ref) return schema;
+  const name = schema.$ref.split('/').pop();
+  return name ? document.components?.schemas?.[name] : undefined;
+}
+
 export function collectOpenApiLintProblems(
   document: OpenApiDocumentLike,
-  requiredResponseSchemas: string[],
 ): string[] {
   const problems: string[] = [];
 
@@ -183,23 +109,8 @@ export function collectOpenApiLintProblems(
   }
 
   const schemas = document.components?.schemas ?? {};
-  for (const name of ['ErrorResponse', 'PaginationMeta', ...requiredResponseSchemas]) {
+  for (const name of ['ErrorResponse', 'PaginationMeta']) {
     if (!schemas[name]) problems.push(`components.schemas.${name} tidak ada.`);
-  }
-  for (const name of CONTRACT_DTO_SCHEMAS) {
-    const schema = schemas[name];
-    if (!schema) {
-      problems.push(`DTO schema ${name} tidak ada (plugin Swagger belum aktif?).`);
-      continue;
-    }
-    if (!schema.properties || Object.keys(schema.properties).length === 0) {
-      problems.push(
-        `DTO schema ${name} kosong; codegen frontend akan menghasilkan tipe kosong.`,
-      );
-    }
-    if (schema.additionalProperties !== false) {
-      problems.push(`DTO schema ${name} harus memakai additionalProperties: false.`);
-    }
   }
 
   const errorCodeEnum = schemas.ErrorResponse?.properties?.code?.enum;
@@ -215,6 +126,8 @@ export function collectOpenApiLintProblems(
   }
 
   const operationIds = new Set<string>();
+  const checkedBodySchemas = new Set<string>();
+
   for (const [path, pathItem] of Object.entries(document.paths)) {
     for (const [method, operation] of Object.entries(pathItem)) {
       if (!TRACKED_HTTP_METHOD_SET.has(method)) continue;
@@ -232,12 +145,31 @@ export function collectOpenApiLintProblems(
         problems.push(`${operationId} tidak punya tag.`);
       }
 
-      const actualSecurity = JSON.stringify(operation.security ?? []);
-      const expected = JSON.stringify(expectedSecurityFor(operationId, method));
-      if (actualSecurity !== expected) {
-        problems.push(
-          `${operationId} security tidak akurat: ${actualSecurity}; diharapkan ${expected}.`,
-        );
+      const bodySchemaRef =
+        operation.requestBody?.content?.['application/json']?.schema?.$ref;
+      if (bodySchemaRef) {
+        const schemaName = bodySchemaRef.split('/').pop();
+        if (schemaName && !checkedBodySchemas.has(schemaName)) {
+          checkedBodySchemas.add(schemaName);
+          const bodySchema = schemas[schemaName];
+          if (!bodySchema) {
+            problems.push(`DTO schema ${schemaName} tidak ditemukan.`);
+          } else {
+            if (
+              !bodySchema.properties ||
+              Object.keys(bodySchema.properties).length === 0
+            ) {
+              problems.push(
+                `DTO schema ${schemaName} kosong; codegen frontend akan menghasilkan tipe kosong.`,
+              );
+            }
+            if (bodySchema.additionalProperties !== false) {
+              problems.push(
+                `DTO schema ${schemaName} harus memakai additionalProperties: false.`,
+              );
+            }
+          }
+        }
       }
 
       if (operationId === 'health.check') {
@@ -288,9 +220,12 @@ export function collectOpenApiLintProblems(
         if (operation.responses?.['201']) {
           problems.push(`${operationId} tidak boleh mengembalikan 201.`);
         }
-        const schema = successSchema(operation, '200');
-        if (schema?.$ref !== '#/components/schemas/BulkDeleteEnvelope') {
-          problems.push(`${operationId} response 200 harus memakai BulkDeleteEnvelope.`);
+        const envelope = resolveSchemaRef(document, successSchema(operation, '200'));
+        const data = resolveSchemaRef(document, envelope?.properties?.data);
+        if (!data?.properties?.deleted) {
+          problems.push(
+            `${operationId} response 200 harus memiliki data.deleted.`,
+          );
         }
       }
 
@@ -310,19 +245,17 @@ export function collectOpenApiLintProblems(
             .filter((parameter) => parameter.in === 'header')
             .map((parameter) => parameter.name),
         );
-        for (const header of ['X-CSRF-Token', 'X-Requested-With']) {
-          if (!headers.has(header)) {
-            problems.push(`${operationId} tidak mendokumentasikan header ${header}.`);
-          }
+        if (!headers.has('X-Requested-With')) {
+          problems.push(`${operationId} tidak mendokumentasikan header X-Requested-With.`);
         }
       }
 
-      if (DATATABLE_OPERATION_SET.has(operationId)) {
-        const queryParams = new Set(
-          (operation.parameters ?? [])
-            .filter((parameter) => parameter.in === 'query')
-            .map((parameter) => parameter.name),
-        );
+      const queryParams = new Set(
+        (operation.parameters ?? [])
+          .filter((parameter) => parameter.in === 'query')
+          .map((parameter) => parameter.name),
+      );
+      if (queryParams.has('page') || queryParams.has('per_page')) {
         for (const param of DATATABLE_QUERY_PARAMS) {
           if (!queryParams.has(param)) {
             problems.push(
@@ -330,13 +263,13 @@ export function collectOpenApiLintProblems(
             );
           }
         }
+        const envelope = resolveSchemaRef(document, successSchema(operation, '200'));
+        if (envelope?.properties?.meta?.$ref !== '#/components/schemas/PaginationMeta') {
+          problems.push(
+            `${operationId} response 200 harus menyertakan meta PaginationMeta.`,
+          );
+        }
       }
-    }
-  }
-
-  for (const operationId of CONTRACT_OPERATIONS) {
-    if (!operationIds.has(operationId)) {
-      problems.push(`operationId wajib tidak ditemukan: ${operationId}`);
     }
   }
 

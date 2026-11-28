@@ -11,14 +11,22 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import {
+  BulkDeleteDto,
+  BulkDeleteResultSchema,
+} from '../../common/dto/bulk-delete.dto.js';
+import {
+  UserDetailSchema,
+  UserSchema,
+  type UserDetail,
+} from '../../common/mappers/user.mapper.js';
 import { DataTableQueryDto } from '../../common/query/data-table.js';
-import type { UserDetail } from '../../common/mappers/user.mapper.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
 import { CreateUserDto, UpdateUserDto } from './users.dto.js';
 import { UsersService } from './users.service.js';
 
@@ -29,25 +37,37 @@ export class UsersController {
 
   @Get()
   @RequirePermissions('settings.users.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'users.list' })
   @ResponseMessage('Data berhasil diambil.')
+  @ApiEndpoint({
+    summary: 'Daftar user',
+    description: 'Daftar user terpaginasikan.',
+    paginated: UserSchema,
+  })
   list(@Query() query: DataTableQueryDto) {
     return this.users.list(query);
   }
 
   @Get(':id')
   @RequirePermissions('settings.users.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'users.show' })
+  @ApiEndpoint({
+    summary: 'Detail user',
+    description: 'Detail user beserta role dan permission.',
+    response: UserDetailSchema,
+    errors: [404],
+  })
   show(@Param('id', ParseIntPipe) id: number): Promise<UserDetail> {
     return this.users.findById(id);
   }
 
   @Post()
   @RequirePermissions('settings.users.create')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'users.create' })
+  @ApiEndpoint({
+    summary: 'Buat user baru',
+    description: 'User dibuat.',
+    status: 201,
+    response: UserDetailSchema,
+    errors: [409],
+  })
   create(
     @Body() dto: CreateUserDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -57,8 +77,12 @@ export class UsersController {
 
   @Patch(':id')
   @RequirePermissions('settings.users.update')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'users.update' })
+  @ApiEndpoint({
+    summary: 'Perbarui user',
+    description: 'User diperbarui.',
+    response: UserDetailSchema,
+    errors: [404, 409],
+  })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateUserDto,
@@ -70,8 +94,12 @@ export class UsersController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.users.delete')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'users.delete' })
+  @ApiEndpoint({
+    summary: 'Hapus user',
+    description: 'User dihapus permanen; session dan assignment ikut dicabut.',
+    status: 204,
+    errors: [404, 409],
+  })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
@@ -82,9 +110,14 @@ export class UsersController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.users.delete')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('User berhasil dihapus.')
-  @ApiOperation({ operationId: 'users.bulkDelete' })
+  @ApiEndpoint({
+    summary: 'Hapus banyak user',
+    description:
+      'User dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+    response: BulkDeleteResultSchema,
+    errors: [409],
+  })
   bulkDelete(
     @Body() dto: BulkDeleteDto,
     @CurrentUser() user: AuthenticatedUser,

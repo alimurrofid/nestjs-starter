@@ -1,39 +1,30 @@
-import {
-  ArrayMaxSize,
-  ArrayUnique,
-  IsArray,
-  IsInt,
-  Max,
-  Min,
-} from 'class-validator';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
+import { allUnique, pgIntId } from '../../common/zod/zod.helpers.js';
 
-const MAX_PG_BIGINT_SAFE = Number.MAX_SAFE_INTEGER;
+export const SetRolePermissionsSchema = z.strictObject({
+  permissions: z
+    .array(pgIntId())
+    .max(500)
+    .refine(allUnique, { message: 'Permission tidak boleh duplikat.' })
+    .meta({ uniqueItems: true }),
+});
 
-export class SetRolePermissionsDto {
-  @IsArray()
-  @ArrayMaxSize(500)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  @Max(MAX_PG_BIGINT_SAFE, { each: true })
-  permissions!: number[];
-}
+export class SetRolePermissionsDto extends createZodDto(
+  SetRolePermissionsSchema,
+) {}
 
-export class SetUserAccessDto {
-  @IsArray()
-  @ArrayMaxSize(50)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  @Max(MAX_PG_BIGINT_SAFE, { each: true })
-  roles!: number[];
+export const SetUserAccessSchema = z.strictObject({
+  roles: z
+    .array(pgIntId())
+    .max(50)
+    .refine(allUnique, { message: 'Role tidak boleh duplikat.' })
+    .meta({ uniqueItems: true }),
+  direct_permissions: z
+    .array(pgIntId())
+    .max(100)
+    .refine(allUnique, { message: 'Permission tidak boleh duplikat.' })
+    .meta({ uniqueItems: true }),
+});
 
-  @IsArray()
-  @ArrayMaxSize(100)
-  @ArrayUnique()
-  @IsInt({ each: true })
-  @Min(1, { each: true })
-  @Max(MAX_PG_BIGINT_SAFE, { each: true })
-  direct_permissions!: number[];
-}
-
+export class SetUserAccessDto extends createZodDto(SetUserAccessSchema) {}

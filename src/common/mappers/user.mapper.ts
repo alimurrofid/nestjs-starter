@@ -1,5 +1,7 @@
+import { z } from 'zod';
 import type { UserRow } from '../../database/schema/index.js';
 import type { MenuNode } from '../../modules/menus/menus.mapper.js';
+import { isoDatetime } from '../zod/zod.helpers.js';
 
 export type PublicUserRow = Pick<
   UserRow,
@@ -15,36 +17,51 @@ export type PublicUserRow = Pick<
   | 'updatedAt'
 >;
 
-export interface UserResponse {
-  m_users_id: number;
-  name: string;
-  username: string;
-  email: string | null;
-  phone: string | null;
-  address: string | null;
-  is_active: boolean;
-  last_login_at: string | null;
-  created_at: string;
-  updated_at: string | null;
-}
+export const RoleBriefSchema = z
+  .object({
+    m_roles_id: z.number().int().meta({ example: 1 }),
+    code: z.string().meta({ example: 'super-admin' }),
+    name: z.string().meta({ example: 'Super Admin' }),
+  })
+  .meta({ id: 'RoleBrief' });
 
-export interface RoleBrief {
-  m_roles_id: number;
-  code: string;
-  name: string;
-}
+export const PermissionBriefSchema = z
+  .object({
+    m_permissions_id: z.number().int().meta({ example: 1 }),
+    code: z.string().meta({ example: 'dashboard.view' }),
+    name: z.string().meta({ example: 'Melihat dashboard' }),
+  })
+  .meta({ id: 'PermissionBrief' });
 
-export interface PermissionBrief {
-  m_permissions_id: number;
-  code: string;
-  name: string;
-}
+export const UserSchema = z
+  .object({
+    m_users_id: z.number().int().meta({ example: 1 }),
+    name: z.string().meta({ example: 'Super Admin' }),
+    username: z.string().meta({ example: 'superadmin' }),
+    email: z.string().nullable().meta({ example: 'superadmin@example.com' }),
+    phone: z.string().nullable().meta({ example: null }),
+    address: z.string().nullable().meta({ example: null }),
+    is_active: z.boolean().meta({ example: true }),
+    last_login_at: isoDatetime()
+      .nullable()
+      .meta({ example: '2026-01-01T00:00:00.000Z' }),
+    created_at: isoDatetime().meta({ example: '2026-01-01T00:00:00.000Z' }),
+    updated_at: isoDatetime().nullable().meta({ example: null }),
+  })
+  .meta({ id: 'User' });
 
-export interface UserDetail extends UserResponse {
-  roles: RoleBrief[];
-  direct_permissions: PermissionBrief[];
-  effective_permissions: string[];
-}
+export const UserDetailSchema = UserSchema.extend({
+  roles: z.array(RoleBriefSchema),
+  direct_permissions: z.array(PermissionBriefSchema),
+  effective_permissions: z
+    .array(z.string())
+    .meta({ example: ['dashboard.view', 'products.view'] }),
+}).meta({ id: 'UserDetail' });
+
+export type RoleBrief = z.infer<typeof RoleBriefSchema>;
+export type PermissionBrief = z.infer<typeof PermissionBriefSchema>;
+export type UserResponse = z.infer<typeof UserSchema>;
+export type UserDetail = z.infer<typeof UserDetailSchema>;
 
 export interface AuthContext {
   user: UserResponse;

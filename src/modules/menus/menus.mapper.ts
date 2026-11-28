@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { MenuRow } from '../../database/schema/index.js';
 
 export interface MenuNode {
@@ -13,6 +14,24 @@ export interface MenuNode {
   is_active: boolean;
   children: MenuNode[];
 }
+
+export const MenuNodeSchema: z.ZodType<MenuNode> = z
+  .object({
+    m_menus_id: z.number().int().meta({ example: 1 }),
+    code: z.string().meta({ example: 'dashboard' }),
+    name: z.string().meta({ example: 'Dashboard' }),
+    url: z.string().nullable().meta({ example: '/dashboard' }),
+    icon: z.string().nullable().meta({ example: 'LayoutDashboard' }),
+    parent_id: z.number().int().nullable().meta({ example: null }),
+    sort_order: z.number().int().meta({ example: 1 }),
+    permission_id: z.number().int().nullable().meta({ example: 1 }),
+    permission_code: z.string().nullable().meta({ example: 'dashboard.view' }),
+    is_active: z.boolean().meta({ example: true }),
+    get children() {
+      return z.array(MenuNodeSchema);
+    },
+  })
+  .meta({ id: 'MenuNode' });
 
 export interface MenuTreeRow {
   id: number;

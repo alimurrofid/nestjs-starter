@@ -1,81 +1,40 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { createZodDto } from 'nestjs-zod';
+import { z } from 'zod';
 import {
-  IsBoolean,
-  IsEmail,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-  Length,
-  Matches,
-} from 'class-validator';
-import { OptionalField } from '../../common/decorators/optional-field.decorator.js';
-import { Trim } from '../../common/utils/dto.js';
+  trimmedEmail,
+  trimmedPattern,
+  trimmedString,
+} from '../../common/zod/zod.helpers.js';
 
-export class LoginDto {
-  @Trim()
-  @IsString()
-  @IsNotEmpty()
-  @Length(3, 50)
-  username!: string;
+const USERNAME_PATTERN = /^[a-zA-Z0-9._]+$/;
 
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 255)
-  password!: string;
+export const LoginSchema = z.strictObject({
+  username: trimmedString(3, 50),
+  password: z.string().min(1).max(255),
+  remember: z.boolean().default(false),
+});
 
-  @ApiPropertyOptional({ default: false })
-  @OptionalField()
-  @IsBoolean()
-  remember: boolean = false;
-}
+export class LoginDto extends createZodDto(LoginSchema) {}
 
-export class UpdateProfileDto {
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(1, 100)
-  name?: string;
+export const UpdateProfileSchema = z.strictObject({
+  name: trimmedString(1, 100).optional(),
+  username: trimmedPattern(
+    3,
+    50,
+    USERNAME_PATTERN,
+    'Username hanya boleh huruf, angka, underscore, dan titik.',
+  ).optional(),
+  email: trimmedEmail(3, 150).nullish(),
+  phone: trimmedString(1, 30).nullish(),
+  address: trimmedString(1, 2000).nullish(),
+});
 
-  @Trim()
-  @OptionalField()
-  @IsString()
-  @Length(3, 50)
-  @Matches(/^[a-zA-Z0-9._]+$/, {
-    message: 'Username hanya boleh huruf, angka, underscore, dan titik.',
-  })
-  username?: string;
+export class UpdateProfileDto extends createZodDto(UpdateProfileSchema) {}
 
-  @Trim()
-  @IsOptional()
-  @IsEmail()
-  @Length(3, 150)
-  email?: string | null;
+export const ChangePasswordSchema = z.strictObject({
+  current_password: z.string().min(1).max(255),
+  password: z.string().min(12).max(255),
+  password_confirmation: z.string().min(1).max(255),
+});
 
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 30)
-  phone?: string | null;
-
-  @Trim()
-  @IsOptional()
-  @IsString()
-  @Length(1, 2000)
-  address?: string | null;
-}
-
-export class ChangePasswordDto {
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 255)
-  current_password!: string;
-
-  @IsString()
-  @Length(12, 255)
-  password!: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @Length(1, 255)
-  password_confirmation!: string;
-}
+export class ChangePasswordDto extends createZodDto(ChangePasswordSchema) {}

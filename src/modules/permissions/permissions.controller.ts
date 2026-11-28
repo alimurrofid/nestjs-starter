@@ -11,18 +11,25 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RequirePermissions } from '../../common/decorators/permissions.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { BulkDeleteDto } from '../../common/dto/bulk-delete.dto.js';
+import {
+  BulkDeleteDto,
+  BulkDeleteResultSchema,
+} from '../../common/dto/bulk-delete.dto.js';
 import { DataTableQueryDto } from '../../common/dto/data-table-query.dto.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
 import {
   CreatePermissionDto,
   UpdatePermissionDto,
 } from './permissions.dto.js';
-import type { PermissionResponse } from './permissions.mapper.js';
+import {
+  PermissionSchema,
+  type PermissionResponse,
+} from './permissions.mapper.js';
 import { PermissionsService } from './permissions.service.js';
 
 @ApiTags('permissions')
@@ -32,17 +39,25 @@ export class PermissionsController {
 
   @Get()
   @RequirePermissions('settings.permissions.view')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'permissions.list' })
   @ResponseMessage('Data berhasil diambil.')
+  @ApiEndpoint({
+    summary: 'Daftar permission',
+    description: 'Daftar permission terpaginasikan.',
+    paginated: PermissionSchema,
+  })
   list(@Query() query: DataTableQueryDto) {
     return this.permissions.list(query);
   }
 
   @Post()
   @RequirePermissions('settings.permissions.create')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'permissions.create' })
+  @ApiEndpoint({
+    summary: 'Buat permission baru',
+    description: 'Permission dibuat.',
+    status: 201,
+    response: PermissionSchema,
+    errors: [409],
+  })
   create(
     @Body() dto: CreatePermissionDto,
     @CurrentUser() user: AuthenticatedUser,
@@ -52,8 +67,12 @@ export class PermissionsController {
 
   @Patch(':id')
   @RequirePermissions('settings.permissions.update')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'permissions.update' })
+  @ApiEndpoint({
+    summary: 'Perbarui permission',
+    description: 'Permission diperbarui.',
+    response: PermissionSchema,
+    errors: [404, 409],
+  })
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdatePermissionDto,
@@ -65,8 +84,12 @@ export class PermissionsController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.permissions.delete')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'permissions.delete' })
+  @ApiEndpoint({
+    summary: 'Hapus permission',
+    description: 'Permission dihapus permanen.',
+    status: 204,
+    errors: [404, 409],
+  })
   async remove(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: AuthenticatedUser,
@@ -77,9 +100,14 @@ export class PermissionsController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.permissions.delete')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('Permission berhasil dihapus.')
-  @ApiOperation({ operationId: 'permissions.bulkDelete' })
+  @ApiEndpoint({
+    summary: 'Hapus banyak permission',
+    description:
+      'Permission dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+    response: BulkDeleteResultSchema,
+    errors: [409],
+  })
   bulkDelete(
     @Body() dto: BulkDeleteDto,
     @CurrentUser() user: AuthenticatedUser,

@@ -10,18 +10,28 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
-import type { AuthenticatedUser, RequestWithContext } from '../../common/auth/auth-user.js';
+import type {
+  AuthenticatedUser,
+  RequestWithContext,
+} from '../../common/auth/auth-user.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { OptionalAuth } from '../../common/decorators/optional-auth.decorator.js';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { ResponseMessage } from '../../common/decorators/response-message.decorator.js';
-import { CsrfService } from './csrf.service.js';
-import { AuthService } from './auth.service.js';
+import { UserSchema } from '../../common/mappers/user.mapper.js';
+import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
 import { ChangePasswordDto, LoginDto, UpdateProfileDto } from './auth.dto.js';
-import type { AuthContext, UserResponse } from './auth.mapper.js';
+import {
+  AuthContextSchema,
+  CsrfTokenSchema,
+  type AuthContext,
+  type UserResponse,
+} from './auth.mapper.js';
+import { AuthService } from './auth.service.js';
+import { CsrfService } from './csrf.service.js';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -33,9 +43,18 @@ export class AuthController {
 
   @Public()
   @Get('csrf')
-  @ApiOperation({ operationId: 'auth.csrf' })
-  @ResponseMessage('CSRF token berhasil dibuat.')
-  csrfToken(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+  @ApiEndpoint({
+    id: 'auth.csrf',
+    summary: 'Ambil CSRF token',
+    description:
+      'CSRF token dibuat atau dikembalikan; cookie csrf_token ditetapkan.',
+    response: CsrfTokenSchema,
+  })
+  @ResponseMessage('OK')
+  csrfToken(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     return this.csrf.getOrCreate(request, response);
   }
 
@@ -49,7 +68,11 @@ export class AuthController {
     },
   })
   @ResponseMessage('Login berhasil.')
-  @ApiOperation({ operationId: 'auth.login' })
+  @ApiEndpoint({
+    summary: 'Login user',
+    description: 'Login berhasil; cookie auth ditetapkan.',
+    response: AuthContextSchema,
+  })
   login(
     @Body() dto: LoginDto,
     @Req() request: Request,
@@ -63,7 +86,12 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   @ResponseMessage('Token diperbarui.')
-  @ApiOperation({ operationId: 'auth.refresh' })
+  @ApiEndpoint({
+    summary: 'Refresh access token',
+    description: 'Refresh token dirotasi; cookie auth baru ditetapkan.',
+    response: AuthContextSchema,
+    auth: 'refresh',
+  })
   refresh(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -74,7 +102,11 @@ export class AuthController {
   @OptionalAuth()
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ operationId: 'auth.logout' })
+  @ApiEndpoint({
+    summary: 'Logout sesi saat ini',
+    description: 'Session saat ini dicabut dan seluruh cookie auth dihapus.',
+    status: 204,
+  })
   async logout(
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
@@ -84,8 +116,11 @@ export class AuthController {
 
   @Post('logout-all')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'auth.logoutAll' })
+  @ApiEndpoint({
+    summary: 'Logout semua sesi',
+    description: 'Seluruh session user dicabut dan seluruh cookie auth dihapus.',
+    status: 204,
+  })
   async logoutAll(
     @CurrentUser() user: AuthenticatedUser,
     @Req() request: Request,
@@ -95,16 +130,22 @@ export class AuthController {
   }
 
   @Get('me')
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'auth.me' })
+  @ApiEndpoint({
+    summary: 'Ambil konteks user login',
+    description: 'Auth context user saat ini.',
+    response: AuthContextSchema,
+  })
   me(@CurrentUser() user: AuthenticatedUser): Promise<AuthContext> {
     return this.auth.me(user.id);
   }
 
   @Patch('profile')
-  @ApiCookieAuth('access_token')
   @ResponseMessage('Profil diperbarui.')
-  @ApiOperation({ operationId: 'auth.updateProfile' })
+  @ApiEndpoint({
+    summary: 'Perbarui profil user',
+    description: 'Profil user yang diperbarui.',
+    response: UserSchema,
+  })
   updateProfile(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: UpdateProfileDto,
@@ -115,8 +156,12 @@ export class AuthController {
 
   @Put('password')
   @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiCookieAuth('access_token')
-  @ApiOperation({ operationId: 'auth.changePassword' })
+  @ApiEndpoint({
+    summary: 'Ubah password user',
+    description:
+      'Password diubah; session lain dicabut dan session saat ini dirotasi dengan cookie refresh baru.',
+    status: 204,
+  })
   async changePassword(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: ChangePasswordDto,
