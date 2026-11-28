@@ -3,69 +3,25 @@ import {
   asc,
   desc,
   or,
+  sql,
   type SQL,
   type SQLWrapper,
-  sql,
 } from 'drizzle-orm';
-import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
-import { Type } from 'class-transformer';
-import {
-  IsIn,
-  IsInt,
-  IsOptional,
-  IsString,
-  MaxLength,
-  Min,
-} from 'class-validator';
+import type { PgColumn, PgTable, SelectedFields } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { BusinessException } from '../errors/business.exception.js';
 import type { Database } from '../../database/database.service.js';
+import { DataTableQueryDto } from '../dto/data-table-query.dto.js';
 
-export class DataTableQueryDto {
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page: number = 1;
+export { DataTableQueryDto };
 
-  @IsOptional()
-  @Type(() => Number)
-  @IsIn([10, 20, 50, 100])
-  per_page: number = 10;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  search?: string;
-
-  @IsOptional()
-  @IsString()
-  sort?: string;
-
-  @IsOptional()
-  @IsIn(['asc', 'desc'])
-  dir?: 'asc' | 'desc';
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(8192)
-  filters?: string;
-}
-
-export interface DataTableConfig {
-  searchable: PgColumn[];
-  sortable: Record<string, PgColumn>;
-  filterable: Record<string, PgColumn>;
-  /** Custom SQL expressions for filters that are not direct columns (for example joined relations). */
-  customFilters?: Record<string, SQL>;
-  /** Custom SQL expressions for sorts that are not direct columns (for example joined aggregates). */
-  customSort?: Record<string, SQL>;
-  defaultSort: string;
-  defaultDir?: 'asc' | 'desc';
-  tieBreaker: PgColumn;
-}
-
-type FilterScalar = string | number | boolean | null;
+export type FilterColumnType =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'bigint'
+  | 'boolean'
+  | 'date';
 
 export const FILTER_OPERATORS = [
   'contains',
@@ -84,7 +40,9 @@ export const FILTER_OPERATORS = [
   'lte',
 ] as const;
 
-type FilterOperator = (typeof FILTER_OPERATORS)[number];
+export type FilterOperator = (typeof FILTER_OPERATORS)[number];
+
+type FilterScalar = string | number | boolean | null;
 
 type FilterValue =
   | FilterScalar
@@ -96,9 +54,40 @@ type FilterValue =
       to?: FilterScalar;
     };
 
-interface Filter {
+export interface NormalizedFilterInput {
   id: string;
-  value: FilterValue;
+  operator: FilterOperator;
+  value?: FilterScalar | FilterScalar[];
+  from?: FilterScalar;
+  to?: FilterScalar;
+}
+
+export interface FilterColumnSpec {
+  expression: SQLWrapper;
+  type: FilterColumnType;
+  nullable?: boolean;
+  custom?: (filter: NormalizedFilterInput) => SQL;
+}
+
+export interface SortColumnSpec {
+  expression: SQLWrapper;
+  nullable?: boolean;
+}
+
+export interface DataTableConfig {
+  searchable: PgColumn[];
+  sortable: Record<string, PgColumn | SortColumnSpec>;
+  filterable: Record<string, PgColumn | FilterColumnSpec>;
+  /** Custom SQL expressions or builders for filters that are not direct columns. */
+  customFilters?: Record<
+    string,
+    SQL | FilterColumnSpec | ((filter: NormalizedFilterInput) => SQL)
+  >;
+  /** Custom SQL expressions for sorts that are not direct columns. */
+  customSort?: Record<string, SQL | SortColumnSpec>;
+  defaultSort: string;
+  defaultDir?: 'asc' | 'desc';
+  tieBreaker: PgColumn;
 }
 
 export interface DataTableResult<T> {
@@ -108,14 +97,51 @@ export interface DataTableResult<T> {
   perPage: number;
 }
 
-const filterScalarSchema = z.union([
-  z.string().max(500),
-  z.number(),
-  z.boolean(),
-  z.null(),
-]);
+const INT4_MIN = -2_147_483_648;
+const INT4_MAX = 2_147_483_647;
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const ISO_DATETIME_RE =
+  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
 
-const filterListSchema = z.array(filterScalarSchema).min(1).max(100);
+const STRING_ONLY_OPERATORS = new Set<FilterOperator>([
+  'contains',
+  'startsWith',
+  'endsWith',
+]);
+const NUMERIC_ALLOWED_OPERATORS = new Set<FilterOperator>([
+  'equals',
+  'notEquals',
+  'in',
+  'notIn',
+  'blank',
+  'notBlank',
+  'between',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+]);
+const BOOLEAN_ALLOWED_OPERATORS = new Set<FilterOperator>([
+  'equals',
+  'notEquals',
+  'in',
+  'notIn',
+  'blank',
+  'notBlank',
+]);
+const DATE_ALLOWED_OPERATORS = new Set<FilterOperator>([
+  'equals',
+  'notEquals',
+  'in',
+  'notIn',
+  'blank',
+  'notBlank',
+  'between',
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+]);
 
 const VALUE_REQUIRED_OPERATORS = new Set<FilterOperator>([
   'contains',
@@ -130,6 +156,22 @@ const VALUE_REQUIRED_OPERATORS = new Set<FilterOperator>([
   'in',
   'notIn',
 ]);
+
+const COMPARISON_OPERATORS = new Set<FilterOperator>([
+  'gt',
+  'gte',
+  'lt',
+  'lte',
+]);
+
+const filterScalarSchema = z.union([
+  z.string().max(500),
+  z.number().finite(),
+  z.boolean(),
+  z.null(),
+]);
+
+const filterListSchema = z.array(filterScalarSchema).min(1).max(100);
 
 const filterObjectSchema = z
   .object({
@@ -158,12 +200,25 @@ const filterObjectSchema = z
           path: ['from'],
           message: 'Operator between membutuhkan from dan to.',
         });
+        return;
       }
       if (Array.isArray(value.from) || Array.isArray(value.to)) {
         ctx.addIssue({
           code: 'custom',
           path: ['from'],
           message: 'Operator between hanya menerima scalar from/to.',
+        });
+      }
+      if (
+        value.from === null ||
+        value.to === null ||
+        typeof value.from === 'boolean' ||
+        typeof value.to === 'boolean'
+      ) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['from'],
+          message: 'Operator between membutuhkan from dan to numerik, tanggal, atau string.',
         });
       }
       if (value.value !== undefined) {
@@ -187,8 +242,10 @@ const filterObjectSchema = z
       return;
     }
 
-    const stringOperators = new Set<FilterOperator>(['contains', 'startsWith', 'endsWith']);
-    if (stringOperators.has(value.operator) && typeof value.value !== 'string') {
+    if (
+      STRING_ONLY_OPERATORS.has(value.operator) &&
+      typeof value.value !== 'string'
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
@@ -197,7 +254,10 @@ const filterObjectSchema = z
       return;
     }
 
-    if (VALUE_REQUIRED_OPERATORS.has(value.operator) && value.value === undefined) {
+    if (
+      VALUE_REQUIRED_OPERATORS.has(value.operator) &&
+      value.value === undefined
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
@@ -215,8 +275,10 @@ const filterObjectSchema = z
       return;
     }
 
-    const comparisonOperators = new Set<FilterOperator>(['gt', 'gte', 'lt', 'lte']);
-    if (comparisonOperators.has(value.operator) && (value.value === null || typeof value.value === 'boolean')) {
+    if (
+      COMPARISON_OPERATORS.has(value.operator) &&
+      (value.value === null || typeof value.value === 'boolean')
+    ) {
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
@@ -243,20 +305,513 @@ const filtersSchema = z
   .max(50);
 
 function invalid(message: string, field = 'filters'): BusinessException {
-  return new BusinessException({
-    status: 422,
-    code: 'VALIDATION_ERROR',
-    message: 'Validasi gagal.',
-    errors: { [field]: [message] },
-  });
+  return BusinessException.validation(field, message);
 }
 
-function escapeLike(value: string): string {
+export function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (character) => `\\${character}`);
 }
 
-function parseFilters(raw: string | undefined, config: DataTableConfig): Filter[] {
-  if (!raw) {
+function inferColumnType(column: PgColumn): FilterColumnType {
+  if (column.columnType === 'PgNumeric') return 'number';
+  if (column.columnType === 'PgInteger') return 'integer';
+  if (column.columnType === 'PgBigInt53') return 'bigint';
+  if (column.dataType === 'boolean') return 'boolean';
+  if (column.dataType === 'date') return 'date';
+  if (column.dataType === 'number') return 'number';
+  return 'string';
+}
+
+function isFilterColumnSpec(value: unknown): value is FilterColumnSpec {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'expression' in value &&
+    'type' in value
+  );
+}
+
+function resolveFilterSpec(
+  id: string,
+  config: DataTableConfig,
+): FilterColumnSpec {
+  if (Object.hasOwn(config.customFilters ?? {}, id)) {
+    const custom = config.customFilters![id]!;
+    if (typeof custom === 'function') {
+      return {
+        expression: sql`true`,
+        type: 'string',
+        nullable: true,
+        custom,
+      };
+    }
+    if (isFilterColumnSpec(custom)) {
+      return custom;
+    }
+    return {
+      expression: custom,
+      type: 'string',
+      nullable: true,
+    };
+  }
+
+  const entry = config.filterable[id]!;
+  if (isFilterColumnSpec(entry)) {
+    return entry;
+  }
+  return {
+    expression: entry,
+    type: inferColumnType(entry),
+    nullable: !entry.notNull,
+  };
+}
+
+function isSortColumnSpec(value: unknown): value is SortColumnSpec {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'expression' in value
+  );
+}
+
+function resolveSortSpec(
+  sortKey: string,
+  config: DataTableConfig,
+): SortColumnSpec {
+  if (Object.hasOwn(config.customSort ?? {}, sortKey)) {
+    const entry = config.customSort![sortKey]!;
+    return isSortColumnSpec(entry)
+      ? entry
+      : { expression: entry, nullable: false };
+  }
+
+  const entry = config.sortable[sortKey]!;
+  return isSortColumnSpec(entry)
+    ? entry
+    : { expression: entry, nullable: !entry.notNull };
+}
+
+function normalizeFilterValue(
+  id: string,
+  rawValue: FilterValue,
+  type: FilterColumnType,
+): NormalizedFilterInput {
+  if (
+    rawValue !== null &&
+    typeof rawValue === 'object' &&
+    !Array.isArray(rawValue)
+  ) {
+    return {
+      id,
+      operator: rawValue.operator,
+      value: rawValue.value,
+      from: rawValue.from,
+      to: rawValue.to,
+    };
+  }
+  if (Array.isArray(rawValue)) {
+    return { id, operator: 'in', value: rawValue };
+  }
+  if (rawValue === null) {
+    return { id, operator: 'blank' };
+  }
+  if (typeof rawValue === 'string') {
+    return {
+      id,
+      operator: type === 'string' ? 'contains' : 'equals',
+      value: rawValue,
+    };
+  }
+  return { id, operator: 'equals', value: rawValue };
+}
+
+function coerceNumber(
+  raw: FilterScalar,
+  type: 'number' | 'integer' | 'bigint',
+  id: string,
+): number {
+  if (typeof raw === 'boolean' || raw === null) {
+    throw invalid(`Filter "${id}" membutuhkan nilai angka.`);
+  }
+  const num =
+    typeof raw === 'number'
+      ? raw
+      : raw.trim() === ''
+        ? Number.NaN
+        : Number(raw.trim());
+  if (!Number.isFinite(num)) {
+    throw invalid(`Filter "${id}" membutuhkan nilai angka yang valid.`);
+  }
+  if (type === 'integer') {
+    if (!Number.isInteger(num) || num < INT4_MIN || num > INT4_MAX) {
+      throw invalid(
+        `Filter "${id}" membutuhkan bilangan bulat 32-bit yang valid.`,
+      );
+    }
+  } else if (type === 'bigint') {
+    if (!Number.isSafeInteger(num)) {
+      throw invalid(`Filter "${id}" membutuhkan bilangan bulat yang valid.`);
+    }
+  }
+  return num;
+}
+
+function expectScalar(
+  value: FilterScalar | FilterScalar[] | undefined,
+  id: string,
+): FilterScalar {
+  if (Array.isArray(value) || value === undefined) {
+    throw invalid(`Filter "${id}" membutuhkan nilai tunggal.`);
+  }
+  return value;
+}
+
+function coerceBoolean(raw: FilterScalar, id: string): boolean {
+  if (typeof raw === 'boolean') return raw;
+  if (typeof raw === 'string') {
+    const normalized = raw.trim().toLowerCase();
+    if (normalized === 'true') return true;
+    if (normalized === 'false') return false;
+  }
+  throw invalid(`Filter "${id}" membutuhkan nilai boolean (true/false).`);
+}
+
+function parseDateValue(
+  raw: FilterScalar,
+  id: string,
+): { date: Date; isDateOnly: boolean; nextDay: Date } {
+  if (typeof raw !== 'string') {
+    throw invalid(`Filter "${id}" membutuhkan string tanggal ISO.`);
+  }
+  const trimmed = raw.trim();
+  if (!ISO_DATETIME_RE.test(trimmed)) {
+    throw invalid(`Filter "${id}" memiliki format tanggal tidak valid.`);
+  }
+  const isDateOnly = DATE_ONLY_RE.test(trimmed);
+  const parsed = new Date(
+    isDateOnly ? `${trimmed}T00:00:00.000Z` : trimmed,
+  );
+  if (Number.isNaN(parsed.getTime())) {
+    throw invalid(`Filter "${id}" memiliki tanggal tidak valid.`);
+  }
+  const nextDay = new Date(parsed.getTime() + 24 * 60 * 60 * 1000);
+  return { date: parsed, isDateOnly, nextDay };
+}
+
+function validateAndCoerceFilter(
+  filter: NormalizedFilterInput,
+  spec: FilterColumnSpec,
+): NormalizedFilterInput {
+  const { id, operator } = filter;
+  const { type } = spec;
+
+  if (operator === 'blank' || operator === 'notBlank') {
+    return filter;
+  }
+
+  if (type === 'boolean') {
+    if (!BOOLEAN_ALLOWED_OPERATORS.has(operator)) {
+      throw invalid(
+        `Operator "${operator}" tidak didukung untuk kolom boolean "${id}".`,
+      );
+    }
+    if (operator === 'in' || operator === 'notIn') {
+      const list = Array.isArray(filter.value) ? filter.value : [];
+      return {
+        ...filter,
+        value: list.map((item) =>
+          item === null ? null : coerceBoolean(item, id),
+        ),
+      };
+    }
+    if (filter.value === null) return filter;
+    return { ...filter, value: coerceBoolean(expectScalar(filter.value, id), id) };
+  }
+
+  if (type === 'number' || type === 'integer' || type === 'bigint') {
+    if (!NUMERIC_ALLOWED_OPERATORS.has(operator)) {
+      throw invalid(
+        `Operator "${operator}" tidak didukung untuk kolom numerik "${id}".`,
+      );
+    }
+    if (operator === 'between') {
+      return {
+        ...filter,
+        from: coerceNumber(filter.from ?? null, type, id),
+        to: coerceNumber(filter.to ?? null, type, id),
+      };
+    }
+    if (operator === 'in' || operator === 'notIn') {
+      const list = Array.isArray(filter.value) ? filter.value : [];
+      return {
+        ...filter,
+        value: list.map((item) =>
+          item === null ? null : coerceNumber(item, type, id),
+        ),
+      };
+    }
+    if (filter.value === null) return filter;
+    return {
+      ...filter,
+      value: coerceNumber(expectScalar(filter.value, id), type, id),
+    };
+  }
+
+  if (type === 'date') {
+    if (!DATE_ALLOWED_OPERATORS.has(operator)) {
+      throw invalid(
+        `Operator "${operator}" tidak didukung untuk kolom tanggal "${id}".`,
+      );
+    }
+    if (operator === 'between') {
+      parseDateValue(filter.from ?? null, id);
+      parseDateValue(filter.to ?? null, id);
+      return filter;
+    }
+    if (operator === 'in' || operator === 'notIn') {
+      const list = Array.isArray(filter.value) ? filter.value : [];
+      for (const item of list) {
+        if (item !== null) parseDateValue(item, id);
+      }
+      return filter;
+    }
+    if (filter.value !== null && filter.value !== undefined) {
+      parseDateValue(expectScalar(filter.value, id), id);
+    }
+    return filter;
+  }
+
+  if (type === 'string') {
+    if (operator === 'between') {
+      if (typeof filter.from === 'boolean' || filter.from === null || typeof filter.to === 'boolean' || filter.to === null) {
+        throw invalid(`Filter "${id}" membutuhkan from dan to teks atau angka.`);
+      }
+      return { ...filter, from: String(filter.from), to: String(filter.to) };
+    }
+    if (operator === 'in' || operator === 'notIn') {
+      const list = Array.isArray(filter.value) ? filter.value : [];
+      return {
+        ...filter,
+        value: list.map((item) => {
+          if (item === null) return null;
+          if (typeof item === 'boolean') {
+            throw invalid(`Filter "${id}" tidak menerima nilai boolean.`);
+          }
+          return String(item);
+        }),
+      };
+    }
+    if (filter.value === null || filter.value === undefined) {
+      return filter;
+    }
+    if (typeof filter.value === 'boolean') {
+      throw invalid(`Filter "${id}" tidak menerima nilai boolean.`);
+    }
+    return { ...filter, value: String(filter.value) };
+  }
+
+  return filter;
+}
+
+function buildDateCondition(
+  column: SQLWrapper,
+  filter: NormalizedFilterInput,
+  nullable: boolean,
+): SQL {
+  const { id, operator, value, from, to } = filter;
+  if (operator === 'equals') {
+    if (value === null) return sql`${column} is null`;
+    const parsed = parseDateValue(expectScalar(value, id), id);
+    if (parsed.isDateOnly) {
+      return sql`(${column} >= ${parsed.date.toISOString()}::timestamptz and ${column} < ${parsed.nextDay.toISOString()}::timestamptz)`;
+    }
+    return sql`${column} = ${parsed.date.toISOString()}::timestamptz`;
+  }
+  if (operator === 'notEquals') {
+    if (value === null) return sql`${column} is not null`;
+    const parsed = parseDateValue(expectScalar(value, id), id);
+    if (parsed.isDateOnly) {
+      const outside = sql`(${column} < ${parsed.date.toISOString()}::timestamptz or ${column} >= ${parsed.nextDay.toISOString()}::timestamptz)`;
+      return nullable ? or(sql`${column} is null`, outside)! : outside;
+    }
+    return nullable
+      ? sql`${column} is distinct from ${parsed.date.toISOString()}::timestamptz`
+      : sql`${column} <> ${parsed.date.toISOString()}::timestamptz`;
+  }
+  if (operator === 'between') {
+    const start = parseDateValue(from ?? null, id);
+    const end = parseDateValue(to ?? null, id);
+    const upper = end.isDateOnly
+      ? sql`${column} < ${end.nextDay.toISOString()}::timestamptz`
+      : sql`${column} <= ${end.date.toISOString()}::timestamptz`;
+    return sql`(${column} >= ${start.date.toISOString()}::timestamptz and ${upper})`;
+  }
+  if (operator === 'gt') {
+    const parsed = parseDateValue(expectScalar(value, id), id);
+    return parsed.isDateOnly
+      ? sql`${column} >= ${parsed.nextDay.toISOString()}::timestamptz`
+      : sql`${column} > ${parsed.date.toISOString()}::timestamptz`;
+  }
+  if (operator === 'gte') {
+    const parsed = parseDateValue(expectScalar(value, id), id);
+    return sql`${column} >= ${parsed.date.toISOString()}::timestamptz`;
+  }
+  if (operator === 'lt') {
+    const parsed = parseDateValue(expectScalar(value, id), id);
+    return sql`${column} < ${parsed.date.toISOString()}::timestamptz`;
+  }
+  if (operator === 'lte') {
+    const parsed = parseDateValue(expectScalar(value, id), id);
+    return parsed.isDateOnly
+      ? sql`${column} < ${parsed.nextDay.toISOString()}::timestamptz`
+      : sql`${column} <= ${parsed.date.toISOString()}::timestamptz`;
+  }
+
+  // in / notIn
+  const list = Array.isArray(value) ? value : [];
+  const hasNull = list.some((item) => item === null);
+  const nonNulls = list
+    .filter((item): item is string | number | boolean => item !== null)
+    .map((item) => parseDateValue(item, id).date.toISOString());
+
+  if (operator === 'in') {
+    if (nonNulls.length === 0) return sql`${column} is null`;
+    const joined = sql.join(
+      nonNulls.map((iso) => sql`${iso}::timestamptz`),
+      sql`, `,
+    );
+    const inClause = sql`${column} in (${joined})`;
+    return hasNull ? or(sql`${column} is null`, inClause)! : inClause;
+  }
+
+  if (nonNulls.length === 0) return sql`${column} is not null`;
+  const joined = sql.join(
+    nonNulls.map((iso) => sql`${iso}::timestamptz`),
+    sql`, `,
+  );
+  const notInClause = sql`${column} not in (${joined})`;
+  if (hasNull) {
+    return and(sql`${column} is not null`, notInClause)!;
+  }
+  return nullable ? or(sql`${column} is null`, notInClause)! : notInClause;
+}
+
+function buildFilterCondition(
+  spec: FilterColumnSpec,
+  filter: NormalizedFilterInput,
+): SQL {
+  if (spec.custom) {
+    return spec.custom(filter);
+  }
+
+  const column = spec.expression;
+  const nullable = spec.nullable ?? false;
+  const { operator, value, from, to } = filter;
+
+  if (operator === 'blank') {
+    return spec.type === 'string'
+      ? sql`(${column} is null or ${column}::text = '')`
+      : sql`${column} is null`;
+  }
+  if (operator === 'notBlank') {
+    return spec.type === 'string'
+      ? sql`(${column} is not null and ${column}::text <> '')`
+      : sql`${column} is not null`;
+  }
+
+  if (spec.type === 'date') {
+    return buildDateCondition(column, filter, nullable);
+  }
+
+  switch (operator) {
+    case 'contains':
+      return sql`${column}::text ilike ${`%${escapeLike(String(value ?? ''))}%`} escape '\\'`;
+    case 'startsWith':
+      return sql`${column}::text ilike ${`${escapeLike(String(value ?? ''))}%`} escape '\\'`;
+    case 'endsWith':
+      return sql`${column}::text ilike ${`%${escapeLike(String(value ?? ''))}`} escape '\\'`;
+    case 'equals':
+      if (value === null) {
+        return sql`${column} is null`;
+      }
+      return sql`${column} = ${value as FilterScalar}`;
+    case 'notEquals':
+      if (value === null) {
+        return sql`${column} is not null`;
+      }
+      return nullable
+        ? sql`${column} is distinct from ${value as FilterScalar}`
+        : sql`${column} <> ${value as FilterScalar}`;
+    case 'in': {
+      const values = Array.isArray(value)
+        ? value
+        : value === undefined
+          ? []
+          : [value];
+      if (values.length === 0 || values.length > 100) {
+        throw invalid('Operator in membutuhkan 1–100 nilai.');
+      }
+      const hasNull = values.some((item) => item === null);
+      const nonNull = values.filter(
+        (item): item is string | number | boolean => item !== null,
+      );
+      if (nonNull.length === 0) {
+        return sql`${column} is null`;
+      }
+      const list = sql.join(
+        nonNull.map((item) => sql`${item}`),
+        sql`, `,
+      );
+      const inExpr = sql`${column} in (${list})`;
+      return hasNull ? or(sql`${column} is null`, inExpr)! : inExpr;
+    }
+    case 'notIn': {
+      const values = Array.isArray(value)
+        ? value
+        : value === undefined
+          ? []
+          : [value];
+      if (values.length === 0 || values.length > 100) {
+        throw invalid('Operator notIn membutuhkan 1–100 nilai.');
+      }
+      const hasNull = values.some((item) => item === null);
+      const nonNull = values.filter(
+        (item): item is string | number | boolean => item !== null,
+      );
+      if (nonNull.length === 0) {
+        return sql`${column} is not null`;
+      }
+      const list = sql.join(
+        nonNull.map((item) => sql`${item}`),
+        sql`, `,
+      );
+      const notInExpr = sql`${column} not in (${list})`;
+      if (hasNull) {
+        return and(sql`${column} is not null`, notInExpr)!;
+      }
+      return nullable ? or(sql`${column} is null`, notInExpr)! : notInExpr;
+    }
+    case 'between':
+      if (from === undefined || to === undefined) {
+        throw invalid('Operator between membutuhkan from dan to.');
+      }
+      return sql`(${column} >= ${from} and ${column} <= ${to})`;
+    case 'gt':
+      return sql`${column} > ${value as FilterScalar}`;
+    case 'gte':
+      return sql`${column} >= ${value as FilterScalar}`;
+    case 'lt':
+      return sql`${column} < ${value as FilterScalar}`;
+    case 'lte':
+      return sql`${column} <= ${value as FilterScalar}`;
+  }
+}
+
+function parseFilters(
+  raw: string | undefined,
+  config: DataTableConfig,
+): { spec: FilterColumnSpec; filter: NormalizedFilterInput }[] {
+  if (!raw?.trim()) {
     return [];
   }
   if (Buffer.byteLength(raw, 'utf8') > 8192) {
@@ -277,98 +832,22 @@ function parseFilters(raw: string | undefined, config: DataTableConfig): Filter[
     throw invalid(`Format filter tidak valid pada "${path}".`);
   }
 
-  return parsed.data.map((filter) => {
+  return parsed.data.map((entry) => {
     const allowed =
-      Object.hasOwn(config.filterable, filter.id) ||
-      Object.hasOwn(config.customFilters ?? {}, filter.id);
+      Object.hasOwn(config.filterable, entry.id) ||
+      Object.hasOwn(config.customFilters ?? {}, entry.id);
     if (!allowed) {
-      throw invalid(`Filter "${filter.id}" tidak diizinkan.`);
+      throw invalid(`Filter "${entry.id}" tidak diizinkan.`);
     }
-    return { id: filter.id, value: filter.value as FilterValue };
+    const spec = resolveFilterSpec(entry.id, config);
+    const normalized = normalizeFilterValue(
+      entry.id,
+      entry.value as FilterValue,
+      spec.type,
+    );
+    const validated = validateAndCoerceFilter(normalized, spec);
+    return { spec, filter: validated };
   });
-}
-
-function buildFilterCondition(column: SQLWrapper, value: FilterValue): SQL {
-  let operator: FilterOperator;
-  let scalar: FilterScalar | FilterScalar[] | undefined;
-  let from: FilterScalar | undefined;
-  let to: FilterScalar | undefined;
-
-  if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
-    operator = value.operator;
-    scalar = value.value;
-    from = value.from;
-    to = value.to;
-  } else if (Array.isArray(value)) {
-    operator = 'in';
-    scalar = value;
-  } else if (value === null) {
-    operator = 'blank';
-  } else if (typeof value === 'string') {
-    operator = 'contains';
-    scalar = value;
-  } else {
-    operator = 'equals';
-    scalar = value;
-  }
-
-  switch (operator) {
-    case 'contains':
-      return sql`${column}::text ilike ${`%${escapeLike(String(scalar ?? ''))}%`} escape '\\'`;
-    case 'startsWith':
-      return sql`${column}::text ilike ${`${escapeLike(String(scalar ?? ''))}%`} escape '\\'`;
-    case 'endsWith':
-      return sql`${column}::text ilike ${`%${escapeLike(String(scalar ?? ''))}`} escape '\\'`;
-    case 'equals':
-      if (scalar === null) {
-        return sql`${column} is null`;
-      }
-      return sql`${column} = ${scalar as FilterScalar}`;
-    case 'notEquals':
-      if (scalar === null) {
-        return sql`${column} is not null`;
-      }
-      return sql`${column} <> ${scalar as FilterScalar}`;
-    case 'in': {
-      const values = Array.isArray(scalar) ? scalar : scalar === undefined ? [] : [scalar];
-      if (values.length === 0 || values.length > 100) {
-        throw invalid('Operator in membutuhkan 1–100 nilai.');
-      }
-      const list = sql.join(
-        values.map((item) => sql`${item}`),
-        sql`, `,
-      );
-      return sql`${column} in (${list})`;
-    }
-    case 'notIn': {
-      const values = Array.isArray(scalar) ? scalar : scalar === undefined ? [] : [scalar];
-      if (values.length === 0 || values.length > 100) {
-        throw invalid('Operator notIn membutuhkan 1–100 nilai.');
-      }
-      const list = sql.join(
-        values.map((item) => sql`${item}`),
-        sql`, `,
-      );
-      return sql`${column} not in (${list})`;
-    }
-    case 'blank':
-      return sql`(${column} is null or ${column}::text = '')`;
-    case 'notBlank':
-      return sql`(${column} is not null and ${column}::text <> '')`;
-    case 'between':
-      if (from === undefined || to === undefined) {
-        throw invalid('Operator between membutuhkan from dan to.');
-      }
-      return sql`(${column} >= ${from} and ${column} <= ${to})`;
-    case 'gt':
-      return sql`${column} > ${scalar as FilterScalar}`;
-    case 'gte':
-      return sql`${column} >= ${scalar as FilterScalar}`;
-    case 'lt':
-      return sql`${column} < ${scalar as FilterScalar}`;
-    case 'lte':
-      return sql`${column} <= ${scalar as FilterScalar}`;
-  }
 }
 
 export function buildDataTableWhere(
@@ -377,7 +856,7 @@ export function buildDataTableWhere(
 ): SQL | undefined {
   const conditions: (SQL | undefined)[] = [];
 
-  if (query.search?.trim()) {
+  if (query.search?.trim() && config.searchable.length > 0) {
     const pattern = `%${escapeLike(query.search.trim())}%`;
     conditions.push(
       or(
@@ -388,13 +867,13 @@ export function buildDataTableWhere(
     );
   }
 
-  for (const filter of parseFilters(query.filters, config)) {
-    const expression =
-      config.customFilters?.[filter.id] ?? config.filterable[filter.id];
-    conditions.push(buildFilterCondition(expression, filter.value));
+  for (const { spec, filter } of parseFilters(query.filters, config)) {
+    conditions.push(buildFilterCondition(spec, filter));
   }
 
-  const present = conditions.filter((condition): condition is SQL => Boolean(condition));
+  const present = conditions.filter((condition): condition is SQL =>
+    Boolean(condition),
+  );
   return present.length ? and(...present) : undefined;
 }
 
@@ -402,17 +881,24 @@ export function buildDataTableOrder(
   query: DataTableQueryDto,
   config: DataTableConfig,
 ): SQL[] {
-  const sortKey = query.sort ?? config.defaultSort;
+  const rawSort = query.sort?.trim();
+  const sortKey = rawSort || config.defaultSort;
   const hasCustomSort = Object.hasOwn(config.customSort ?? {}, sortKey);
   if (!hasCustomSort && !Object.hasOwn(config.sortable, sortKey)) {
     throw invalid(`Sort "${sortKey}" tidak diizinkan.`, 'sort');
   }
-  const expression: SQLWrapper = hasCustomSort
-    ? config.customSort![sortKey]!
-    : config.sortable[sortKey];
+  const spec = resolveSortSpec(sortKey, config);
   const direction = query.dir ?? config.defaultDir ?? 'asc';
+  const primary = spec.nullable
+    ? direction === 'desc'
+      ? sql`${spec.expression} desc nulls last`
+      : sql`${spec.expression} asc nulls last`
+    : direction === 'desc'
+      ? desc(spec.expression)
+      : asc(spec.expression);
+
   return [
-    direction === 'desc' ? desc(expression) : asc(expression),
+    primary,
     direction === 'desc' ? desc(config.tieBreaker) : asc(config.tieBreaker),
   ];
 }
@@ -422,23 +908,26 @@ export async function runDataTable<T>(options: {
   table: PgTable;
   query: DataTableQueryDto;
   config: DataTableConfig;
+  columns?: SelectedFields;
 }): Promise<DataTableResult<T>> {
-  const { db, table, query, config } = options;
+  const { db, table, query, config, columns } = options;
   const where = buildDataTableWhere(query, config);
   const orderBy = buildDataTableOrder(query, config);
   const page = query.page ?? 1;
   const perPage = query.per_page ?? 10;
   const offset = (page - 1) * perPage;
 
-  const base = db.select().from(table);
+  const base = columns ? db.select(columns).from(table) : db.select().from(table);
   const filtered = where ? base.where(where) : base;
-  const rows = (await filtered.orderBy(...orderBy).limit(perPage).offset(offset)) as T[];
+  const rowsPromise = filtered.orderBy(...orderBy).limit(perPage).offset(offset);
 
   const countBase = db
     .select({ count: sql<number>`count(*)::int` })
     .from(table);
   const countFiltered = where ? countBase.where(where) : countBase;
-  const [{ count = 0 } = { count: 0 }] = await countFiltered;
 
-  return { rows, total: Number(count), page, perPage };
+  const [rows, countRows] = await Promise.all([rowsPromise, countFiltered]);
+  const [{ count = 0 } = { count: 0 }] = countRows;
+
+  return { rows: rows as T[], total: Number(count), page, perPage };
 }
