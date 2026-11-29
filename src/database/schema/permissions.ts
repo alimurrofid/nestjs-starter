@@ -16,7 +16,7 @@ export const permissions = pgTable(
     id: bigint('m_permissions_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
     code: varchar('code', { length: 100 }).notNull(),
     name: varchar('name', { length: 150 }).notNull(),
-    groupName: varchar('group_name', { length: 100 }),
+    groupName: varchar('group_name', { length: 100 }).notNull(),
     description: text('description'),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

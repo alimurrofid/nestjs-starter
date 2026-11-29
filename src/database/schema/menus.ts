@@ -26,10 +26,9 @@ export const menus = pgTable(
       (): AnyPgColumn => menus.id,
       { onDelete: 'restrict' },
     ),
-    permissionId: bigint('permission_id', { mode: 'number' }).references(
-      () => permissions.id,
-      { onDelete: 'restrict' },
-    ),
+    permissionId: bigint('permission_id', { mode: 'number' })
+      .notNull()
+      .references(() => permissions.id, { onDelete: 'restrict' }),
     sortOrder: integer('sort_order').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

@@ -235,7 +235,7 @@ interface MenuSeedNode {
   url: string | null;
   icon: string | null;
   sortOrder: number;
-  permission: string | null;
+  permission: string;
   children?: MenuSeedNode[];
 }
 
@@ -262,7 +262,7 @@ const MENU_DEFS: MenuSeedNode[] = [
     url: null,
     icon: 'Settings',
     sortOrder: 3,
-    permission: null,
+    permission: 'settings.users.view',
     children: [
       {
         code: 'settings.users',
@@ -581,10 +581,10 @@ async function main(): Promise<void> {
         def: MenuSeedNode,
         parentId: number | null,
       ): Promise<number> {
-        const permissionId =
-          'permission' in def && def.permission
-            ? permissionIdByCode.get(def.permission)
-            : undefined;
+        const permissionId = permissionIdByCode.get(def.permission);
+        if (permissionId === undefined) {
+          throw new Error(`Permission ${def.permission} untuk menu ${def.code} tidak ditemukan.`);
+        }
         let menuId = menuIdByCode.get(def.code);
         if (menuId === undefined) {
           const [created] = await db
@@ -595,7 +595,7 @@ async function main(): Promise<void> {
               url: def.url,
               icon: def.icon,
               parentId,
-              permissionId: permissionId ?? null,
+              permissionId,
               sortOrder: def.sortOrder,
               isActive: true,
               createdBy: superAdminId,
@@ -611,7 +611,7 @@ async function main(): Promise<void> {
               url: def.url,
               icon: def.icon,
               parentId,
-              permissionId: permissionId ?? null,
+              permissionId,
               sortOrder: def.sortOrder,
             })
             .where(eq(menus.id, menuId));
