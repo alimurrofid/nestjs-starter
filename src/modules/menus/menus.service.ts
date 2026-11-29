@@ -98,10 +98,7 @@ export class MenusService {
     }
   }
 
-  private async assertPermissionValid(
-    permissionId: number | null | undefined,
-  ): Promise<string | null> {
-    if (permissionId === undefined || permissionId === null) return null;
+  private async assertPermissionValid(permissionId: number): Promise<string> {
     const [perm] = await this.database.db
       .select({
         id: permissions.id,
@@ -126,25 +123,10 @@ export class MenusService {
     return perm.code;
   }
 
-  private async nextSortOrder(parentId: number | null): Promise<number> {
-    const [row] = await this.database.db
-      .select({ max: sql<number>`coalesce(max(${menus.sortOrder}), -1)::int` })
-      .from(menus)
-      .where(
-        parentId === null
-          ? sql`${menus.parentId} is null`
-          : eq(menus.parentId, parentId),
-      );
-    return (row?.max ?? -1) + 1;
-  }
-
   async create(dto: CreateMenuDto, actor: AuthenticatedUser): Promise<MenuNode> {
-    await this.assertParentValid(dto.parent_id ?? null);
-    const permissionCode = await this.assertPermissionValid(
-      dto.permission_id ?? null,
-    );
     const parentId = dto.parent_id ?? null;
-    const sortOrder = dto.sort_order ?? (await this.nextSortOrder(parentId));
+    await this.assertParentValid(parentId);
+    const permissionCode = await this.assertPermissionValid(dto.permission_id);
     try {
       const [row] = await this.database.db
         .insert(menus)
@@ -154,8 +136,8 @@ export class MenusService {
           url: trimNullable(dto.url) ?? null,
           icon: trimNullable(dto.icon) ?? null,
           parentId,
-          permissionId: dto.permission_id ?? null,
-          sortOrder,
+          permissionId: dto.permission_id,
+          sortOrder: dto.sort_order,
           isActive: dto.is_active ?? true,
           createdBy: actor.id,
           updatedBy: actor.id,

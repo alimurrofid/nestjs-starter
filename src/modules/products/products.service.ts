@@ -89,9 +89,9 @@ export class ProductsService {
         .values({
           code: dto.code,
           name: dto.name,
-          brand: trimNullable(dto.brand) ?? null,
-          category: trimNullable(dto.category) ?? null,
-          unit: trimNullable(dto.unit) ?? null,
+          brand: dto.brand,
+          category: dto.category,
+          unit: dto.unit,
           description: trimNullable(dto.description) ?? null,
           price: String(dto.price),
           stock: dto.stock,
@@ -143,11 +143,9 @@ export class ProductsService {
     };
     if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.brand !== undefined) updates.brand = trimNullable(dto.brand) ?? null;
-    if (dto.category !== undefined) {
-      updates.category = trimNullable(dto.category) ?? null;
-    }
-    if (dto.unit !== undefined) updates.unit = trimNullable(dto.unit) ?? null;
+    if (dto.brand !== undefined) updates.brand = dto.brand;
+    if (dto.category !== undefined) updates.category = dto.category;
+    if (dto.unit !== undefined) updates.unit = dto.unit;
     if (dto.description !== undefined) {
       updates.description = trimNullable(dto.description) ?? null;
     }

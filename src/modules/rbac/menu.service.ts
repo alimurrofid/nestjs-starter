@@ -19,7 +19,7 @@ interface RawMenuTreeRow extends Record<string, unknown> {
   icon: string | null;
   parent_id: number | string | null;
   sort_order: number;
-  permission_id: number | string | null;
+  permission_id: number | string;
   permission_code: string | null;
   permission_is_active?: boolean | null;
   is_active: boolean;
@@ -34,8 +34,7 @@ function toMenuTreeRow(row: RawMenuTreeRow): MenuTreeRow {
     icon: row.icon,
     parentId: row.parent_id === null ? null : Number(row.parent_id),
     sortOrder: row.sort_order,
-    permissionId:
-      row.permission_id === null ? null : Number(row.permission_id),
+    permissionId: Number(row.permission_id),
     permissionCode: row.permission_code,
     permissionIsActive: row.permission_is_active ?? true,
     isActive: row.is_active,
@@ -185,10 +184,7 @@ export class MenuService {
     const allowedPermissionIds = new Set(effective.permissionIds);
     const allowedMenuIds = new Set<number>();
     for (const row of rows) {
-      if (
-        row.permissionId === null ||
-        (row.permissionIsActive && allowedPermissionIds.has(row.permissionId))
-      ) {
+      if (row.permissionIsActive && allowedPermissionIds.has(row.permissionId)) {
         allowedMenuIds.add(row.id);
       }
     }

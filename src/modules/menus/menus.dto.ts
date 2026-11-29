@@ -30,8 +30,8 @@ export const CreateMenuSchema = z.strictObject({
   url: trimmedPattern(1, 255, /^\//, 'URL harus diawali dengan /.').nullish(),
   icon: trimmedString(1, 50).nullish(),
   parent_id: pgIntId().nullish(),
-  permission_id: pgIntId().nullish(),
-  sort_order: pgInt4(0).optional(),
+  permission_id: pgIntId(),
+  sort_order: pgInt4(0),
   is_active: z.boolean().optional(),
 });
 

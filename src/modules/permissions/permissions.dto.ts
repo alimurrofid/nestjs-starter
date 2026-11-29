@@ -12,7 +12,7 @@ export const CreatePermissionSchema = z.strictObject({
     'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
   ),
   name: trimmedString(1, 150),
-  group_name: trimmedString(1, 100).nullish(),
+  group_name: trimmedString(1, 100),
   description: trimmedString(1, 2000).nullish(),
   is_active: z.boolean().optional(),
 });

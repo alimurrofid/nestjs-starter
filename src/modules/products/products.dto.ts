@@ -16,9 +16,9 @@ const priceSchema = z
 export const CreateProductSchema = z.strictObject({
   code: trimmedString(1, 50),
   name: trimmedString(1, 150),
-  brand: trimmedString(1, 100).nullish(),
-  category: trimmedString(1, 100).nullish(),
-  unit: trimmedString(1, 30).nullish(),
+  brand: trimmedString(1, 100),
+  category: trimmedString(1, 100),
+  unit: trimmedString(1, 30),
   description: trimmedString(1, 5000).nullish(),
   price: priceSchema,
   stock: pgInt4(0),

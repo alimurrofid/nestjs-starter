@@ -9,7 +9,7 @@ export interface MenuNode {
   icon: string | null;
   parent_id: number | null;
   sort_order: number;
-  permission_id: number | null;
+  permission_id: number;
   permission_code: string | null;
   is_active: boolean;
   children: MenuNode[];
@@ -24,7 +24,7 @@ export const MenuNodeSchema: z.ZodType<MenuNode> = z
     icon: z.string().nullable().meta({ example: 'LayoutDashboard' }),
     parent_id: z.number().int().nullable().meta({ example: null }),
     sort_order: z.number().int().meta({ example: 1 }),
-    permission_id: z.number().int().nullable().meta({ example: 1 }),
+    permission_id: z.number().int().meta({ example: 1 }),
     permission_code: z.string().nullable().meta({ example: 'dashboard.view' }),
     is_active: z.boolean().meta({ example: true }),
     get children() {
@@ -41,7 +41,7 @@ export interface MenuTreeRow {
   icon: string | null;
   parentId: number | null;
   sortOrder: number;
-  permissionId: number | null;
+  permissionId: number;
   permissionCode: string | null;
   permissionIsActive: boolean;
   isActive: boolean;

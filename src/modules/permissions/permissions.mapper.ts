@@ -7,7 +7,7 @@ export const PermissionSchema = z
     m_permissions_id: z.number().int().meta({ example: 1 }),
     code: z.string().meta({ example: 'dashboard.view' }),
     name: z.string().meta({ example: 'Melihat dashboard' }),
-    group_name: z.string().nullable().meta({ example: 'dashboard' }),
+    group_name: z.string().meta({ example: 'dashboard' }),
     description: z.string().nullable().meta({ example: 'Akses halaman dashboard' }),
     is_active: z.boolean().meta({ example: true }),
     roles_count: z.number().int().meta({ example: 3 }),

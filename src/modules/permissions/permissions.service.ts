@@ -84,11 +84,6 @@ const TABLE_CONFIG: DataTableConfig = {
   tieBreaker: permissions.id,
 };
 
-function deriveGroupName(code: string): string {
-  const segments = code.split('.');
-  return segments.length > 1 ? segments.slice(0, -1).join('.') : code;
-}
-
 @Injectable()
 export class PermissionsService {
   constructor(
@@ -154,7 +149,6 @@ export class PermissionsService {
   }
 
   async create(dto: CreatePermissionDto, actor: AuthenticatedUser): Promise<PermissionResponse> {
-    const groupName = trimNullable(dto.group_name) ?? deriveGroupName(dto.code);
     let row: PermissionRow;
     try {
       [row] = await this.database.db
@@ -162,7 +156,7 @@ export class PermissionsService {
         .values({
           code: dto.code,
           name: dto.name,
-          groupName,
+          groupName: dto.group_name,
           description: trimNullable(dto.description) ?? null,
           isActive: dto.is_active ?? true,
           createdBy: actor.id,
@@ -206,17 +200,9 @@ export class PermissionsService {
     }
 
     const updates: Partial<typeof permissions.$inferInsert> = { updatedBy: actor.id };
-    if (dto.code !== undefined) {
-      updates.code = dto.code;
-      updates.groupName =
-        dto.group_name !== undefined
-          ? (trimNullable(dto.group_name) ?? null)
-          : deriveGroupName(dto.code);
-    }
+    if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.group_name !== undefined && dto.code === undefined) {
-      updates.groupName = trimNullable(dto.group_name) ?? null;
-    }
+    if (dto.group_name !== undefined) updates.groupName = dto.group_name;
     if (dto.description !== undefined) {
       updates.description = trimNullable(dto.description) ?? null;
     }
