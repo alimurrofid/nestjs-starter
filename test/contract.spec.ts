@@ -282,6 +282,26 @@ describe('OpenAPI contract', () => {
     expect(schemas.CreateProductDto?.properties?.price?.maximum).toBe(
       9_999_999_999_999.99,
     );
+    expect(schemas.CreateProductDto?.required).toEqual(
+      expect.arrayContaining(['code', 'name', 'brand', 'category', 'unit', 'price', 'stock']),
+    );
+    expect(acceptsNull(schemas.CreateProductDto?.properties?.brand)).toBe(false);
+    expect(acceptsNull(schemas.CreateProductDto?.properties?.category)).toBe(false);
+    expect(acceptsNull(schemas.CreateProductDto?.properties?.unit)).toBe(false);
+    expect(acceptsNull(schemas.CreateProductDto?.properties?.description)).toBe(true);
+
+    expect(schemas.CreatePermissionDto?.required).toEqual(
+      expect.arrayContaining(['code', 'name', 'group_name']),
+    );
+    expect(acceptsNull(schemas.CreatePermissionDto?.properties?.group_name)).toBe(false);
+    expect(acceptsNull(schemas.CreatePermissionDto?.properties?.description)).toBe(true);
+
+    expect(schemas.CreateMenuDto?.required).toEqual(
+      expect.arrayContaining(['code', 'name', 'permission_id', 'sort_order']),
+    );
+    expect(acceptsNull(schemas.CreateMenuDto?.properties?.parent_id)).toBe(true);
+    expect(acceptsNull(schemas.CreateMenuDto?.properties?.permission_id)).toBe(false);
+    expect(acceptsNull(schemas.CreateMenuDto?.properties?.sort_order)).toBe(false);
 
     const reorderItems = schemas.ReorderMenusDto?.properties?.items;
     expect(reorderItems?.uniqueItems).toBe(true);

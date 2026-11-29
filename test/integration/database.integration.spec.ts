@@ -56,10 +56,10 @@ async function insertUser(username: string): Promise<number> {
   return Number(result.rows[0]!.id);
 }
 
-async function insertPermission(code: string): Promise<number> {
+async function insertPermission(code: string, groupName = 'test'): Promise<number> {
   const result = await db.execute<IdRow>(sql`
-    insert into m_permissions (code, name)
-    values (${code}, ${code})
+    insert into m_permissions (code, name, group_name)
+    values (${code}, ${code}, ${groupName})
     returning m_permissions_id as id
   `);
   return Number(result.rows[0]!.id);
@@ -79,10 +79,15 @@ async function insertMenu(input: {
   name?: string;
   url?: string | null;
   parentId?: number | null;
-  permissionId?: number | null;
+  permissionId?: number;
   sortOrder?: number;
   isActive?: boolean;
 }): Promise<number> {
+  const permissionId =
+    input.permissionId ??
+    (await insertPermission(
+      `menu.perm.${input.code}.${Date.now()}.${Math.round(Math.random() * 1_000_000)}`,
+    ));
   const result = await db.execute<IdRow>(sql`
     insert into m_menus (code, name, url, parent_id, permission_id, sort_order, is_active)
     values (
@@ -90,7 +95,7 @@ async function insertMenu(input: {
       ${input.name ?? input.code},
       ${input.url ?? null},
       ${input.parentId ?? null},
-      ${input.permissionId ?? null},
+      ${permissionId},
       ${input.sortOrder ?? 0},
       ${input.isActive ?? true}
     )

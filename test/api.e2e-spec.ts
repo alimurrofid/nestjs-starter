@@ -50,12 +50,19 @@ describe('API CRUD (e2e)', () => {
   describe('products', () => {
     let productId = 0;
     const code = `prd-${RUN}`;
+    const baseProduct = {
+      brand: 'Indofood',
+      category: 'Makanan Instan',
+      unit: 'pcs',
+      price: 12500,
+      stock: 10,
+    };
 
     it('creates a product', async () => {
       const res = await agent
         .post('/api/v1/products')
         .set(headers(csrfToken))
-        .send({ code, name: `Produk ${RUN}`, price: 12500, stock: 10 })
+        .send({ code, name: `Produk ${RUN}`, ...baseProduct })
         .expect(201);
       expect(res.body.data.code).toBe(code);
       expect(res.body.data.updated_at).toBeNull();
@@ -72,6 +79,9 @@ describe('API CRUD (e2e)', () => {
         .send({
           code: `prd-audit-${RUN}`,
           name: `Audit ${RUN}`,
+          brand: 'Indofood',
+          category: 'Makanan Instan',
+          unit: 'pcs',
           price: 1,
           stock: 1,
         })
@@ -114,7 +124,7 @@ describe('API CRUD (e2e)', () => {
       const res = await agent
         .post('/api/v1/products')
         .set(headers(csrfToken))
-        .send({ code, name: 'Duplikat', price: 1, stock: 1 })
+        .send({ code, name: 'Duplikat', ...baseProduct, price: 1, stock: 1 })
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
     });
@@ -135,26 +145,34 @@ describe('API CRUD (e2e)', () => {
       const update = await agent
         .patch(`/api/v1/products/${productId}`)
         .set(headers(csrfToken))
-        .send({ name: `Produk Updated ${RUN}`, price: 15000, brand: null })
+        .send({ name: `Produk Updated ${RUN}`, price: 15000, brand: 'Mayora' })
         .expect(200);
       expect(update.body.data.name).toBe(`Produk Updated ${RUN}`);
       expect(update.body.data.price).toBe(15000);
       expect(update.body.data.updated_at).toEqual(expect.any(String));
-      expect(update.body.data.brand).toBeNull();
+      expect(update.body.data.brand).toBe('Mayora');
     });
 
     it('rejects null for required product fields and invalid price values', async () => {
-      const nullName = await agent
-        .patch(`/api/v1/products/${productId}`)
-        .set(headers(csrfToken))
-        .send({ name: null })
-        .expect(422);
-      expect(nullName.body.code).toBe('VALIDATION_ERROR');
+      for (const payload of [
+        { name: null },
+        { brand: null },
+        { category: null },
+        { unit: null },
+      ]) {
+        const res = await agent
+          .patch(`/api/v1/products/${productId}`)
+          .set(headers(csrfToken))
+          .send(payload)
+          .expect(422);
+        expect(res.body.code).toBe('VALIDATION_ERROR');
+      }
 
       const nullPrice = await agent
         .post('/api/v1/products')
         .set(headers(csrfToken))
         .send({
+          ...baseProduct,
           code: `prd-null-${RUN}`,
           name: 'Null price',
           price: null,
@@ -167,6 +185,7 @@ describe('API CRUD (e2e)', () => {
         .post('/api/v1/products')
         .set(headers(csrfToken))
         .send({
+          ...baseProduct,
           code: `prd-dec-${RUN}`,
           name: 'Too many decimals',
           price: 1.999,
@@ -178,6 +197,7 @@ describe('API CRUD (e2e)', () => {
         .post('/api/v1/products')
         .set(headers(csrfToken))
         .send({
+          ...baseProduct,
           code: `prd-max-${RUN}`,
           name: 'Price overflow',
           price: 10_000_000_000_000,
@@ -190,6 +210,7 @@ describe('API CRUD (e2e)', () => {
         .post('/api/v1/products')
         .set(headers(csrfToken))
         .send({
+          ...baseProduct,
           code: `prd-stock-${RUN}`,
           name: 'Stock overflow',
           price: 1,
@@ -198,15 +219,12 @@ describe('API CRUD (e2e)', () => {
         .expect(422);
     });
 
-    it('accepts null for nullable product fields', async () => {
+    it('accepts null only for nullable description field', async () => {
       const res = await agent
         .patch(`/api/v1/products/${productId}`)
         .set(headers(csrfToken))
-        .send({ brand: null, category: null, unit: null, description: null })
+        .send({ description: null })
         .expect(200);
-      expect(res.body.data.brand).toBeNull();
-      expect(res.body.data.category).toBeNull();
-      expect(res.body.data.unit).toBeNull();
       expect(res.body.data.description).toBeNull();
     });
 
@@ -251,6 +269,7 @@ describe('API CRUD (e2e)', () => {
         .post('/api/v1/products')
         .set(headers(csrfToken))
         .send({
+          ...baseProduct,
           code: `prd-bulk-${RUN}`,
           name: `Bulk ${RUN}`,
           price: 1,
@@ -469,8 +488,12 @@ describe('API CRUD (e2e)', () => {
       ).toBe(true);
     });
 
-    it('rejects null required permission fields and accepts nullable metadata', async () => {
-      for (const payload of [{ name: null }, { is_active: null }]) {
+    it('rejects null required permission fields and accepts nullable description', async () => {
+      for (const payload of [
+        { name: null },
+        { group_name: null },
+        { is_active: null },
+      ]) {
         const invalid = await agent
           .patch(`/api/v1/permissions/${permissionId}`)
           .set(headers(csrfToken))
@@ -482,9 +505,8 @@ describe('API CRUD (e2e)', () => {
       const metadata = await agent
         .patch(`/api/v1/permissions/${permissionId}`)
         .set(headers(csrfToken))
-        .send({ group_name: null, description: null })
+        .send({ description: null })
         .expect(200);
-      expect(metadata.body.data.group_name).toBeNull();
       expect(metadata.body.data.description).toBeNull();
     });
 
@@ -633,12 +655,29 @@ describe('API CRUD (e2e)', () => {
     });
 
     it('creates parent and children, updates, reorders, deletes subtree', async () => {
+      const permRes = await agent
+        .get('/api/v1/permissions?search=dashboard.view')
+        .expect(200);
+      const permissionId = permRes.body.data[0].m_permissions_id as number;
+
+      const missingRequired = await agent
+        .post('/api/v1/menus')
+        .set(headers(csrfToken))
+        .send({
+          code: `menu-invalid-${RUN}`,
+          name: `Menu Invalid ${RUN}`,
+        })
+        .expect(422);
+      expect(missingRequired.body.code).toBe('VALIDATION_ERROR');
+
       const parent = await agent
         .post('/api/v1/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-p-${RUN}`,
           name: `Menu Parent ${RUN}`,
+          parent_id: null,
+          permission_id: permissionId,
           sort_order: 900,
         })
         .expect(201);
@@ -652,6 +691,7 @@ describe('API CRUD (e2e)', () => {
             code: `menu-c${index}-${RUN}`,
             name: `${name} ${RUN}`,
             parent_id: parentId,
+            permission_id: permissionId,
             sort_order: index,
           })
           .expect(201);
@@ -665,7 +705,11 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
       expect(update.body.data.name).toBe(`Child A Updated ${RUN}`);
 
-      for (const payload of [{ name: null }, { sort_order: null }]) {
+      for (const payload of [
+        { name: null },
+        { permission_id: null },
+        { sort_order: null },
+      ]) {
         const invalid = await agent
           .patch(`/api/v1/menus/${childIds[0]}`)
           .set(headers(csrfToken))
@@ -778,10 +822,20 @@ describe('API CRUD (e2e)', () => {
     });
 
     it('rejects menu cycle (422)', async () => {
+      const permRes = await agent
+        .get('/api/v1/permissions?search=dashboard.view')
+        .expect(200);
+      const permissionId = permRes.body.data[0].m_permissions_id as number;
+
       const a = await agent
         .post('/api/v1/menus')
         .set(headers(csrfToken))
-        .send({ code: `menu-a-${RUN}`, name: `Menu A ${RUN}` })
+        .send({
+          code: `menu-a-${RUN}`,
+          name: `Menu A ${RUN}`,
+          permission_id: permissionId,
+          sort_order: 901,
+        })
         .expect(201);
       const b = await agent
         .post('/api/v1/menus')
@@ -790,6 +844,8 @@ describe('API CRUD (e2e)', () => {
           code: `menu-b-${RUN}`,
           name: `Menu B ${RUN}`,
           parent_id: a.body.data.m_menus_id,
+          permission_id: permissionId,
+          sort_order: 0,
         })
         .expect(201);
 
@@ -860,10 +916,20 @@ describe('API CRUD (e2e)', () => {
 
   describe('security and query regressions', () => {
     it('prunes inactive menus when include_inactive=false', async () => {
+      const permRes = await agent
+        .get('/api/v1/permissions?search=dashboard.view')
+        .expect(200);
+      const permissionId = permRes.body.data[0].m_permissions_id as number;
+
       const parent = await agent
         .post('/api/v1/menus')
         .set(headers(csrfToken))
-        .send({ code: `menu-vis-p-${RUN}`, name: `Visible Parent ${RUN}` })
+        .send({
+          code: `menu-vis-p-${RUN}`,
+          name: `Visible Parent ${RUN}`,
+          permission_id: permissionId,
+          sort_order: 902,
+        })
         .expect(201);
       const parentId = parent.body.data.m_menus_id as number;
       await agent
@@ -874,6 +940,8 @@ describe('API CRUD (e2e)', () => {
           name: `Hidden Child ${RUN}`,
           url: `/hidden-${RUN}`,
           parent_id: parentId,
+          permission_id: permissionId,
+          sort_order: 0,
           is_active: false,
         })
         .expect(201);

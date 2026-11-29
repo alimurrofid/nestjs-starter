@@ -28,7 +28,15 @@ describe('createValidationPipe (Zod)', () => {
     };
 
     const parsed = pipe.transform(
-      { code: '  SKU-1  ', name: '  Indomie  ', price: 3500, stock: 10 },
+      {
+        code: '  SKU-1  ',
+        name: '  Indomie  ',
+        brand: '  Indofood  ',
+        category: '  Makanan Instan  ',
+        unit: '  pcs  ',
+        price: 3500,
+        stock: 10,
+      },
       metadata,
     ) as CreateProductDto;
 
@@ -37,7 +45,15 @@ describe('createValidationPipe (Zod)', () => {
 
     const whitespaceOnly = expectValidationException(() =>
       pipe.transform(
-        { code: '   ', name: 'Indomie', price: 3500, stock: 10 },
+        {
+          code: '   ',
+          name: 'Indomie',
+          brand: 'Indofood',
+          category: 'Makanan Instan',
+          unit: 'pcs',
+          price: 3500,
+          stock: 10,
+        },
         metadata,
       ),
     );
@@ -60,8 +76,13 @@ describe('createValidationPipe (Zod)', () => {
     );
     expect(nullRequired.errors).toHaveProperty('name');
 
-    const validNull = pipe.transform({ brand: null }, updateMeta) as UpdateProductDto;
-    expect(validNull.brand).toBeNull();
+    const nullBrand = expectValidationException(() =>
+      pipe.transform({ brand: null }, updateMeta),
+    );
+    expect(nullBrand.errors).toHaveProperty('brand');
+
+    const validNull = pipe.transform({ description: null }, updateMeta) as UpdateProductDto;
+    expect(validNull.description).toBeNull();
   });
 
   it('formats nested array paths and custom refine messages', () => {

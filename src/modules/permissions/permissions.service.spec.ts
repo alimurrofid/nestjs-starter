@@ -62,7 +62,7 @@ describe('PermissionsService', () => {
     );
 
     const result = await service.create(
-      { code: 'reports.export', name: 'Export Reports' },
+      { code: 'reports.export', name: 'Export Reports', group_name: 'reports' },
       actor,
     );
 
