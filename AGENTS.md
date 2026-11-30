@@ -35,7 +35,7 @@ Do not change API behavior without updating `contract/openapi.json`.
 - `nestjs-zod` + Zod 4 for DTOs, response schemas, env, and filter JSON.
 - `@nestjs/swagger` for OpenAPI 3.1.
 - Argon2id for passwords.
-- Vitest 4, Supertest, Testcontainers for PostgreSQL.
+- Vitest 5, Supertest, Testcontainers for PostgreSQL.
 
 NestJS docs index: https://docs.nestjs.com/llms.txt
 

@@ -42,15 +42,15 @@ It provides cookie-based authentication with CSRF protection, server-enforced RB
 | Auth & Security | JWT, Argon2id, Helmet, Throttler, CSRF |
 | Validation | Zod 4, `nestjs-zod` |
 | API Docs | `@nestjs/swagger` + `nestjs-zod` (OpenAPI 3.1) |
-| Testing | Vitest 4, Supertest, Testcontainers, Schemathesis |
-| Tooling | Oxlint, Prettier, pnpm 11 |
+| Testing | Vitest 5, Supertest, Testcontainers, Schemathesis |
+| Tooling | Oxlint, Prettier, pnpm 12 |
 
 ## Getting started
 
 ### Prerequisites
 
 - Node.js `>= 22`
-- pnpm `>= 11`
+- pnpm `>= 12`
 - PostgreSQL `16` or `17`
 - Docker (optional, for `docker compose` and Testcontainers integration tests)
 
