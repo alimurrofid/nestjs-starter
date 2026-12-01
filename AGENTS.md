@@ -30,7 +30,7 @@ Do not change API behavior without updating `contract/openapi.json`.
 ## Stack and runtime
 
 - NestJS 12, Node.js 22+, TypeScript 6, `NodeNext`.
-- PostgreSQL 16/17.
+- PostgreSQL 16.
 - Drizzle ORM + Drizzle Kit.
 - `nestjs-zod` + Zod 4 for DTOs, response schemas, env, and filter JSON.
 - `@nestjs/swagger` for OpenAPI 3.1.

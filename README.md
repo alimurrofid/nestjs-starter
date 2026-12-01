@@ -35,15 +35,15 @@ It provides cookie-based authentication with CSRF protection, server-enforced RB
 
 ## Tech stack
 
-| Area | Technology |
-| --- | --- |
-| Framework | NestJS 12 (ESM), TypeScript 6 (`NodeNext`) |
-| Database | PostgreSQL 16/17, Drizzle ORM, Drizzle Kit |
-| Auth & Security | JWT, Argon2id, Helmet, Throttler, CSRF |
-| Validation | Zod 4, `nestjs-zod` |
-| API Docs | `@nestjs/swagger` + `nestjs-zod` (OpenAPI 3.1) |
-| Testing | Vitest 5, Supertest, Testcontainers, Schemathesis |
-| Tooling | Oxlint, Prettier, pnpm 12 |
+| Area            | Technology                                        |
+| --------------- | ------------------------------------------------- |
+| Framework       | NestJS 12 (ESM), TypeScript 6 (`NodeNext`)        |
+| Database        | PostgreSQL 16, Drizzle ORM, Drizzle Kit           |
+| Auth & Security | JWT, Argon2id, Helmet, Throttler, CSRF            |
+| Validation      | Zod 4, `nestjs-zod`                               |
+| API Docs        | `@nestjs/swagger` + `nestjs-zod` (OpenAPI 3.1)    |
+| Testing         | Vitest 5, Supertest, Testcontainers, Schemathesis |
+| Tooling         | Oxlint, Prettier, pnpm 12                         |
 
 ## Getting started
 
@@ -93,21 +93,21 @@ pnpm start:dev
 
 Update `.env` as needed:
 
-| Variable | Default (local) | Description |
-| --- | --- | --- |
-| `NODE_ENV` | `development` | Application environment |
-| `PORT` | `3000` | HTTP server port |
-| `CORS_ORIGINS` | `http://localhost:5173` | Comma-separated CORS allowlist |
-| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string |
-| `DATABASE_SSL` | `false` | Set `true` when SSL is required |
-| `JWT_ACCESS_SECRET` | — | Minimum 32 bytes; generate randomly |
-| `CSRF_SECRET` | — | Minimum 32 bytes; generate randomly |
-| `ACCESS_TOKEN_TTL` | `15m` | Access token lifetime |
-| `REFRESH_TOKEN_TTL` | `7d` | Refresh token lifetime |
-| `COOKIE_SECURE` | `false` | Set `true` in production / HTTPS |
-| `COOKIE_SAME_SITE` | `lax` | Use `none` with HTTPS for cross-site cookies |
-| `AUDIT_LOG_DIR` | `storage/logs` | Directory for daily audit logs |
-| `AUDIT_LOG_RETENTION_DAYS` | `14` | Retention days for audit log files |
+| Variable                   | Default (local)                                                | Description                                  |
+| -------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
+| `NODE_ENV`                 | `development`                                                  | Application environment                      |
+| `PORT`                     | `3000`                                                         | HTTP server port                             |
+| `CORS_ORIGINS`             | `http://localhost:5173`                                        | Comma-separated CORS allowlist               |
+| `DATABASE_URL`             | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                 |
+| `DATABASE_SSL`             | `false`                                                        | Set `true` when SSL is required              |
+| `JWT_ACCESS_SECRET`        | —                                                              | Minimum 32 bytes; generate randomly          |
+| `CSRF_SECRET`              | —                                                              | Minimum 32 bytes; generate randomly          |
+| `ACCESS_TOKEN_TTL`         | `15m`                                                          | Access token lifetime                        |
+| `REFRESH_TOKEN_TTL`        | `7d`                                                           | Refresh token lifetime                       |
+| `COOKIE_SECURE`            | `false`                                                        | Set `true` in production / HTTPS             |
+| `COOKIE_SAME_SITE`         | `lax`                                                          | Use `none` with HTTPS for cross-site cookies |
+| `AUDIT_LOG_DIR`            | `storage/logs`                                                 | Directory for daily audit logs               |
+| `AUDIT_LOG_RETENTION_DAYS` | `14`                                                           | Retention days for audit log files           |
 
 Generate random secrets:
 
@@ -119,19 +119,19 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 ### App & testing scripts
 
-| Command | Description |
-| --- | --- |
-| `pnpm start:dev` | Start in watch mode |
-| `pnpm start` | Start without watch |
-| `pnpm start:prod` | Run production build (`dist/main`) |
-| `pnpm build` | Build application to `dist/` |
-| `pnpm typecheck` | Run TypeScript type check |
-| `pnpm lint` | Run Oxlint |
-| `pnpm format` | Format `src/` and `test/` with Prettier |
-| `pnpm test` | Run unit tests (Vitest) |
-| `pnpm test:watch` | Run unit tests in watch mode |
-| `pnpm test:cov` | Run tests with coverage |
-| `pnpm test:e2e` | Run Supertest E2E tests |
+| Command                 | Description                                       |
+| ----------------------- | ------------------------------------------------- |
+| `pnpm start:dev`        | Start in watch mode                               |
+| `pnpm start`            | Start without watch                               |
+| `pnpm start:prod`       | Run production build (`dist/main`)                |
+| `pnpm build`            | Build application to `dist/`                      |
+| `pnpm typecheck`        | Run TypeScript type check                         |
+| `pnpm lint`             | Run Oxlint                                        |
+| `pnpm format`           | Format `src/` and `test/` with Prettier           |
+| `pnpm test`             | Run unit tests (Vitest)                           |
+| `pnpm test:watch`       | Run unit tests in watch mode                      |
+| `pnpm test:cov`         | Run tests with coverage                           |
+| `pnpm test:e2e`         | Run Supertest E2E tests                           |
 | `pnpm test:integration` | Run PostgreSQL integration tests (Testcontainers) |
 
 To run integration tests without Docker, point `TEST_DATABASE_URL` to an empty PostgreSQL database:
@@ -142,18 +142,18 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_i
 
 ### Database & contract scripts
 
-| Command | Description |
-| --- | --- |
-| `pnpm db:generate` | Generate Drizzle migration from schema changes |
-| `pnpm db:migrate` | Run pending migrations |
-| `pnpm db:migrate:fresh` | Destructive: drop `public` + `drizzle` schemas and re-migrate |
-| `pnpm db:migrate:fresh:seed` | Destructive: fresh migrate followed by seed |
-| `pnpm db:migrate:prod` | Run migrations from compiled `dist/scripts/migrate.js` |
-| `pnpm db:seed` | Seed permissions, roles, users, menus, and products |
-| `pnpm openapi:export` | Build and export `contract/openapi.json` |
-| `pnpm openapi:lint` | Validate OpenAPI 3.1 artifact |
-| `pnpm contract:test` | Run static contract tests against `openapi.json` |
-| `pnpm contract:schemathesis` | Run Schemathesis against live API (requires Docker) |
+| Command                      | Description                                                   |
+| ---------------------------- | ------------------------------------------------------------- |
+| `pnpm db:generate`           | Generate Drizzle migration from schema changes                |
+| `pnpm db:migrate`            | Run pending migrations                                        |
+| `pnpm db:migrate:fresh`      | Destructive: drop `public` + `drizzle` schemas and re-migrate |
+| `pnpm db:migrate:fresh:seed` | Destructive: fresh migrate followed by seed                   |
+| `pnpm db:migrate:prod`       | Run migrations from compiled `dist/scripts/migrate.js`        |
+| `pnpm db:seed`               | Seed permissions, roles, users, menus, and products           |
+| `pnpm openapi:export`        | Build and export `contract/openapi.json`                      |
+| `pnpm openapi:lint`          | Validate OpenAPI 3.1 artifact                                 |
+| `pnpm contract:test`         | Run static contract tests against `openapi.json`              |
+| `pnpm contract:schemathesis` | Run Schemathesis against live API (requires Docker)           |
 
 ### Docker
 
