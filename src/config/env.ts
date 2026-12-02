@@ -9,6 +9,32 @@ import {
 const DEV_JWT_SECRET = 'dev-only-access-secret-change-me-000000';
 const DEV_CSRF_SECRET = 'dev-only-csrf-secret-change-me-00000000';
 
+function isWeakPlaceholderSecret(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  return (
+    /^0+$/.test(value) ||
+    new Set(value).size < 12 ||
+    normalized.includes('change-me') ||
+    normalized.includes('changeme') ||
+    normalized.includes('dev-only') ||
+    normalized === 'password' ||
+    normalized === 'secret' ||
+    normalized === 'example'
+  );
+}
+
+function isLocalOrDefaultUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      ['localhost', '127.0.0.1', '::1'].includes(url.hostname) ||
+      (url.username === 'postgres' && url.password === 'postgres')
+    );
+  } catch {
+    return true;
+  }
+}
+
 const envSchema = databaseEnvSchema
   .extend({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -48,35 +74,58 @@ const envSchema = databaseEnvSchema
 
     if (value.NODE_ENV !== 'production') return;
 
-    const requireOverride = (
-      key: 'JWT_ACCESS_SECRET' | 'CSRF_SECRET' | 'DATABASE_URL',
-      devValue: string,
-      hint: string,
-    ): void => {
-      if (value[key] === devValue) {
+    for (const key of ['JWT_ACCESS_SECRET', 'CSRF_SECRET'] as const) {
+      const devSecret =
+        key === 'JWT_ACCESS_SECRET' ? DEV_JWT_SECRET : DEV_CSRF_SECRET;
+      if (value[key] === devSecret) {
         ctx.addIssue({
           code: 'custom',
           path: [key],
-          message: `${key} wajib diisi untuk production. ${hint}`,
+          message: `${key} wajib diisi untuk production. Gunakan secret acak minimal 32 karakter.`,
+        });
+      } else if (isWeakPlaceholderSecret(value[key])) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [key],
+          message: `${key} masih memakai nilai placeholder atau entropy terlalu rendah.`,
         });
       }
-    };
+    }
 
-    requireOverride(
-      'JWT_ACCESS_SECRET',
-      DEV_JWT_SECRET,
-      'Gunakan secret acak minimal 32 karakter.',
-    );
-    requireOverride(
-      'CSRF_SECRET',
-      DEV_CSRF_SECRET,
-      'Gunakan secret acak minimal 32 karakter.',
-    );
-    requireOverride(
-      'DATABASE_URL',
-      DEV_DATABASE_URL,
-      'Arahkan ke database production.',
-    );
+    if (value.JWT_ACCESS_SECRET === value.CSRF_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CSRF_SECRET'],
+        message: 'CSRF_SECRET harus berbeda dari JWT_ACCESS_SECRET.',
+      });
+    }
+
+    if (
+      value.DATABASE_URL === DEV_DATABASE_URL ||
+      isLocalOrDefaultUrl(value.DATABASE_URL)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message:
+          'DATABASE_URL production tidak boleh menunjuk ke database lokal/default.',
+      });
+    }
+
+    if (!value.DATABASE_SSL) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_SSL'],
+        message: 'DATABASE_SSL wajib true untuk production.',
+      });
+    }
+    if (!value.DATABASE_SSL_REJECT_UNAUTHORIZED) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_SSL_REJECT_UNAUTHORIZED'],
+        message: 'Verifikasi sertifikat database wajib aktif untuk production.',
+      });
+    }
 
     if (!value.COOKIE_SECURE) {
       ctx.addIssue({
@@ -84,6 +133,20 @@ const envSchema = databaseEnvSchema
         path: ['COOKIE_SECURE'],
         message: 'COOKIE_SECURE wajib true untuk production.',
       });
+    }
+
+    const origins = value.CORS_ORIGINS.split(',')
+      .map((item) => item.trim())
+      .filter(Boolean);
+    for (const origin of origins) {
+      if (isLocalOrDefaultUrl(origin)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGINS'],
+          message: 'CORS_ORIGINS production tidak boleh berisi origin lokal.',
+        });
+        break;
+      }
     }
   });
 

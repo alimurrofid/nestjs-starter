@@ -10,21 +10,27 @@ import { databaseEnv } from '../config/database-env.js';
  * DESTRUCTIVE development helper.
  *
  * Drops the application schemas, recreates them, and replays every migration.
- * Refuses to run against production unless ALLOW_DB_RESET=true is set.
+ * Refuses to run against production or a non-local database unless
+ * ALLOW_DB_RESET=true is set.
  */
 async function main(): Promise<void> {
+  const isLocalDatabase = ['localhost', '127.0.0.1', '::1'].includes(
+    new URL(databaseEnv.DATABASE_URL).hostname,
+  );
   if (
-    databaseEnv.NODE_ENV === 'production' &&
+    (databaseEnv.NODE_ENV === 'production' || !isLocalDatabase) &&
     process.env.ALLOW_DB_RESET !== 'true'
   ) {
     throw new Error(
-      'Refusing to reset a production database. Set ALLOW_DB_RESET=true only if this is intentional.',
+      'Refusing to reset a non-local or production database. Set ALLOW_DB_RESET=true only if this is intentional.',
     );
   }
 
   const pool = new Pool({
     connectionString: databaseEnv.DATABASE_URL,
-    ssl: databaseEnv.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
+    ssl: databaseEnv.DATABASE_SSL
+      ? { rejectUnauthorized: databaseEnv.DATABASE_SSL_REJECT_UNAUTHORIZED }
+      : undefined,
   });
 
   try {
@@ -41,7 +47,9 @@ async function main(): Promise<void> {
     ];
     const migrationsFolder = candidates.find((path) => existsSync(path));
     if (!migrationsFolder) {
-      throw new Error(`Migrations folder not found. Tried: ${candidates.join(', ')}`);
+      throw new Error(
+        `Migrations folder not found. Tried: ${candidates.join(', ')}`,
+      );
     }
 
     await migrate(db, { migrationsFolder });

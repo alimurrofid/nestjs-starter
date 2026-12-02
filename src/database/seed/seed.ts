@@ -225,9 +225,9 @@ const USER_DEFS: { username: string; name: string; role: string }[] = [
   { username: 'user', name: 'User', role: 'user' },
 ];
 
-// The seed password is a fixed development default and
-// must not be configurable through an environment variable.
-const SEED_PASSWORD = 'password';
+// Local demo default. Production must provide SEED_PASSWORD explicitly and
+// opt in with ALLOW_SEED=true.
+const DEV_SEED_PASSWORD = 'password';
 
 interface MenuSeedNode {
   code: string;
@@ -367,9 +367,26 @@ const PRODUCT_CATEGORIES = [
 const PRODUCT_UNITS = ['pcs', 'dus', 'karton', 'kg', 'pack'];
 
 async function main(): Promise<void> {
+  if (
+    databaseEnv.NODE_ENV === 'production' &&
+    process.env.ALLOW_SEED !== 'true'
+  ) {
+    throw new Error(
+      'Refusing to seed a production database. Set ALLOW_SEED=true only if intentional.',
+    );
+  }
+  const seedPassword =
+    process.env.SEED_PASSWORD ??
+    (databaseEnv.NODE_ENV === 'production' ? undefined : DEV_SEED_PASSWORD);
+  if (!seedPassword) {
+    throw new Error('SEED_PASSWORD wajib diisi untuk seed di production.');
+  }
+
   const pool = new Pool({
     connectionString: databaseEnv.DATABASE_URL,
-    ssl: databaseEnv.DATABASE_SSL ? { rejectUnauthorized: false } : undefined,
+    ssl: databaseEnv.DATABASE_SSL
+      ? { rejectUnauthorized: databaseEnv.DATABASE_SSL_REJECT_UNAUTHORIZED }
+      : undefined,
   });
   const poolDb = drizzle(pool);
 
@@ -378,14 +395,14 @@ async function main(): Promise<void> {
       const db = tx;
 
       console.log('Seeding users...');
-      const passwordHash = await argonHash(SEED_PASSWORD, {
+      const passwordHash = await argonHash(seedPassword, {
         type: 2,
         memoryCost: 65_536,
         timeCost: 3,
         parallelism: 1,
       });
       console.warn(
-        'WARNING: seluruh user seed memakai password default password. Ganti lewat menu ubah password setelah login pertama.',
+        'WARNING: seluruh user seed memakai password seed yang sama. Ganti lewat menu ubah password setelah login pertama.',
       );
       const userIdByUsername = new Map<string, number>();
       let superAdminId: number | null = null;
@@ -507,9 +524,13 @@ async function main(): Promise<void> {
           .select({ permissionId: rolePermissions.permissionId })
           .from(rolePermissions)
           .where(eq(rolePermissions.roleId, roleId));
-        const existingIdSet = new Set(existingLinks.map((row) => row.permissionId));
+        const existingIdSet = new Set(
+          existingLinks.map((row) => row.permissionId),
+        );
         const toAdd = wantedIds.filter((id) => !existingIdSet.has(id));
-        const toRemove = [...existingIdSet].filter((id) => !wantedIdSet.has(id));
+        const toRemove = [...existingIdSet].filter(
+          (id) => !wantedIdSet.has(id),
+        );
 
         if (toRemove.length > 0) {
           await db
@@ -546,7 +567,9 @@ async function main(): Promise<void> {
           .select({ roleId: userRoles.roleId })
           .from(userRoles)
           .where(eq(userRoles.userId, userId));
-        const existingRoleIdSet = new Set(existingRoles.map((row) => row.roleId));
+        const existingRoleIdSet = new Set(
+          existingRoles.map((row) => row.roleId),
+        );
         const wantedRoleIdSet = new Set(roleId === undefined ? [] : [roleId]);
         const rolesToRemove = [...existingRoleIdSet].filter(
           (id) => !wantedRoleIdSet.has(id),
@@ -583,7 +606,9 @@ async function main(): Promise<void> {
       ): Promise<number> {
         const permissionId = permissionIdByCode.get(def.permission);
         if (permissionId === undefined) {
-          throw new Error(`Permission ${def.permission} untuk menu ${def.code} tidak ditemukan.`);
+          throw new Error(
+            `Permission ${def.permission} untuk menu ${def.code} tidak ditemukan.`,
+          );
         }
         let menuId = menuIdByCode.get(def.code);
         if (menuId === undefined) {
