@@ -18,6 +18,8 @@ export const CreateRoleSchema = z.strictObject({
 
 export class CreateRoleDto extends createZodDto(CreateRoleSchema) {}
 
-export const UpdateRoleSchema = CreateRoleSchema.partial();
+// Role codes are stable business keys; changing them can break seed data and
+// any external integration that references the role.
+export const UpdateRoleSchema = CreateRoleSchema.partial().omit({ code: true });
 
 export class UpdateRoleDto extends createZodDto(UpdateRoleSchema) {}

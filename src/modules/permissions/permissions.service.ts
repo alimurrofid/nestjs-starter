@@ -199,8 +199,9 @@ export class PermissionsService {
       throw BusinessException.validation('body', 'Minimal satu field harus diisi.');
     }
 
-    const updates: Partial<typeof permissions.$inferInsert> = { updatedBy: actor.id };
-    if (dto.code !== undefined) updates.code = dto.code;
+    const updates: Partial<typeof permissions.$inferInsert> = {
+      updatedBy: actor.id,
+    };
     if (dto.name !== undefined) updates.name = dto.name;
     if (dto.group_name !== undefined) updates.groupName = dto.group_name;
     if (dto.description !== undefined) {
@@ -225,17 +226,18 @@ export class PermissionsService {
       throw BusinessException.notFound('Permission tidak ditemukan.');
     }
 
-    if (dto.is_active !== undefined || dto.code !== undefined) {
+    if (dto.is_active !== undefined) {
       await this.permissionService.invalidateUsersWithPermission(id);
     }
+    const response = await this.toResponse(row);
     await this.audit.record({
       actorUserId: actor.id,
       action: 'permission.update',
       entityType: 'permission',
       entityId: id,
-      after: toPermissionResponse(row),
+      after: response,
     });
-    return this.toResponse(row);
+    return response;
   }
 
   private async assertDeletable(

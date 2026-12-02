@@ -201,7 +201,6 @@ export class RolesService {
     }
 
     const updates: Partial<typeof roles.$inferInsert> = { updatedBy: actor.id };
-    if (dto.code !== undefined) updates.code = dto.code;
     if (dto.name !== undefined) updates.name = dto.name;
     if (dto.description !== undefined) {
       updates.description = trimNullable(dto.description) ?? null;
@@ -231,14 +230,15 @@ export class RolesService {
     if (updates.isActive !== undefined) {
       await this.permissionService.invalidateUsersWithRole(id);
     }
+    const response = await this.toResponse(row);
     await this.audit.record({
       actorUserId: actor.id,
       action: 'role.update',
       entityType: 'role',
       entityId: id,
-      after: toRoleResponse(row),
+      after: response,
     });
-    return this.toResponse(row);
+    return response;
   }
 
   private async assertDeletable(

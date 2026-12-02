@@ -19,6 +19,10 @@ export const CreatePermissionSchema = z.strictObject({
 
 export class CreatePermissionDto extends createZodDto(CreatePermissionSchema) {}
 
-export const UpdatePermissionSchema = CreatePermissionSchema.partial();
+// Permission codes are referenced by route guards; renaming one would silently
+// revoke access for every non-super-admin. Treat the code as immutable.
+export const UpdatePermissionSchema = CreatePermissionSchema.partial().omit({
+  code: true,
+});
 
 export class UpdatePermissionDto extends createZodDto(UpdatePermissionSchema) {}
