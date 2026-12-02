@@ -99,11 +99,17 @@ Update `.env` as needed:
 | `PORT`                     | `3000`                                                         | HTTP server port                             |
 | `CORS_ORIGINS`             | `http://localhost:5173`                                        | Comma-separated CORS allowlist               |
 | `DATABASE_URL`             | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                 |
-| `DATABASE_SSL`             | `false`                                                        | Set `true` when SSL is required              |
+| `DATABASE_SSL`             | `false`                                                        | Wajib `true` di production                    |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true`                                                | Verifikasi sertifikat TLS database           |
+| `DATABASE_POOL_MAX`        | `10`                                                           | Maksimum koneksi pool                        |
+| `DATABASE_CONNECTION_TIMEOUT_MS` | `5000`                                                   | Timeout membuka koneksi                      |
+| `DATABASE_QUERY_TIMEOUT_MS` | `15000`                                                       | Timeout query di sisi client                 |
+| `DATABASE_STATEMENT_TIMEOUT_MS` | `15000`                                                   | Timeout statement di PostgreSQL              |
 | `JWT_ACCESS_SECRET`        | —                                                              | Minimum 32 bytes; generate randomly          |
 | `CSRF_SECRET`              | —                                                              | Minimum 32 bytes; generate randomly          |
 | `ACCESS_TOKEN_TTL`         | `15m`                                                          | Access token lifetime                        |
 | `REFRESH_TOKEN_TTL`        | `7d`                                                           | Refresh token lifetime                       |
+| `REFRESH_TOKEN_REMEMBER_TTL` | `30d`                                                        | Refresh lifetime for remember-me             |
 | `COOKIE_SECURE`            | `false`                                                        | Set `true` in production / HTTPS             |
 | `COOKIE_SAME_SITE`         | `lax`                                                          | Use `none` with HTTPS for cross-site cookies |
 | `AUDIT_LOG_DIR`            | `storage/logs`                                                 | Directory for daily audit logs               |
@@ -114,6 +120,18 @@ Generate random secrets:
 ```bash
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 ```
+
+Production validation rejects placeholder secrets, local database hosts/default
+credentials, disabled database TLS, insecure cookies, and localhost CORS origins.
+Role and permission `code` values are immutable after creation because route
+guards depend on them.
+
+Successful login and password changes rotate the readable `csrf_token` cookie.
+The frontend must read the new cookie value and use it for subsequent mutations.
+
+The current deployment model is single-instance: rate limiting, permission
+cache, and the automatic session cleanup loop are in-process. A multi-replica
+deployment needs a shared throttler/cache and an external scheduler.
 
 ## Development
 
@@ -162,6 +180,16 @@ docker compose up --build
 ```
 
 Compose starts PostgreSQL 16, runs the `migrate` service (`dist/scripts/migrate.js`), and serves the API on port `3000`. Ensure `JWT_ACCESS_SECRET` and `CSRF_SECRET` are set in `.env`.
+
+The demo seeder is opt-in and never runs automatically:
+
+```bash
+docker compose --profile seed run --rm seed
+```
+
+Set `SEED_PASSWORD` when seeding. The seed refuses to run against
+`NODE_ENV=production` unless `ALLOW_SEED=true` is set explicitly. Audit logs are
+mounted at `./storage/logs` so they survive container recreation.
 
 Before submitting changes, run:
 

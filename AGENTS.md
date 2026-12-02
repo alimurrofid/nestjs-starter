@@ -150,7 +150,8 @@ Do not put business logic in controllers, interceptors, or guards.
     "message": "...",
     "code": "VALIDATION_ERROR",
     "errors": { "field": ["message"] },
-    "request_id": "..."
+    "request_id": "...",
+    "timestamp": "..."
   }
   ```
 
