@@ -32,6 +32,7 @@ const ERROR_DESCRIPTIONS: Record<string, string> = {
   '403': 'Tidak punya permission, CSRF tidak valid, atau aturan bisnis menolak.',
   '404': 'Resource tidak ditemukan.',
   '409': 'Duplikat atau konflik state.',
+  '413': 'Ukuran request melebihi batas.',
   '422': 'Validasi request gagal.',
   '429': 'Rate limit terlampaui.',
   '500': 'Kesalahan internal server (pesan generik, tanpa stack trace).',
@@ -44,7 +45,7 @@ const EXAMPLE_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 const ERROR_EXAMPLES: Record<string, Record<string, unknown>> = {
   '400': {
     success: false,
-    message: 'Format JSON tidak valid.',
+    message: 'Format request tidak valid.',
     code: 'VALIDATION_ERROR',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
@@ -74,6 +75,13 @@ const ERROR_EXAMPLES: Record<string, Record<string, unknown>> = {
     success: false,
     message: 'Data sudah ada atau terjadi konflik state.',
     code: 'CONFLICT',
+    request_id: EXAMPLE_REQUEST_ID,
+    timestamp: EXAMPLE_TIMESTAMP,
+  },
+  '413': {
+    success: false,
+    message: 'Ukuran request terlalu besar.',
+    code: 'PAYLOAD_TOO_LARGE',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },

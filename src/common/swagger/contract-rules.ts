@@ -7,9 +7,28 @@ export const DATATABLE_QUERY_PARAMS = [
   'filters',
 ] as const;
 
-export const MUTATING_HTTP_METHODS = ['post', 'put', 'patch', 'delete'] as const;
-export const ALL_HTTP_METHODS = ['get', 'post', 'put', 'patch', 'delete'] as const;
-export const GENERIC_ERROR_STATUSES = ['400', '401', '403', '422', '429', '500'] as const;
+export const MUTATING_HTTP_METHODS = [
+  'post',
+  'put',
+  'patch',
+  'delete',
+] as const;
+export const ALL_HTTP_METHODS = [
+  'get',
+  'post',
+  'put',
+  'patch',
+  'delete',
+] as const;
+export const GENERIC_ERROR_STATUSES = [
+  '400',
+  '401',
+  '403',
+  '413',
+  '422',
+  '429',
+  '500',
+] as const;
 export const TOKEN_ERROR_CODES = ['TOKEN_EXPIRED', 'TOKEN_REVOKED'] as const;
 
 const MUTATING_METHOD_SET = new Set<string>(MUTATING_HTTP_METHODS);
@@ -65,7 +84,10 @@ export interface OpenApiDocumentLike {
   paths: Record<string, Record<string, OpenApiOperationLike>>;
   components?: {
     schemas?: Record<string, OpenApiSchemaLike>;
-    securitySchemes?: Record<string, { type?: string; in?: string; name?: string }>;
+    securitySchemes?: Record<
+      string,
+      { type?: string; in?: string; name?: string }
+    >;
   };
 }
 
@@ -105,7 +127,9 @@ export function collectOpenApiLintProblems(
     if (!schemes[name]) problems.push(`securitySchemes.${name} tidak ada.`);
   }
   if (schemes.access_token && schemes.access_token.name !== 'access_token') {
-    problems.push('securitySchemes.access_token harus memakai cookie access_token.');
+    problems.push(
+      'securitySchemes.access_token harus memakai cookie access_token.',
+    );
   }
 
   const schemas = document.components?.schemas ?? {};
@@ -132,7 +156,9 @@ export function collectOpenApiLintProblems(
     for (const [method, operation] of Object.entries(pathItem)) {
       if (!TRACKED_HTTP_METHOD_SET.has(method)) continue;
       if (!operation.operationId) {
-        problems.push(`${method.toUpperCase()} ${path} tidak punya operationId.`);
+        problems.push(
+          `${method.toUpperCase()} ${path} tidak punya operationId.`,
+        );
         continue;
       }
       const operationId = operation.operationId;
@@ -181,21 +207,29 @@ export function collectOpenApiLintProblems(
         }
         for (const status of ['200', '503']) {
           if (!successSchema(operation, status)) {
-            problems.push(`health.check response ${status} tidak punya schema JSON.`);
+            problems.push(
+              `health.check response ${status} tidak punya schema JSON.`,
+            );
           }
         }
       } else {
         for (const status of GENERIC_ERROR_STATUSES) {
           const response = operation.responses?.[status];
           if (!response) {
-            problems.push(`${operationId} tidak mendokumentasikan response ${status}.`);
+            problems.push(
+              `${operationId} tidak mendokumentasikan response ${status}.`,
+            );
             continue;
           }
           if (!response.content?.['application/json']) {
-            problems.push(`${operationId} response ${status} tidak punya schema JSON.`);
+            problems.push(
+              `${operationId} response ${status} tidak punya schema JSON.`,
+            );
           }
           if (status === '429' && /lockout/i.test(response.description ?? '')) {
-            problems.push(`${operationId} response 429 tidak boleh menyebut lockout.`);
+            problems.push(
+              `${operationId} response 429 tidak boleh menyebut lockout.`,
+            );
           }
         }
 
@@ -207,8 +241,14 @@ export function collectOpenApiLintProblems(
         } else if (status !== '204') {
           const schema = successSchema(operation, status);
           if (!schema) {
-            problems.push(`${operationId} response ${status} tidak punya schema JSON.`);
-          } else if (!schema.$ref && schema.type === 'object' && !schema.properties) {
+            problems.push(
+              `${operationId} response ${status} tidak punya schema JSON.`,
+            );
+          } else if (
+            !schema.$ref &&
+            schema.type === 'object' &&
+            !schema.properties
+          ) {
             problems.push(
               `${operationId} response ${status} memakai schema object generik.`,
             );
@@ -220,7 +260,10 @@ export function collectOpenApiLintProblems(
         if (operation.responses?.['201']) {
           problems.push(`${operationId} tidak boleh mengembalikan 201.`);
         }
-        const envelope = resolveSchemaRef(document, successSchema(operation, '200'));
+        const envelope = resolveSchemaRef(
+          document,
+          successSchema(operation, '200'),
+        );
         const data = resolveSchemaRef(document, envelope?.properties?.data);
         if (!data?.properties?.deleted) {
           problems.push(
@@ -246,7 +289,9 @@ export function collectOpenApiLintProblems(
             .map((parameter) => parameter.name),
         );
         if (!headers.has('X-Requested-With')) {
-          problems.push(`${operationId} tidak mendokumentasikan header X-Requested-With.`);
+          problems.push(
+            `${operationId} tidak mendokumentasikan header X-Requested-With.`,
+          );
         }
       }
 
@@ -263,8 +308,14 @@ export function collectOpenApiLintProblems(
             );
           }
         }
-        const envelope = resolveSchemaRef(document, successSchema(operation, '200'));
-        if (envelope?.properties?.meta?.$ref !== '#/components/schemas/PaginationMeta') {
+        const envelope = resolveSchemaRef(
+          document,
+          successSchema(operation, '200'),
+        );
+        if (
+          envelope?.properties?.meta?.$ref !==
+          '#/components/schemas/PaginationMeta'
+        ) {
           problems.push(
             `${operationId} response 200 harus menyertakan meta PaginationMeta.`,
           );

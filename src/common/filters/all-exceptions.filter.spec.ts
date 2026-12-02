@@ -73,11 +73,65 @@ describe('AllExceptionsFilter', () => {
   });
 
   it('forwards Retry-After on 429 when named throttler set retry-after-* header', () => {
-    const { host, status, setHeader } = createHost({}, { 'retry-after-login': '45' });
+    const { host, status, setHeader } = createHost(
+      {},
+      { 'retry-after-login': '45' },
+    );
 
-    filter.catch(new HttpException('Too Many Requests', HttpStatus.TOO_MANY_REQUESTS), host);
+    filter.catch(
+      new HttpException('Too Many Requests', HttpStatus.TOO_MANY_REQUESTS),
+      host,
+    );
 
     expect(status).toHaveBeenCalledWith(HttpStatus.TOO_MANY_REQUESTS);
     expect(setHeader).toHaveBeenCalledWith('Retry-After', '45');
+  });
+
+  it('never echoes body-parser messages for malformed JSON', () => {
+    const { host, status, json } = createHost();
+    filter.catch(
+      new HttpException(
+        {
+          statusCode: 400,
+          message: 'Unexpected token \'}\', "{\\"a\\":}" is not valid JSON',
+        },
+        400,
+      ),
+      host,
+    );
+
+    expect(status).toHaveBeenCalledWith(400);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'VALIDATION_ERROR',
+        message: 'Format request tidak valid.',
+      }),
+    );
+  });
+
+  it('maps payload-too-large errors to a stable code and generic message', () => {
+    const { host, status, json } = createHost();
+    filter.catch(new HttpException('request entity too large', 413), host);
+
+    expect(status).toHaveBeenCalledWith(413);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Ukuran request terlalu besar.',
+      }),
+    );
+  });
+
+  it('handles library errors that expose statusCode without HttpException', () => {
+    const { host, status, json } = createHost();
+    filter.catch({ statusCode: 413, message: 'payload too large' }, host);
+
+    expect(status).toHaveBeenCalledWith(413);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Ukuran request terlalu besar.',
+      }),
+    );
   });
 });

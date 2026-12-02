@@ -7,7 +7,10 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { BusinessException, type ErrorCode } from '../errors/business.exception.js';
+import {
+  BusinessException,
+  type ErrorCode,
+} from '../errors/business.exception.js';
 import { pgErrorCode } from '../errors/pg-error.js';
 import { sanitizeRequestId } from '../request-context/request-id.js';
 
@@ -19,6 +22,9 @@ const PG_VALIDATION_CODES = new Set([
   '22008', // datetime_field_overflow
   '42883', // undefined_function (operator type mismatch)
 ]);
+
+const BAD_REQUEST_MESSAGE = 'Format request tidak valid.';
+const PAYLOAD_TOO_LARGE_MESSAGE = 'Ukuran request terlalu besar.';
 
 function codeForStatus(status: number): ErrorCode {
   switch (status) {
@@ -32,6 +38,8 @@ function codeForStatus(status: number): ErrorCode {
       return 'CONFLICT';
     case HttpStatus.TOO_MANY_REQUESTS:
       return 'RATE_LIMITED';
+    case HttpStatus.PAYLOAD_TOO_LARGE:
+      return 'PAYLOAD_TOO_LARGE';
     case HttpStatus.SERVICE_UNAVAILABLE:
       return 'SERVICE_UNAVAILABLE';
     case HttpStatus.UNPROCESSABLE_ENTITY:
@@ -40,6 +48,29 @@ function codeForStatus(status: number): ErrorCode {
     default:
       return 'INTERNAL_ERROR';
   }
+}
+
+/** Detects body-parser and other library errors that expose `status`/`statusCode`. */
+function httpErrorStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const record = error as { status?: unknown; statusCode?: unknown };
+  for (const candidate of [record.statusCode, record.status]) {
+    if (
+      typeof candidate === 'number' &&
+      Number.isInteger(candidate) &&
+      candidate >= 400 &&
+      candidate < 600
+    ) {
+      return candidate;
+    }
+  }
+  return undefined;
+}
+
+function safeHttpMessage(status: number): string {
+  if (status === HttpStatus.PAYLOAD_TOO_LARGE) return PAYLOAD_TOO_LARGE_MESSAGE;
+  if (status === HttpStatus.BAD_REQUEST) return BAD_REQUEST_MESSAGE;
+  return 'Terjadi kesalahan pada server.';
 }
 
 @Catch()
@@ -77,7 +108,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
       status = exception.getStatus();
       code = codeForStatus(status);
       const body = exception.getResponse();
-      if (typeof body === 'string') {
+      if (
+        status === HttpStatus.PAYLOAD_TOO_LARGE ||
+        status === HttpStatus.BAD_REQUEST
+      ) {
+        // Body-parser messages can include raw request fragments. Never echo them.
+        message = safeHttpMessage(status);
+      } else if (typeof body === 'string') {
         message = body;
       } else if (body && typeof body === 'object') {
         const record = body as Record<string, unknown>;
@@ -102,6 +139,13 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status = HttpStatus.UNPROCESSABLE_ENTITY;
         code = 'VALIDATION_ERROR';
         message = 'Data tidak valid.';
+      } else {
+        const fallbackStatus = httpErrorStatus(exception);
+        if (fallbackStatus !== undefined) {
+          status = fallbackStatus;
+          code = codeForStatus(status);
+          message = safeHttpMessage(status);
+        }
       }
     }
 
@@ -120,7 +164,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     // @nestjs/throttler suffixes named throttlers (e.g. Retry-After-read).
     // The contract requires a plain Retry-After header on every 429.
-    if (status === HttpStatus.TOO_MANY_REQUESTS && !response.getHeader('Retry-After')) {
+    if (
+      status === HttpStatus.TOO_MANY_REQUESTS &&
+      !response.getHeader('Retry-After')
+    ) {
       const headerNames = response.getHeaderNames?.() ?? [];
       const suffixed = headerNames.find((name) => /^retry-after-/i.test(name));
       const retryAfter = suffixed
