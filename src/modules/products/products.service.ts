@@ -159,6 +159,9 @@ export class ProductsService {
         .set(updates)
         .where(eq(products.id, id))
         .returning();
+      if (!row) {
+        throw BusinessException.notFound('Produk tidak ditemukan.');
+      }
       await this.audit.record({
         actorUserId: user.id,
         action: 'product.update',
