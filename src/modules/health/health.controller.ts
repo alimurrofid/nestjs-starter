@@ -1,9 +1,9 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { z } from 'zod';
 import { Public } from '../../common/decorators/public.decorator.js';
 import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
-import { DatabaseService } from '../../database/database.service.js';
+import { HealthService, type HealthStatus } from './health.service.js';
 
 export const HealthStatusSchema = z
   .object({
@@ -14,7 +14,7 @@ export const HealthStatusSchema = z
 @ApiTags('health')
 @Controller('health')
 export class HealthController {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly health: HealthService) {}
 
   @Public()
   @Get()
@@ -23,16 +23,7 @@ export class HealthController {
     description: 'Aplikasi dan database sehat.',
     response: HealthStatusSchema,
   })
-  async check() {
-    try {
-      await this.database.ping();
-    } catch {
-      throw new ServiceUnavailableException({
-        success: false,
-        message: 'Database tidak tersedia.',
-        code: 'SERVICE_UNAVAILABLE',
-      });
-    }
-    return { status: 'ok' };
+  check(): Promise<HealthStatus> {
+    return this.health.check();
   }
 }
