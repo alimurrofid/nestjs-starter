@@ -4,6 +4,10 @@ import type { Request, Response } from 'express';
 import { DatabaseService } from '../../database/database.service.js';
 import { users } from '../../database/schema/index.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
+import {
+  isUniqueViolation,
+  pgErrorConstraint,
+} from '../../common/errors/pg-error.js';
 import { hasDefinedFields, trimNullable } from '../../common/utils/dto.js';
 import {
   ACCESS_TOKEN_COOKIE,
@@ -60,6 +64,7 @@ export class AuthService {
     accessToken: string,
     refreshToken: string,
     remember: boolean,
+    rotateCsrf = false,
   ): void {
     response.cookie(
       ACCESS_TOKEN_COOKIE,
@@ -74,7 +79,11 @@ export class AuthService {
       refreshToken,
       refreshTokenCookieOptions(refreshTtl * 1000),
     );
-    this.csrf.getOrCreate(request, response);
+    if (rotateCsrf) {
+      this.csrf.rotate(response);
+    } else {
+      this.csrf.getOrCreate(request, response);
+    }
   }
 
   private clearAuthCookies(response: Response): void {
@@ -97,11 +106,9 @@ export class AuthService {
         'Sesi tidak valid. Silakan login kembali.',
       );
     }
-    const [permissionList, menuTree] = await Promise.all([
-      this.permissions.getEffectivePermissions(userId),
-      this.menus.treeForUser(userId),
-    ]);
-    return toAuthContext(user, permissionList, menuTree);
+    const effective = await this.permissions.getEffective(userId);
+    const menuTree = await this.menus.treeForUser(userId, effective);
+    return toAuthContext(user, effective.permissions, menuTree);
   }
 
   async login(
@@ -200,6 +207,7 @@ export class AuthService {
       accessToken,
       session.refreshToken,
       dto.remember ?? false,
+      true,
     );
 
     await this.audit.record({
@@ -227,7 +235,7 @@ export class AuthService {
     } catch (error) {
       if (
         error instanceof BusinessException &&
-        error.code === 'TOKEN_REVOKED'
+        (error.code === 'TOKEN_REVOKED' || error.code === 'TOKEN_EXPIRED')
       ) {
         this.clearAuthCookies(response);
       }
@@ -258,22 +266,46 @@ export class AuthService {
     return this.buildContext(session.userId);
   }
 
-  async logout(request: Request, response: Response): Promise<void> {
-    const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE];
-    if (refreshToken) {
-      const session = await this.sessions.findByRefreshToken(refreshToken);
-      if (session) {
-        await this.sessions.revokeSession(session.id);
+  async logout(
+    user: AuthenticatedUser | undefined,
+    request: Request,
+    response: Response,
+  ): Promise<void> {
+    try {
+      const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE];
+      const sessionsToRevoke = new Map<string, number>();
+      if (user) {
+        sessionsToRevoke.set(user.sessionId, user.id);
+      }
+
+      let refreshSessionUserId: number | undefined;
+      if (refreshToken) {
+        const session = await this.sessions.findByRefreshToken(refreshToken);
+        if (session) {
+          sessionsToRevoke.set(session.id, session.userId);
+          refreshSessionUserId = session.userId;
+        }
+      }
+
+      for (const sessionId of sessionsToRevoke.keys()) {
+        await this.sessions.revokeSession(sessionId);
+      }
+
+      if (sessionsToRevoke.size > 0) {
+        const sessionIds = [...sessionsToRevoke.keys()];
         await this.audit.record({
-          actorUserId: session.userId,
+          actorUserId: user?.id ?? refreshSessionUserId ?? null,
           action: 'auth.logout',
           entityType: 'user_session',
-          entityId: session.id,
+          entityId: sessionIds[0] ?? null,
+          after: { session_ids: sessionIds },
           request,
         });
       }
+    } finally {
+      // Always clear the browser cookies, even if a server-side revoke fails.
+      this.clearAuthCookies(response);
     }
-    this.clearAuthCookies(response);
   }
 
   async logoutAll(
@@ -281,16 +313,19 @@ export class AuthService {
     request: Request,
     response: Response,
   ): Promise<void> {
-    await this.sessions.revokeAllForUser(user.id);
-    this.permissions.invalidate(user.id);
-    await this.audit.record({
-      actorUserId: user.id,
-      action: 'auth.logout_all',
-      entityType: 'user',
-      entityId: user.id,
-      request,
-    });
-    this.clearAuthCookies(response);
+    try {
+      await this.sessions.revokeAllForUser(user.id);
+      this.permissions.invalidate(user.id);
+      await this.audit.record({
+        actorUserId: user.id,
+        action: 'auth.logout_all',
+        entityType: 'user',
+        entityId: user.id,
+        request,
+      });
+    } finally {
+      this.clearAuthCookies(response);
+    }
   }
 
   async me(userId: number): Promise<AuthContext> {
@@ -398,11 +433,30 @@ export class AuthService {
     }
 
     updates.updatedBy = user.id;
-    const [updated] = await this.database.db
-      .update(users)
-      .set(updates)
-      .where(eq(users.id, user.id))
-      .returning();
+    let updated: typeof users.$inferSelect | undefined;
+    try {
+      [updated] = await this.database.db
+        .update(users)
+        .set(updates)
+        .where(eq(users.id, user.id))
+        .returning();
+    } catch (error) {
+      if (isUniqueViolation(error)) {
+        const constraint = pgErrorConstraint(error)?.toLowerCase() ?? '';
+        const field = constraint.includes('email') ? 'email' : 'username';
+        const message =
+          field === 'email'
+            ? 'Email sudah digunakan.'
+            : 'Username sudah digunakan.';
+        throw BusinessException.conflict(message, field);
+      }
+      throw error;
+    }
+    if (!updated) {
+      throw BusinessException.unauthenticated(
+        'Sesi tidak valid. Silakan login kembali.',
+      );
+    }
 
     await this.audit.record({
       actorUserId: user.id,
@@ -487,6 +541,7 @@ export class AuthService {
       accessToken,
       rotated.refreshToken,
       rotated.remember,
+      true,
     );
 
     await this.audit.record({

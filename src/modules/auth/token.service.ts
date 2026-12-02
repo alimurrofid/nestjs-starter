@@ -54,6 +54,7 @@ export class TokenService {
       },
       {
         secret: env.JWT_ACCESS_SECRET,
+        algorithm: 'HS256',
         expiresIn: accessTokenSeconds,
         issuer: env.APP_NAME,
         audience: 'starter-frontend',
@@ -65,6 +66,7 @@ export class TokenService {
     try {
       const payload = await this.jwt.verifyAsync<AccessTokenClaims>(token, {
         secret: env.JWT_ACCESS_SECRET,
+        algorithms: ['HS256'],
         issuer: env.APP_NAME,
         audience: 'starter-frontend',
       });

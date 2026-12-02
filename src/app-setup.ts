@@ -2,6 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
+import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { createValidationPipe } from './common/pipes/validation.pipe.js';
 import {
@@ -21,6 +22,18 @@ export function configureApp(app: INestApplication): void {
   );
   app.use(cookieParser());
   app.use(helmet());
+  app.use(
+    '/api/v1/auth',
+    (_request: Request, response: Response, next: NextFunction) => {
+      response.setHeader(
+        'Cache-Control',
+        'no-store, no-cache, must-revalidate, proxy-revalidate',
+      );
+      response.setHeader('Pragma', 'no-cache');
+      response.setHeader('Expires', '0');
+      next();
+    },
+  );
   app.useGlobalPipes(createValidationPipe());
 
   app.enableCors({

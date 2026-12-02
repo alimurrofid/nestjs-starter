@@ -108,10 +108,11 @@ export class AuthController {
     status: 204,
   })
   async logout(
+    @CurrentUser() user: AuthenticatedUser | undefined,
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    await this.auth.logout(request, response);
+    await this.auth.logout(user, request, response);
   }
 
   @Post('logout-all')

@@ -61,10 +61,15 @@ function serviceWith(select: ReturnType<typeof vi.fn>, update: ReturnType<typeof
   } as unknown as TokenService;
   const csrf = {
     getOrCreate: vi.fn().mockReturnValue({ token: 'csrf', expires_at: '' }),
+    rotate: vi.fn().mockReturnValue({ token: 'csrf-rotated', expires_at: '' }),
   } as unknown as CsrfService;
   const audit = { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService;
   const permissions = {
-    getEffectivePermissions: vi.fn().mockResolvedValue(['dashboard.view']),
+    getEffective: vi.fn().mockResolvedValue({
+      permissions: ['dashboard.view'],
+      permissionIds: [1],
+      isSuperAdmin: false,
+    }),
   } as unknown as PermissionService;
   const menus = { treeForUser: vi.fn().mockResolvedValue([]) } as unknown as MenuService;
 

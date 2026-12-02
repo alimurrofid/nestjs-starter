@@ -1,10 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { env } from '../../config/env.js';
+import { env, refreshTokenRememberSeconds } from '../../config/env.js';
 
 const CSRF_COOKIE = 'csrf_token';
-const CSRF_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+// Keep CSRF valid for the longest refresh-token lifetime. Otherwise a
+// remember-me session can refresh after the CSRF cookie has already expired.
+const CSRF_MAX_AGE_MS = refreshTokenRememberSeconds * 1000;
 
 interface ParsedToken {
   expiresAt: number;
@@ -58,6 +60,16 @@ export class CsrfService {
 
   verifyToken(token: string | undefined): boolean {
     return this.parseToken(token) !== null;
+  }
+
+  rotate(response: Response): { token: string; expires_at: string } {
+    const token = this.createToken();
+    const expiresAt = Number(token.split('.')[1]);
+    this.setCookie(response, token, CSRF_MAX_AGE_MS);
+    return {
+      token,
+      expires_at: new Date(expiresAt).toISOString(),
+    };
   }
 
   getOrCreate(

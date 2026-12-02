@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { and, eq, isNull, ne } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import type { Request } from 'express';
 import {
   DatabaseService,
@@ -322,5 +322,31 @@ export class SessionService {
       .update(userSessions)
       .set({ revokedAt: new Date() })
       .where(and(...conditions));
+  }
+
+  /**
+   * Removes expired sessions and keeps recently revoked sessions for a short
+   * audit window. Safe to run periodically on a single instance or cron.
+   */
+  async deleteExpiredSessions(
+    now: Date = new Date(),
+    revokedRetentionDays = 30,
+  ): Promise<number> {
+    const revokedCutoff = new Date(
+      now.getTime() - revokedRetentionDays * 24 * 60 * 60 * 1000,
+    );
+    const deleted = await this.database.db
+      .delete(userSessions)
+      .where(
+        or(
+          lt(userSessions.expiresAt, now),
+          and(
+            isNotNull(userSessions.revokedAt),
+            lt(userSessions.revokedAt, revokedCutoff),
+          ),
+        ),
+      )
+      .returning({ id: userSessions.id });
+    return deleted.length;
   }
 }

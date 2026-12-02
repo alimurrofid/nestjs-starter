@@ -50,7 +50,7 @@ describe('CsrfService', () => {
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
     const token = service.createToken();
 
-    vi.setSystemTime(new Date('2026-01-09T00:00:00.000Z'));
+    vi.setSystemTime(new Date('2026-02-02T00:00:00.000Z'));
     expect(service.verifyToken(token)).toBe(false);
   });
 
@@ -74,6 +74,20 @@ describe('CsrfService', () => {
     expect(result.token).not.toBe('invalid');
     expect(service.verifyToken(result.token)).toBe(true);
     expect(responseMock.cookie).toHaveBeenCalled();
+  });
+
+  it('rotates to a fresh token and sets a new cookie', () => {
+    const responseMock = response();
+    const first = service.createToken();
+    const rotated = service.rotate(responseMock);
+
+    expect(rotated.token).not.toBe(first);
+    expect(service.verifyToken(rotated.token)).toBe(true);
+    expect(responseMock.cookie).toHaveBeenCalledWith(
+      'csrf_token',
+      rotated.token,
+      expect.objectContaining({ httpOnly: false }),
+    );
   });
 
   it('clears the cookie with the shared options', () => {
