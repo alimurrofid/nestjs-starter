@@ -1,6 +1,10 @@
 import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  type OnApplicationShutdown,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { env } from '../../config/env.js';
 import { requestContext } from '../../common/request-context/request-context.js';
@@ -38,7 +42,7 @@ type RequestWithAuditContext = Request & {
 };
 
 const SENSITIVE_KEY_RE =
-  /^(password|password_?hash|password_?confirmation|current_?password|refresh_?token|refresh_?token_?hash|access_?token|csrf_?token|cookie|cookies|secret|authorization)$/i;
+  /^(password|new_?password|password_?hash|password_?confirmation|current_?password|refresh_?token|refresh_?token_?hash|access_?token|csrf_?token|cookie|cookies|secret|token|api_?key|authorization)$/i;
 
 function redactValue(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value === null || value === undefined || typeof value !== 'object') {
@@ -53,7 +57,9 @@ function redactValue(value: unknown, seen = new WeakSet<object>()): unknown {
   seen.add(value);
 
   if (Array.isArray(value)) {
-    return value.map((item) => redactValue(item, seen));
+    const items = value.map((item) => redactValue(item, seen));
+    seen.delete(value);
+    return items;
   }
 
   const out: Record<string, unknown> = {};
@@ -62,11 +68,12 @@ function redactValue(value: unknown, seen = new WeakSet<object>()): unknown {
       ? '[REDACTED]'
       : redactValue(entry, seen);
   }
+  seen.delete(value);
   return out;
 }
 
 @Injectable()
-export class AuditService {
+export class AuditService implements OnApplicationShutdown {
   private readonly logger = new Logger(AuditService.name);
   private readonly directory = resolve(process.cwd(), env.AUDIT_LOG_DIR);
   private readonly retentionDays = env.AUDIT_LOG_RETENTION_DAYS;
@@ -103,6 +110,10 @@ export class AuditService {
         this.logger.warn(`Failed to write audit log: ${String(error)}`);
       });
 
+    await this.writeQueue;
+  }
+
+  async onApplicationShutdown(): Promise<void> {
     await this.writeQueue;
   }
 
