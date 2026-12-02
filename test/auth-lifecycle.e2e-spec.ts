@@ -31,6 +31,10 @@ function cookieHeader(...pairs: (string | undefined)[]): string {
   return pairs.filter((pair): pair is string => Boolean(pair)).join('; ');
 }
 
+function csrfTokenFrom(response: request.Response): string | undefined {
+  return cookiePair(response, 'csrf_token')?.slice('csrf_token='.length);
+}
+
 function csrfHeaders(token: string): Record<string, string> {
   return {
     'X-Requested-With': 'XMLHttpRequest',
@@ -58,8 +62,8 @@ describe('Auth lifecycle (e2e)', () => {
       .send({ username, password })
       .expect(200);
     return {
-      csrfCookie: csrf.cookie,
-      csrfToken: csrf.token,
+      csrfCookie: cookiePair(response, 'csrf_token') ?? csrf.cookie,
+      csrfToken: csrfTokenFrom(response) ?? csrf.token,
       accessCookie: cookiePair(response, 'access_token'),
       refreshCookie: cookiePair(response, 'refresh_token'),
     };
@@ -82,8 +86,8 @@ describe('Auth lifecycle (e2e)', () => {
 
   it('rotates refresh token and rejects reuse of the old token', async () => {
     const csrfRes = await request(server).get('/api/v1/auth/csrf').expect(200);
-    const csrfCookie = cookiePair(csrfRes, 'csrf_token');
-    const csrfToken = csrfRes.body.data.token as string;
+    let csrfCookie = cookiePair(csrfRes, 'csrf_token');
+    let csrfToken = csrfRes.body.data.token as string;
     expect(csrfCookie).toBeTruthy();
 
     const loginRes = await request(server)
@@ -94,6 +98,8 @@ describe('Auth lifecycle (e2e)', () => {
       .send({ username: 'superadmin', password: ADMIN_PASSWORD })
       .expect(200);
 
+    csrfCookie = cookiePair(loginRes, 'csrf_token') ?? csrfCookie;
+    csrfToken = csrfTokenFrom(loginRes) ?? csrfToken;
     const accessCookie = cookiePair(loginRes, 'access_token');
     const refreshCookie = cookiePair(loginRes, 'refresh_token');
     expect(accessCookie).toBeTruthy();
@@ -147,6 +153,26 @@ describe('Auth lifecycle (e2e)', () => {
       .get('/api/v1/auth/me')
       .set('Cookie', rotatedCookies)
       .expect(401);
+  });
+
+  it('revokes the active session on logout with an access token only', async () => {
+    const session = await loginUser('superadmin', ADMIN_PASSWORD);
+    const accessOnlyCookies = cookieHeader(
+      session.csrfCookie,
+      session.accessCookie,
+    );
+
+    await request(server)
+      .post('/api/v1/auth/logout')
+      .set('Cookie', accessOnlyCookies)
+      .set(csrfHeaders(session.csrfToken))
+      .expect(204);
+
+    const me = await request(server)
+      .get('/api/v1/auth/me')
+      .set('Cookie', accessOnlyCookies)
+      .expect(401);
+    expect(me.body.code).toBe('TOKEN_REVOKED');
   });
 
   it('rate limits login attempts per normalized username', async () => {
@@ -215,8 +241,8 @@ describe('Auth lifecycle (e2e)', () => {
 
   it('keeps logout idempotent without an access token', async () => {
     const csrfRes = await request(server).get('/api/v1/auth/csrf').expect(200);
-    const csrfCookie = cookiePair(csrfRes, 'csrf_token');
-    const csrfToken = csrfRes.body.data.token as string;
+    let csrfCookie = cookiePair(csrfRes, 'csrf_token');
+    let csrfToken = csrfRes.body.data.token as string;
 
     const login = await request(server)
       .post('/api/v1/auth/login')
@@ -226,6 +252,8 @@ describe('Auth lifecycle (e2e)', () => {
       .send({ username: 'superadmin', password: ADMIN_PASSWORD })
       .expect(200);
 
+    csrfCookie = cookiePair(login, 'csrf_token') ?? csrfCookie;
+    csrfToken = csrfTokenFrom(login) ?? csrfToken;
     const refreshCookie = cookiePair(login, 'refresh_token');
     const cookiesWithoutAccess = cookieHeader(csrfCookie, refreshCookie);
 

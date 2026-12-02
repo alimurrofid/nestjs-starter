@@ -4,6 +4,14 @@ import request from 'supertest';
 import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app-setup.js';
 
+function csrfTokenFrom(response: request.Response): string | undefined {
+  const cookies = response.headers['set-cookie'] as unknown as
+    | string[]
+    | undefined;
+  const cookie = cookies?.find((value) => value.startsWith('csrf_token='));
+  return cookie?.split(';')[0]?.slice('csrf_token='.length);
+}
+
 describe('API (e2e)', () => {
   let app: INestApplication;
   let agent: ReturnType<typeof request.agent>;
@@ -52,7 +60,7 @@ describe('API (e2e)', () => {
 
   it('full auth flow: csrf -> login -> me -> logout', async () => {
     const csrf = await agent.get('/api/v1/auth/csrf').expect(200);
-    const token = csrf.body.data.token as string;
+    let token = csrf.body.data.token as string;
 
     const login = await agent
       .post('/api/v1/auth/login')
@@ -60,6 +68,7 @@ describe('API (e2e)', () => {
       .set('X-CSRF-Token', token)
       .send({ username: 'superadmin', password: 'password' })
       .expect(200);
+    token = csrfTokenFrom(login) ?? token;
 
     expect(login.body.data.user.username).toBe('superadmin');
     expect(login.body.data.permissions).toContain('dashboard.view');

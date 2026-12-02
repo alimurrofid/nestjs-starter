@@ -231,6 +231,21 @@ describe('PostgreSQL integration', () => {
     expect(familySession?.revokedAt).not.toBeNull();
   });
 
+  it('deletes expired sessions during cleanup', async () => {
+    const userId = await insertUser(`CleanupUser-${Date.now()}`);
+    const created = await sessions.createSession(userId, false);
+
+    await db.execute(sql`
+      update m_user_sessions
+      set expires_at = now() - interval '1 day'
+      where m_user_sessions_id = ${created.sessionId}
+    `);
+
+    const deleted = await sessions.deleteExpiredSessions();
+    expect(deleted).toBeGreaterThanOrEqual(1);
+    await expect(sessions.findById(created.sessionId)).resolves.toBeUndefined();
+  });
+
   it('builds the menu tree with ancestors and excludes inactive subtrees', async () => {
     const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
     const dashboardPermission = await insertPermission(`menu.dashboard.view.${suffix}`);

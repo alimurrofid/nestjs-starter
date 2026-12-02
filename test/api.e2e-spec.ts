@@ -16,6 +16,14 @@ function headers(token: string) {
   };
 }
 
+function csrfTokenFrom(response: request.Response): string | undefined {
+  const cookies = response.headers['set-cookie'] as unknown as
+    | string[]
+    | undefined;
+  const cookie = cookies?.find((value) => value.startsWith('csrf_token='));
+  return cookie?.split(';')[0]?.slice('csrf_token='.length);
+}
+
 describe('API CRUD (e2e)', () => {
   let app: INestApplication;
   let agent: ReturnType<typeof request.agent>;
@@ -40,6 +48,7 @@ describe('API CRUD (e2e)', () => {
       .set(headers(csrfToken))
       .send({ username: 'superadmin', password: ADMIN_PASSWORD })
       .expect(200);
+    csrfToken = csrfTokenFrom(login) ?? csrfToken;
     adminId = login.body.data.user.m_users_id as number;
   });
 
@@ -493,6 +502,7 @@ describe('API CRUD (e2e)', () => {
         { name: null },
         { group_name: null },
         { is_active: null },
+        { code: `perm.renamed.${suffix}` },
       ]) {
         const invalid = await agent
           .patch(`/api/v1/permissions/${permissionId}`)
@@ -524,8 +534,12 @@ describe('API CRUD (e2e)', () => {
       expect(res.body.code).toBe('CONFLICT');
     });
 
-    it('rejects null required role fields and accepts a nullable description', async () => {
-      for (const payload of [{ name: null }, { is_active: null }]) {
+    it('rejects null required role fields, immutable code, and accepts a nullable description', async () => {
+      for (const payload of [
+        { name: null },
+        { is_active: null },
+        { code: `role-renamed-${suffix}` },
+      ]) {
         const invalid = await agent
           .patch(`/api/v1/roles/${roleId}`)
           .set(headers(csrfToken))
@@ -1032,12 +1046,13 @@ describe('API CRUD (e2e)', () => {
     it('prevents non-super-admins from modifying, deleting, or revoking super-admin accounts (403)', async () => {
       const adminAgent = request.agent(app.getHttpServer());
       const csrf = await adminAgent.get('/api/v1/auth/csrf').expect(200);
-      const token = csrf.body.data.token as string;
-      await adminAgent
+      let token = csrf.body.data.token as string;
+      const adminLogin = await adminAgent
         .post('/api/v1/auth/login')
         .set(headers(token))
         .send({ username: 'admin', password: ADMIN_PASSWORD })
         .expect(200);
+      token = csrfTokenFrom(adminLogin) ?? token;
 
       const accessRes = await adminAgent
         .put(`/api/v1/user-access/${adminId}`)
@@ -1089,12 +1104,13 @@ describe('API CRUD (e2e)', () => {
       try {
         const tempAgent = request.agent(app.getHttpServer());
         const tempCsrf = await tempAgent.get('/api/v1/auth/csrf').expect(200);
-        const tempToken = tempCsrf.body.data.token as string;
-        await tempAgent
+        let tempToken = tempCsrf.body.data.token as string;
+        const tempLogin = await tempAgent
           .post('/api/v1/auth/login')
           .set(headers(tempToken))
           .send({ username: `tempdel_${RUN}`, password: 'Password123!' })
           .expect(200);
+        tempToken = csrfTokenFrom(tempLogin) ?? tempToken;
 
         const delRes = await tempAgent
           .delete(`/api/v1/users/${adminId}`)
