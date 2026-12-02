@@ -400,7 +400,7 @@ export class UsersService {
           eq(users.isActive, true),
         ),
       )
-      .for('update');
+      .for('update', { of: users });
 
     const [row] = await executor
       .select({ count: sql<number>`count(distinct ${users.id})::int` })
@@ -545,6 +545,9 @@ export class UsersService {
             .set(updates)
             .where(eq(users.id, id))
             .returning();
+          if (!updated) {
+            throw BusinessException.notFound('User tidak ditemukan.');
+          }
         }
         if (dto.roles !== undefined) {
           roleChangesRef.value = await this.syncUserRoles(
@@ -553,6 +556,9 @@ export class UsersService {
             actor.id,
             tx,
           );
+        }
+        if (passwordChanged || updates.isActive === false) {
+          await this.sessions.revokeAllForUser(id, undefined, tx);
         }
         return updated;
       });
@@ -563,9 +569,6 @@ export class UsersService {
       throw error;
     }
 
-    if (passwordChanged || updates.isActive === false) {
-      await this.sessions.revokeAllForUser(id);
-    }
     this.permissionService.invalidate(id);
 
     const roleChanges = roleChangesRef.value;
