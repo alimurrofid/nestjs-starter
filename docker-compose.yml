@@ -26,15 +26,18 @@ services:
       DATABASE_SSL: 'false'
     command: ['node', 'dist/scripts/migrate.js']
 
-  # Seeder idempotent; aman dijalankan berulang untuk environment lokal/staging.
+  # Demo/bootstrap seeder. Never runs automatically: use
+  # `docker compose --profile seed run --rm seed`.
   seed:
     build: .
+    profiles: ['seed']
     depends_on:
       migrate:
         condition: service_completed_successfully
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-nestjs_starter}
       DATABASE_SSL: 'false'
+      SEED_PASSWORD: ${SEED_PASSWORD:-password}
     command: ['node', 'dist/database/seed/seed.js']
 
   api:
@@ -45,14 +48,14 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-      seed:
-        condition: service_completed_successfully
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-nestjs_starter}
-      DATABASE_SSL: 'false'
+      DATABASE_SSL: ${DATABASE_SSL:-false}
+      DATABASE_SSL_REJECT_UNAUTHORIZED: ${DATABASE_SSL_REJECT_UNAUTHORIZED:-true}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Set JWT_ACCESS_SECRET in .env}
       CSRF_SECRET: ${CSRF_SECRET:?Set CSRF_SECRET in .env}
       ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
@@ -62,6 +65,8 @@ services:
       TRUST_PROXY: ${TRUST_PROXY:-false}
     ports:
       - '${API_PORT:-3000}:3000'
+    volumes:
+      - ./storage/logs:/app/storage/logs
 
 volumes:
   pgdata:
