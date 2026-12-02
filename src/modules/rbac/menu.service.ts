@@ -7,7 +7,10 @@ import {
   type MenuNode,
   type MenuTreeRow,
 } from '../menus/menus.mapper.js';
-import { PermissionService } from './permission.service.js';
+import {
+  type EffectivePermissions,
+  PermissionService,
+} from './permission.service.js';
 
 export type { MenuNode } from '../menus/menus.mapper.js';
 
@@ -168,12 +171,20 @@ export class MenuService {
     return result.rows.map(toMenuTreeRow);
   }
 
-  async treeForUser(userId: number): Promise<MenuNode[]> {
+  async treeForUser(
+    userId: number,
+    effectiveOverride?: EffectivePermissions,
+  ): Promise<MenuNode[]> {
     const [effective, rows] = await Promise.all([
-      this.permissionService.getEffective(userId),
+      effectiveOverride
+        ? Promise.resolve(effectiveOverride)
+        : this.permissionService.getEffective(userId),
       this.loadActiveMenus(),
     ]);
-    const tree = this.buildTree(rows);
+    // Deactivating a permission hides its menu for every user, including
+    // super-admin users. Admin management still uses treeForAdmin().
+    const visibleRows = rows.filter((row) => row.permissionIsActive);
+    const tree = this.buildTree(visibleRows);
 
     if (effective.isSuperAdmin) {
       return tree
@@ -183,8 +194,8 @@ export class MenuService {
 
     const allowedPermissionIds = new Set(effective.permissionIds);
     const allowedMenuIds = new Set<number>();
-    for (const row of rows) {
-      if (row.permissionIsActive && allowedPermissionIds.has(row.permissionId)) {
+    for (const row of visibleRows) {
+      if (allowedPermissionIds.has(row.permissionId)) {
         allowedMenuIds.add(row.id);
       }
     }

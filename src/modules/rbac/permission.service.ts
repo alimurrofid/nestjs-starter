@@ -16,10 +16,13 @@ import {
 const CACHE_TTL_MS = 60_000;
 const MAX_CACHE_ENTRIES = 5_000;
 
-interface CacheEntry {
+export interface EffectivePermissions {
   permissions: string[];
   permissionIds: number[];
   isSuperAdmin: boolean;
+}
+
+interface CacheEntry extends EffectivePermissions {
   expiresAt: number;
 }
 
@@ -51,11 +54,7 @@ export class PermissionService {
     this.cache.set(userId, entry);
   }
 
-  async getEffective(userId: number): Promise<{
-    permissions: string[];
-    permissionIds: number[];
-    isSuperAdmin: boolean;
-  }> {
+  async getEffective(userId: number): Promise<EffectivePermissions> {
     const cached = this.cache.get(userId);
     if (cached && cached.expiresAt > Date.now()) {
       return {

@@ -151,6 +151,56 @@ describe('MenuService', () => {
     expect(tree.map((node) => node.code)).toEqual(['home']);
   });
 
+  it('hides menus whose permission is inactive even for super-admin users', async () => {
+    const service = serviceWith(
+      [
+        row({
+          id: 1,
+          code: 'disabled-feature',
+          url: '/disabled',
+          permission_is_active: false,
+        }),
+        row({
+          id: 2,
+          code: 'home',
+          url: '/home',
+          sort_order: 2,
+          permission_is_active: true,
+        }),
+      ],
+      [],
+      { permissions: [], permissionIds: [], isSuperAdmin: true },
+    );
+
+    const tree = await service.treeForUser(1);
+
+    expect(tree.map((node) => node.code)).toEqual(['home']);
+  });
+
+  it('reuses effective permissions supplied by the caller', async () => {
+    const database = {
+      db: {
+        execute: vi.fn().mockResolvedValue({
+          rows: [row({ id: 1, code: 'home', url: '/home' })],
+        }),
+        select: vi.fn(() => chain([])),
+      },
+    } as unknown as DatabaseService;
+    const getEffective = vi.fn();
+    const service = new MenuService(database, {
+      getEffective,
+    } as unknown as PermissionService);
+
+    const tree = await service.treeForUser(1, {
+      permissions: ['dashboard.view'],
+      permissionIds: [10],
+      isSuperAdmin: false,
+    });
+
+    expect(tree.map((node) => node.code)).toEqual(['home']);
+    expect(getEffective).not.toHaveBeenCalled();
+  });
+
   it('keeps empty group containers in admin tree (include_inactive=false)', async () => {
     const service = serviceWith([
       row({ id: 1, code: 'empty-group', name: 'Empty Group', url: null }),
