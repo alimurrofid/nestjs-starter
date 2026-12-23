@@ -5,10 +5,10 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "npm@12.2.3",
   "engines": {
-    "node": ">=22",
-    "pnpm": ">=12"
+    "node": ">=26",
+    "npm": ">=12"
   },
   "scripts": {
     "build": "nest build",
@@ -28,7 +28,7 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:fresh": "tsx src/scripts/migrate-fresh.ts",
-    "db:migrate:fresh:seed": "pnpm db:migrate:fresh && pnpm db:seed",
+    "db:migrate:fresh:seed": "npm run db:migrate:fresh && npm run db:seed",
     "db:migrate:test": "drizzle-kit migrate",
     "db:migrate:prod": "node dist/scripts/migrate.js",
     "db:seed": "tsx src/database/seed/seed.ts",
@@ -64,7 +64,7 @@
     "@testcontainers/postgresql": "^12.2.2",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
-    "@types/node": "^24.19.4",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
@@ -78,6 +78,7 @@
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "unplugin-swc": "^2.0.0",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   },
   "author": {
@@ -92,5 +93,12 @@
   },
   "bugs": {
     "url": "https://github.com/alimurrofid/nestjs-starter/issues"
+  },
+  "allowScripts": {
+    "argon2@0.45.3": true,
+    "esbuild@0.18.20": true,
+    "esbuild@0.25.12": true,
+    "esbuild@0.28.2": true,
+    "@swc/core@1.16.32": true
   }
 }

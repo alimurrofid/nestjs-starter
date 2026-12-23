@@ -110,7 +110,7 @@ describe('PostgreSQL integration', () => {
     if (externalUrl) {
       pool = new Pool({ connectionString: externalUrl });
     } else {
-      container = await new PostgreSqlContainer('postgres:16-alpine').start();
+      container = await new PostgreSqlContainer('postgres:19-alpine').start();
       pool = new Pool({ connectionString: container.getConnectionUri() });
     }
     db = drizzle(pool, { schema });
