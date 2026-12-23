@@ -1,5 +1,5 @@
 {
-  "id": "9ccc3c4a-4959-42de-9b0a-14f7c6871be1",
+  "id": "020442ac-b1f6-478c-a552-dc93d0cbd32e",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -59,7 +59,7 @@
           "name": "permission_id",
           "type": "bigint",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "sort_order": {
           "name": "sort_order",
@@ -290,7 +290,7 @@
           "name": "group_name",
           "type": "varchar(100)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "description": {
           "name": "description",
@@ -1040,19 +1040,19 @@
           "name": "brand",
           "type": "varchar(100)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "category": {
           "name": "category",
           "type": "varchar(100)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "unit": {
           "name": "unit",
           "type": "varchar(30)",
           "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "description": {
           "name": "description",

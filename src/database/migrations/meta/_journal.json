@@ -5,22 +5,8 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1795862697126,
+      "when": 1798035348839,
       "tag": "0000_init",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1795862699314,
-      "tag": "0001_triggers_and_views",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1795931756142,
-      "tag": "0002_tighten_required_fields",
       "breakpoints": true
     }
   ]

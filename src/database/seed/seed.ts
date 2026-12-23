@@ -21,153 +21,153 @@ const PERMISSION_DEFS: {
 }[] = [
   {
     code: 'dashboard.view',
-    name: 'Melihat dashboard',
+    name: 'View dashboard',
     group: 'dashboard',
-    description: 'Akses halaman dashboard',
+    description: 'Access the dashboard page',
   },
   {
     code: 'products.view',
-    name: 'Melihat produk',
+    name: 'View products',
     group: 'products',
-    description: 'Melihat daftar dan detail produk',
+    description: 'View product list and details',
   },
   {
     code: 'products.create',
-    name: 'Menambah produk',
+    name: 'Create products',
     group: 'products',
-    description: 'Membuat produk baru',
+    description: 'Create new products',
   },
   {
     code: 'products.update',
-    name: 'Mengubah produk',
+    name: 'Update products',
     group: 'products',
-    description: 'Mengubah data produk',
+    description: 'Update product records',
   },
   {
     code: 'products.delete',
-    name: 'Menghapus produk',
+    name: 'Delete products',
     group: 'products',
-    description: 'Menghapus produk secara permanen',
+    description: 'Permanently delete products',
   },
   {
     code: 'settings.users.view',
-    name: 'Melihat user',
+    name: 'View users',
     group: 'settings.users',
-    description: 'Melihat data user',
+    description: 'View user records',
   },
   {
     code: 'settings.users.create',
-    name: 'Menambah user',
+    name: 'Create users',
     group: 'settings.users',
-    description: 'Membuat user baru',
+    description: 'Create new users',
   },
   {
     code: 'settings.users.update',
-    name: 'Mengubah user',
+    name: 'Update users',
     group: 'settings.users',
-    description: 'Mengubah data user',
+    description: 'Update user records',
   },
   {
     code: 'settings.users.delete',
-    name: 'Menghapus user',
+    name: 'Delete users',
     group: 'settings.users',
-    description: 'Menghapus user secara permanen',
+    description: 'Permanently delete users',
   },
   {
     code: 'settings.roles.view',
-    name: 'Melihat role',
+    name: 'View roles',
     group: 'settings.roles',
-    description: 'Melihat data role',
+    description: 'View role records',
   },
   {
     code: 'settings.roles.create',
-    name: 'Menambah role',
+    name: 'Create roles',
     group: 'settings.roles',
-    description: 'Membuat role baru',
+    description: 'Create new roles',
   },
   {
     code: 'settings.roles.update',
-    name: 'Mengubah role',
+    name: 'Update roles',
     group: 'settings.roles',
-    description: 'Mengubah data role',
+    description: 'Update role records',
   },
   {
     code: 'settings.roles.delete',
-    name: 'Menghapus role',
+    name: 'Delete roles',
     group: 'settings.roles',
-    description: 'Menghapus role secara permanen',
+    description: 'Permanently delete roles',
   },
   {
     code: 'settings.permissions.view',
-    name: 'Melihat permission',
+    name: 'View permissions',
     group: 'settings.permissions',
-    description: 'Melihat data permission',
+    description: 'View permission records',
   },
   {
     code: 'settings.permissions.create',
-    name: 'Menambah permission',
+    name: 'Create permissions',
     group: 'settings.permissions',
-    description: 'Membuat permission baru',
+    description: 'Create new permissions',
   },
   {
     code: 'settings.permissions.update',
-    name: 'Mengubah permission',
+    name: 'Update permissions',
     group: 'settings.permissions',
-    description: 'Mengubah data permission',
+    description: 'Update permission records',
   },
   {
     code: 'settings.permissions.delete',
-    name: 'Menghapus permission',
+    name: 'Delete permissions',
     group: 'settings.permissions',
-    description: 'Menghapus permission secara permanen',
+    description: 'Permanently delete permissions',
   },
   {
     code: 'settings.role-permissions.view',
-    name: 'Melihat role permission',
+    name: 'View role permissions',
     group: 'settings.role-permissions',
-    description: 'Melihat matriks role permission',
+    description: 'View the role permission matrix',
   },
   {
     code: 'settings.role-permissions.update',
-    name: 'Mengubah role permission',
+    name: 'Update role permissions',
     group: 'settings.role-permissions',
-    description: 'Mengubah permission role',
+    description: 'Update role permission assignments',
   },
   {
     code: 'settings.user-access.view',
-    name: 'Melihat user access',
+    name: 'View user access',
     group: 'settings.user-access',
-    description: 'Melihat akses user',
+    description: 'View user access assignments',
   },
   {
     code: 'settings.user-access.update',
-    name: 'Mengubah user access',
+    name: 'Update user access',
     group: 'settings.user-access',
-    description: 'Mengubah role dan permission langsung user',
+    description: 'Update user roles and direct permissions',
   },
   {
     code: 'settings.menus.view',
-    name: 'Melihat menu',
+    name: 'View menus',
     group: 'settings.menus',
-    description: 'Melihat data menu',
+    description: 'View menu records',
   },
   {
     code: 'settings.menus.create',
-    name: 'Menambah menu',
+    name: 'Create menus',
     group: 'settings.menus',
-    description: 'Membuat menu baru',
+    description: 'Create new menus',
   },
   {
     code: 'settings.menus.update',
-    name: 'Mengubah menu',
+    name: 'Update menus',
     group: 'settings.menus',
-    description: 'Mengubah data menu',
+    description: 'Update menu records',
   },
   {
     code: 'settings.menus.delete',
-    name: 'Menghapus menu',
+    name: 'Delete menus',
     group: 'settings.menus',
-    description: 'Menghapus menu dan subtree-nya',
+    description: 'Delete menus and their subtrees',
   },
 ];
 
@@ -181,14 +181,14 @@ const ROLE_DEFS: {
   {
     code: 'super-admin',
     name: 'Super Admin',
-    description: 'Akses penuh ke seluruh sistem',
+    description: 'Full access to the entire system',
     isSuperAdmin: true,
     permissions: PERMISSION_DEFS.map((p) => p.code),
   },
   {
     code: 'admin',
     name: 'Admin',
-    description: 'Administrator operasional',
+    description: 'Operations administrator',
     isSuperAdmin: false,
     permissions: [
       'dashboard.view',
@@ -213,7 +213,7 @@ const ROLE_DEFS: {
   {
     code: 'user',
     name: 'User',
-    description: 'Pengguna biasa',
+    description: 'Standard user',
     isSuperAdmin: false,
     permissions: ['dashboard.view'],
   },
@@ -357,14 +357,14 @@ const PRODUCT_NAMES = [
   'Ovaltine',
 ];
 const PRODUCT_CATEGORIES = [
-  'Makanan Instan',
-  'Minuman',
-  'Sembako',
-  'Snack',
+  'Instant Food',
+  'Beverages',
+  'Groceries',
+  'Snacks',
   'Dairy',
-  'Bumbu Dapur',
+  'Seasoning',
 ];
-const PRODUCT_UNITS = ['pcs', 'dus', 'karton', 'kg', 'pack'];
+const PRODUCT_UNITS = ['pcs', 'box', 'carton', 'kg', 'pack'];
 
 async function main(): Promise<void> {
   if (
@@ -379,7 +379,7 @@ async function main(): Promise<void> {
     process.env.SEED_PASSWORD ??
     (databaseEnv.NODE_ENV === 'production' ? undefined : DEV_SEED_PASSWORD);
   if (!seedPassword) {
-    throw new Error('SEED_PASSWORD wajib diisi untuk seed di production.');
+    throw new Error('SEED_PASSWORD is required when seeding in production.');
   }
 
   const pool = new Pool({
@@ -402,7 +402,7 @@ async function main(): Promise<void> {
         parallelism: 1,
       });
       console.warn(
-        'WARNING: seluruh user seed memakai password seed yang sama. Ganti lewat menu ubah password setelah login pertama.',
+        'WARNING: all seeded users share the same seed password. Change it after the first sign-in.',
       );
       const userIdByUsername = new Map<string, number>();
       let superAdminId: number | null = null;
@@ -607,7 +607,7 @@ async function main(): Promise<void> {
         const permissionId = permissionIdByCode.get(def.permission);
         if (permissionId === undefined) {
           throw new Error(
-            `Permission ${def.permission} untuk menu ${def.code} tidak ditemukan.`,
+            `Permission ${def.permission} for menu ${def.code} was not found.`,
           );
         }
         let menuId = menuIdByCode.get(def.code);
@@ -693,11 +693,11 @@ async function main(): Promise<void> {
         const unitIndex = (i - 1) % PRODUCT_UNITS.length;
         productRows.push({
           code,
-          name: `${PRODUCT_NAMES[nameIndex]} ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1 > 1 ? `Varian ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1}` : ''}`.trim(),
+          name: `${PRODUCT_NAMES[nameIndex]} ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1 > 1 ? `Variant ${Math.floor((i - 1) / PRODUCT_NAMES.length) + 1}` : ''}`.trim(),
           brand: PRODUCT_BRANDS[brandIndex],
           category: PRODUCT_CATEGORIES[categoryIndex],
           unit: PRODUCT_UNITS[unitIndex],
-          description: `Produk contoh ${code}`,
+          description: `Sample product ${code}`,
           price: String(1500 + ((i * 1375) % 45000)),
           stock: (i * 7) % 200,
           isActive: i % 10 !== 0,
@@ -708,7 +708,7 @@ async function main(): Promise<void> {
         await db.insert(products).values(productRows);
       }
 
-      console.log('Seed selesai.');
+      console.log('Seed completed.');
     });
   } finally {
     await pool.end();
@@ -716,6 +716,6 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error('Seed gagal:', error);
+  console.error('Seed failed:', error);
   process.exit(1);
 });
