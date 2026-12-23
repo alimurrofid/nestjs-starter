@@ -7,7 +7,7 @@ export const BulkDeleteSchema = z.strictObject({
     .array(pgIntId())
     .min(1)
     .max(100)
-    .refine(allUnique, { message: 'ID tidak boleh duplikat.' })
+    .refine(allUnique, { message: 'IDs must not contain duplicates.' })
     .meta({ uniqueItems: true }),
 });
 

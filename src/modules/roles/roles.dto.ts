@@ -9,7 +9,7 @@ export const CreateRoleSchema = z.strictObject({
     3,
     50,
     CODE_PATTERN,
-    'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+    'Code may only contain lowercase letters, numbers, underscores, dots, and hyphens.',
   ),
   name: trimmedString(1, 100),
   description: trimmedString(1, 2000).nullish(),

@@ -39,7 +39,7 @@ export class MenusService {
       .leftJoin(permissions, eq(permissions.id, menus.permissionId))
       .where(eq(menus.id, id))
       .limit(1);
-    if (!result) throw BusinessException.notFound('Menu tidak ditemukan.');
+    if (!result) throw BusinessException.notFound('Menu not found.');
     return { row: result.menu, permissionCode: result.permissionCode };
   }
 
@@ -55,7 +55,7 @@ export class MenusService {
     if (selfId !== undefined && parentId === selfId) {
       throw BusinessException.validation(
         'parent_id',
-        'Menu tidak boleh menjadi parent dirinya sendiri.',
+        'A menu cannot be its own parent.',
       );
     }
     const [parent] = await this.database.db
@@ -66,13 +66,13 @@ export class MenusService {
     if (!parent) {
       throw BusinessException.validation(
         'parent_id',
-        'Parent menu tidak ditemukan.',
+        'Parent menu not found.',
       );
     }
     if (!parent.isActive) {
       throw BusinessException.validation(
         'parent_id',
-        'Parent menu tidak aktif.',
+        'Parent menu is inactive.',
       );
     }
     if (selfId !== undefined) {
@@ -83,7 +83,7 @@ export class MenusService {
         if (cursor === selfId) {
           throw BusinessException.validation(
             'parent_id',
-            'Parent tidak boleh merupakan descendant menu ini.',
+            'Parent cannot be a descendant of this menu.',
           );
         }
         if (seen.has(cursor)) break;
@@ -111,13 +111,13 @@ export class MenusService {
     if (!perm) {
       throw BusinessException.validation(
         'permission_id',
-        'Permission tidak ditemukan.',
+        'Permission not found.',
       );
     }
     if (!perm.isActive) {
       throw BusinessException.validation(
         'permission_id',
-        'Permission nonaktif.',
+        'Permission is inactive.',
       );
     }
     return perm.code;
@@ -153,7 +153,7 @@ export class MenusService {
       return toMenuNode(row, permissionCode);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Code menu sudah digunakan.', 'code');
+        throw BusinessException.conflict('Menu code is already in use.', 'code');
       }
       throw error;
     }
@@ -169,7 +169,7 @@ export class MenusService {
     if (!hasDefinedFields(dto)) {
       throw BusinessException.validation(
         'body',
-        'Minimal satu field harus diisi.',
+        'At least one field must be provided.',
       );
     }
     if (dto.parent_id !== undefined) {
@@ -201,11 +201,11 @@ export class MenusService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Code menu sudah digunakan.', 'code');
+        throw BusinessException.conflict('Menu code is already in use.', 'code');
       }
       throw error;
     }
-    if (!row) throw BusinessException.notFound('Menu tidak ditemukan.');
+    if (!row) throw BusinessException.notFound('Menu not found.');
     await this.audit.record({
       actorUserId: actor.id,
       action: 'menu.update',
@@ -260,7 +260,7 @@ export class MenusService {
         .where(eq(menus.id, id))
         .limit(1)
         .for('update');
-      if (!existing) throw BusinessException.notFound('Menu tidak ditemukan.');
+      if (!existing) throw BusinessException.notFound('Menu not found.');
       return this.deleteSubtreesInTx([id], tx);
     });
     await this.audit.record({
@@ -295,13 +295,13 @@ export class MenusService {
       .from(menus)
       .where(inArray(menus.id, ids));
     if (rows.length !== ids.length) {
-      throw BusinessException.notFound('Menu tidak ditemukan.');
+      throw BusinessException.notFound('Menu not found.');
     }
     const parents = new Set(rows.map((row) => row.parentId));
     if (parents.size > 1) {
       throw BusinessException.validation(
         'items',
-        'Semua item harus berada dalam parent yang sama.',
+        'All items must share the same parent.',
       );
     }
     await this.database.db.transaction(async (tx) => {

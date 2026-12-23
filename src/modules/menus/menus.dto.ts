@@ -13,7 +13,7 @@ const CODE_PATTERN = /^[a-z0-9._-]+$/;
 
 export const MenuTreeQuerySchema = z.object({
   include_inactive: queryBoolean().meta({
-    description: 'Sertakan menu non-aktif.',
+    description: 'Include inactive menus.',
   }),
 });
 
@@ -24,10 +24,10 @@ export const CreateMenuSchema = z.strictObject({
     2,
     50,
     CODE_PATTERN,
-    'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+    'Code may only contain lowercase letters, numbers, underscores, dots, and hyphens.',
   ),
   name: trimmedString(1, 100),
-  url: trimmedPattern(1, 255, /^\//, 'URL harus diawali dengan /.').nullish(),
+  url: trimmedPattern(1, 255, /^\//, 'URL must start with /.').nullish(),
   icon: trimmedString(1, 50).nullish(),
   parent_id: pgIntId().nullish(),
   permission_id: pgIntId(),
@@ -56,7 +56,7 @@ export const ReorderMenusSchema = z.strictObject({
     .min(1)
     .max(500)
     .refine((items) => allUnique(items.map((item) => item.id)), {
-      message: 'ID menu dalam reorder tidak boleh duplikat.',
+      message: 'Menu IDs in reorder must not contain duplicates.',
     })
     .meta({ uniqueItems: true }),
 });

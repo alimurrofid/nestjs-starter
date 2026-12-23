@@ -75,7 +75,7 @@ export class ProductsService {
       .from(products)
       .where(eq(products.id, id))
       .limit(1);
-    if (!row) throw BusinessException.notFound('Produk tidak ditemukan.');
+    if (!row) throw BusinessException.notFound('Product not found.');
     return toProductResponse(row);
   }
 
@@ -111,7 +111,7 @@ export class ProductsService {
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw BusinessException.conflict(
-          'Kode produk sudah digunakan.',
+          'Product code is already in use.',
           'code',
         );
       }
@@ -129,12 +129,12 @@ export class ProductsService {
       .from(products)
       .where(eq(products.id, id))
       .limit(1);
-    if (!current) throw BusinessException.notFound('Produk tidak ditemukan.');
+    if (!current) throw BusinessException.notFound('Product not found.');
 
     if (!hasDefinedFields(dto)) {
       throw BusinessException.validation(
         'body',
-        'Minimal satu field harus diisi.',
+        'At least one field must be provided.',
       );
     }
 
@@ -160,7 +160,7 @@ export class ProductsService {
         .where(eq(products.id, id))
         .returning();
       if (!row) {
-        throw BusinessException.notFound('Produk tidak ditemukan.');
+        throw BusinessException.notFound('Product not found.');
       }
       await this.audit.record({
         actorUserId: user.id,
@@ -174,7 +174,7 @@ export class ProductsService {
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw BusinessException.conflict(
-          'Kode produk sudah digunakan.',
+          'Product code is already in use.',
           'code',
         );
       }
@@ -188,7 +188,7 @@ export class ProductsService {
       .from(products)
       .where(eq(products.id, id))
       .limit(1);
-    if (!current) throw BusinessException.notFound('Produk tidak ditemukan.');
+    if (!current) throw BusinessException.notFound('Product not found.');
     await this.database.db.delete(products).where(eq(products.id, id));
     await this.audit.record({
       actorUserId: user.id,

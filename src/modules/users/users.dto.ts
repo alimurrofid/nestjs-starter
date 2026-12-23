@@ -16,7 +16,7 @@ export const CreateUserSchema = z.strictObject({
     3,
     50,
     USERNAME_PATTERN,
-    'Username hanya boleh huruf, angka, underscore, dan titik.',
+    'Username may only contain letters, numbers, underscores, and dots.',
   ),
   email: trimmedEmail(3, 150).nullish(),
   phone: trimmedString(1, 30).nullish(),
@@ -26,7 +26,7 @@ export const CreateUserSchema = z.strictObject({
   roles: z
     .array(pgIntId())
     .max(50)
-    .refine(allUnique, { message: 'Role tidak boleh duplikat.' })
+    .refine(allUnique, { message: 'Roles must not contain duplicates.' })
     .meta({ uniqueItems: true })
     .optional(),
 });

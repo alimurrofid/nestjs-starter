@@ -15,7 +15,7 @@ export class HealthService {
     } catch {
       throw new ServiceUnavailableException({
         success: false,
-        message: 'Database tidak tersedia.',
+        message: 'Database is unavailable.',
         code: 'SERVICE_UNAVAILABLE',
       });
     }

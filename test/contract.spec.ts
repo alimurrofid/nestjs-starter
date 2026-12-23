@@ -404,13 +404,13 @@ describe('OpenAPI contract', () => {
       ?.content?.['application/json']?.example as
       | { message?: string }
       | undefined;
-    expect(dashboard?.message).toBe('Ringkasan dashboard.');
+    expect(dashboard?.message).toBe('Dashboard summary.');
 
     const bulkDelete = getOperation('products.bulkDelete')?.responses?.['200']
       ?.content?.['application/json']?.example as
       | { message?: string; data?: { deleted?: number } }
       | undefined;
-    expect(bulkDelete?.message).toBe('Produk berhasil dihapus.');
+    expect(bulkDelete?.message).toBe('Products deleted successfully.');
     expect(bulkDelete?.data?.deleted).toBe(3);
   });
 });

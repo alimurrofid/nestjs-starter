@@ -45,9 +45,9 @@ export class AuthController {
   @Get('csrf')
   @ApiEndpoint({
     id: 'auth.csrf',
-    summary: 'Ambil CSRF token',
+    summary: 'Get CSRF token',
     description:
-      'CSRF token dibuat atau dikembalikan; cookie csrf_token ditetapkan.',
+      'Creates or returns the CSRF token and sets the csrf_token cookie.',
     response: CsrfTokenSchema,
   })
   @ResponseMessage('OK')
@@ -67,10 +67,10 @@ export class AuthController {
       ttl: 60_000,
     },
   })
-  @ResponseMessage('Login berhasil.')
+  @ResponseMessage('Signed in successfully.')
   @ApiEndpoint({
-    summary: 'Login user',
-    description: 'Login berhasil; cookie auth ditetapkan.',
+    summary: 'Sign in user',
+    description: 'Sign-in succeeded; auth cookies are set.',
     response: AuthContextSchema,
   })
   login(
@@ -85,10 +85,10 @@ export class AuthController {
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @ResponseMessage('Token diperbarui.')
+  @ResponseMessage('Token refreshed.')
   @ApiEndpoint({
     summary: 'Refresh access token',
-    description: 'Refresh token dirotasi; cookie auth baru ditetapkan.',
+    description: 'Refresh token rotated; new auth cookies are set.',
     response: AuthContextSchema,
     auth: 'refresh',
   })
@@ -103,8 +103,8 @@ export class AuthController {
   @Post('logout')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiEndpoint({
-    summary: 'Logout sesi saat ini',
-    description: 'Session saat ini dicabut dan seluruh cookie auth dihapus.',
+    summary: 'Sign out current session',
+    description: 'Revokes the current session and clears all auth cookies.',
     status: 204,
   })
   async logout(
@@ -118,8 +118,8 @@ export class AuthController {
   @Post('logout-all')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiEndpoint({
-    summary: 'Logout semua sesi',
-    description: 'Seluruh session user dicabut dan seluruh cookie auth dihapus.',
+    summary: 'Sign out all sessions',
+    description: 'Revokes all user sessions and clears all auth cookies.',
     status: 204,
   })
   async logoutAll(
@@ -132,8 +132,8 @@ export class AuthController {
 
   @Get('me')
   @ApiEndpoint({
-    summary: 'Ambil konteks user login',
-    description: 'Auth context user saat ini.',
+    summary: 'Get current user context',
+    description: 'Auth context for the signed-in user.',
     response: AuthContextSchema,
   })
   me(@CurrentUser() user: AuthenticatedUser): Promise<AuthContext> {
@@ -141,10 +141,10 @@ export class AuthController {
   }
 
   @Patch('profile')
-  @ResponseMessage('Profil diperbarui.')
+  @ResponseMessage('Profile updated.')
   @ApiEndpoint({
-    summary: 'Perbarui profil user',
-    description: 'Profil user yang diperbarui.',
+    summary: 'Update user profile',
+    description: 'Updated user profile.',
     response: UserSchema,
   })
   updateProfile(
@@ -158,9 +158,9 @@ export class AuthController {
   @Put('password')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiEndpoint({
-    summary: 'Ubah password user',
+    summary: 'Change user password',
     description:
-      'Password diubah; session lain dicabut dan session saat ini dirotasi dengan cookie refresh baru.',
+      'Password updated; other sessions are revoked and the current session is rotated with a new refresh cookie.',
     status: 204,
   })
   async changePassword(

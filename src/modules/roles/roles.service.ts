@@ -141,7 +141,7 @@ export class RolesService {
       .from(roles)
       .where(eq(roles.id, id))
       .limit(1);
-    if (!row) throw BusinessException.notFound('Role tidak ditemukan.');
+    if (!row) throw BusinessException.notFound('Role not found.');
     const permRows = await this.database.db
       .select({
         m_permissions_id: permissions.id,
@@ -182,7 +182,7 @@ export class RolesService {
       return this.toResponse(row);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Code role sudah digunakan.', 'code');
+        throw BusinessException.conflict('Role code is already in use.', 'code');
       }
       throw error;
     }
@@ -194,10 +194,10 @@ export class RolesService {
       .from(roles)
       .where(eq(roles.id, id))
       .limit(1);
-    if (!current) throw BusinessException.notFound('Role tidak ditemukan.');
+    if (!current) throw BusinessException.notFound('Role not found.');
 
     if (!hasDefinedFields(dto)) {
-      throw BusinessException.validation('body', 'Minimal satu field harus diisi.');
+      throw BusinessException.validation('body', 'At least one field must be provided.');
     }
 
     const updates: Partial<typeof roles.$inferInsert> = { updatedBy: actor.id };
@@ -207,7 +207,7 @@ export class RolesService {
     }
     if (dto.is_active !== undefined) {
       if (current.isSuperAdmin && !dto.is_active) {
-        throw BusinessException.conflict('Role super-admin tidak dapat dinonaktifkan.');
+        throw BusinessException.conflict('The super-admin role cannot be deactivated.');
       }
       updates.isActive = dto.is_active;
     }
@@ -221,11 +221,11 @@ export class RolesService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Code role sudah digunakan.', 'code');
+        throw BusinessException.conflict('Role code is already in use.', 'code');
       }
       throw error;
     }
-    if (!row) throw BusinessException.notFound('Role tidak ditemukan.');
+    if (!row) throw BusinessException.notFound('Role not found.');
 
     if (updates.isActive !== undefined) {
       await this.permissionService.invalidateUsersWithRole(id);
@@ -246,7 +246,7 @@ export class RolesService {
     executor: DbExecutor,
   ): Promise<void> {
     if (lockedRows.some((row) => row.isSuperAdmin)) {
-      throw BusinessException.conflict('Role super-admin tidak dapat dihapus.');
+      throw BusinessException.conflict('The super-admin role cannot be deleted.');
     }
     const ids = lockedRows.map((row) => row.id);
     const usage = await executor
@@ -256,7 +256,7 @@ export class RolesService {
       .groupBy(userRoles.roleId);
     if (usage.length > 0) {
       throw BusinessException.conflict(
-        'Role masih dipakai oleh user dan tidak dapat dihapus.',
+        'Role is still assigned to users and cannot be deleted.',
       );
     }
   }
@@ -283,7 +283,7 @@ export class RolesService {
     const deleted = await this.database.db.transaction(async (tx) => {
       const rows = await this.deleteRolesInTx([id], tx);
       if (rows.length === 0) {
-        throw BusinessException.notFound('Role tidak ditemukan.');
+        throw BusinessException.notFound('Role not found.');
       }
       return rows[0];
     });

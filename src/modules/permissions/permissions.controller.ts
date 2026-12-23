@@ -39,10 +39,10 @@ export class PermissionsController {
 
   @Get()
   @RequirePermissions('settings.permissions.view')
-  @ResponseMessage('Data berhasil diambil.')
+  @ResponseMessage('Fetched successfully.')
   @ApiEndpoint({
-    summary: 'Daftar permission',
-    description: 'Daftar permission terpaginasikan.',
+    summary: 'List permissions',
+    description: 'Paginated list of permissions.',
     paginated: PermissionSchema,
   })
   list(@Query() query: DataTableQueryDto) {
@@ -52,8 +52,8 @@ export class PermissionsController {
   @Post()
   @RequirePermissions('settings.permissions.create')
   @ApiEndpoint({
-    summary: 'Buat permission baru',
-    description: 'Permission dibuat.',
+    summary: 'Create permission',
+    description: 'Permission created.',
     status: 201,
     response: PermissionSchema,
     errors: [409],
@@ -68,8 +68,8 @@ export class PermissionsController {
   @Patch(':id')
   @RequirePermissions('settings.permissions.update')
   @ApiEndpoint({
-    summary: 'Perbarui permission',
-    description: 'Permission diperbarui.',
+    summary: 'Update permission',
+    description: 'Permission updated.',
     response: PermissionSchema,
     errors: [404, 409],
   })
@@ -85,8 +85,8 @@ export class PermissionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.permissions.delete')
   @ApiEndpoint({
-    summary: 'Hapus permission',
-    description: 'Permission dihapus permanen.',
+    summary: 'Delete permission',
+    description: 'Permanently deletes the permission.',
     status: 204,
     errors: [404, 409],
   })
@@ -100,11 +100,11 @@ export class PermissionsController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.permissions.delete')
-  @ResponseMessage('Permission berhasil dihapus.')
+  @ResponseMessage('Permissions deleted successfully.')
   @ApiEndpoint({
-    summary: 'Hapus banyak permission',
+    summary: 'Bulk delete permissions',
     description:
-      'Permission dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+      'Permanently deletes permissions; data.deleted contains the number of rows deleted.',
     response: BulkDeleteResultSchema,
     errors: [409],
   })

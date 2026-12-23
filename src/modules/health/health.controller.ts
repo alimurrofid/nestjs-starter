@@ -19,8 +19,8 @@ export class HealthController {
   @Public()
   @Get()
   @ApiEndpoint({
-    summary: 'Cek kesehatan aplikasi',
-    description: 'Aplikasi dan database sehat.',
+    summary: 'Check application health',
+    description: 'Application and database are healthy.',
     response: HealthStatusSchema,
   })
   check(): Promise<HealthStatus> {

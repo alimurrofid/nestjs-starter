@@ -31,39 +31,39 @@ describe('API (e2e)', () => {
     await app.close();
   });
 
-  it('GET /api/v1/health', async () => {
-    const response = await agent.get('/api/v1/health').expect(200);
+  it('GET /api/health', async () => {
+    const response = await agent.get('/api/health').expect(200);
     expect(response.body.success).toBe(true);
     expect(response.body.data.status).toBe('ok');
   });
 
-  it('GET /api/v1/auth/csrf sets csrf cookie and returns token', async () => {
-    const response = await agent.get('/api/v1/auth/csrf').expect(200);
+  it('GET /api/auth/csrf sets csrf cookie and returns token', async () => {
+    const response = await agent.get('/api/auth/csrf').expect(200);
     expect(response.body.data.token).toBeTruthy();
     const cookies = response.headers['set-cookie'] as unknown as string[];
     expect(cookies.join(';')).toContain('csrf_token=');
   });
 
-  it('GET /api/v1/auth/me without token returns 401', async () => {
-    const response = await agent.get('/api/v1/auth/me').expect(401);
+  it('GET /api/auth/me without token returns 401', async () => {
+    const response = await agent.get('/api/auth/me').expect(401);
     expect(response.body.code).toBe('UNAUTHENTICATED');
   });
 
-  it('POST /api/v1/auth/login without CSRF returns 403', async () => {
-    await agent.get('/api/v1/auth/csrf');
+  it('POST /api/auth/login without CSRF returns 403', async () => {
+    await agent.get('/api/auth/csrf');
     const response = await agent
-      .post('/api/v1/auth/login')
+      .post('/api/auth/login')
       .send({ username: 'superadmin', password: 'wrong-password' })
       .expect(403);
     expect(response.body.code).toBe('CSRF_INVALID');
   });
 
   it('full auth flow: csrf -> login -> me -> logout', async () => {
-    const csrf = await agent.get('/api/v1/auth/csrf').expect(200);
+    const csrf = await agent.get('/api/auth/csrf').expect(200);
     let token = csrf.body.data.token as string;
 
     const login = await agent
-      .post('/api/v1/auth/login')
+      .post('/api/auth/login')
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', token)
       .send({ username: 'superadmin', password: 'password' })
@@ -74,16 +74,16 @@ describe('API (e2e)', () => {
     expect(login.body.data.permissions).toContain('dashboard.view');
     expect(login.body.data.menus.length).toBeGreaterThan(0);
 
-    const me = await agent.get('/api/v1/auth/me').expect(200);
+    const me = await agent.get('/api/auth/me').expect(200);
     expect(me.body.data.user.m_users_id).toBe(login.body.data.user.m_users_id);
 
     const logout = await agent
-      .post('/api/v1/auth/logout')
+      .post('/api/auth/logout')
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', token)
       .expect(204);
     expect(logout.text).toBe('');
 
-    await agent.get('/api/v1/auth/me').expect(401);
+    await agent.get('/api/auth/me').expect(401);
   });
 });

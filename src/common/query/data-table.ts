@@ -187,7 +187,7 @@ const filterObjectSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['value'],
-          message: `Operator ${value.operator} tidak menerima value.`,
+          message: `Operator ${value.operator} does not accept a value.`,
         });
       }
       return;
@@ -198,7 +198,7 @@ const filterObjectSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['from'],
-          message: 'Operator between membutuhkan from dan to.',
+          message: 'Operator between requires both from and to.',
         });
         return;
       }
@@ -206,7 +206,7 @@ const filterObjectSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['from'],
-          message: 'Operator between hanya menerima scalar from/to.',
+          message: 'Operator between only accepts scalar from/to values.',
         });
       }
       if (
@@ -218,14 +218,14 @@ const filterObjectSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['from'],
-          message: 'Operator between membutuhkan from dan to numerik, tanggal, atau string.',
+          message: 'Operator between requires numeric, date, or string from and to values.',
         });
       }
       if (value.value !== undefined) {
         ctx.addIssue({
           code: 'custom',
           path: ['value'],
-          message: 'Operator between memakai from/to, bukan value.',
+          message: 'Operator between uses from/to instead of value.',
         });
       }
       return;
@@ -236,7 +236,7 @@ const filterObjectSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['value'],
-          message: `Operator ${value.operator} membutuhkan array value.`,
+          message: `Operator ${value.operator} requires an array value.`,
         });
       }
       return;
@@ -249,7 +249,7 @@ const filterObjectSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
-        message: `Operator ${value.operator} membutuhkan value string.`,
+        message: `Operator ${value.operator} requires a string value.`,
       });
       return;
     }
@@ -261,7 +261,7 @@ const filterObjectSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
-        message: `Operator ${value.operator} membutuhkan value.`,
+        message: `Operator ${value.operator} requires a value.`,
       });
       return;
     }
@@ -270,7 +270,7 @@ const filterObjectSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
-        message: `Operator ${value.operator} membutuhkan value scalar.`,
+        message: `Operator ${value.operator} requires a scalar value.`,
       });
       return;
     }
@@ -282,7 +282,7 @@ const filterObjectSchema = z
       ctx.addIssue({
         code: 'custom',
         path: ['value'],
-        message: `Operator ${value.operator} membutuhkan value numerik atau string.`,
+        message: `Operator ${value.operator} requires a numeric or string value.`,
       });
     }
   });
@@ -431,7 +431,7 @@ function coerceNumber(
   id: string,
 ): number {
   if (typeof raw === 'boolean' || raw === null) {
-    throw invalid(`Filter "${id}" membutuhkan nilai angka.`);
+    throw invalid(`Filter "${id}" requires a numeric value.`);
   }
   const num =
     typeof raw === 'number'
@@ -440,17 +440,17 @@ function coerceNumber(
         ? Number.NaN
         : Number(raw.trim());
   if (!Number.isFinite(num)) {
-    throw invalid(`Filter "${id}" membutuhkan nilai angka yang valid.`);
+    throw invalid(`Filter "${id}" requires a valid numeric value.`);
   }
   if (type === 'integer') {
     if (!Number.isInteger(num) || num < INT4_MIN || num > INT4_MAX) {
       throw invalid(
-        `Filter "${id}" membutuhkan bilangan bulat 32-bit yang valid.`,
+        `Filter "${id}" requires a valid 32-bit integer.`,
       );
     }
   } else if (type === 'bigint') {
     if (!Number.isSafeInteger(num)) {
-      throw invalid(`Filter "${id}" membutuhkan bilangan bulat yang valid.`);
+      throw invalid(`Filter "${id}" requires a valid integer.`);
     }
   }
   return num;
@@ -461,7 +461,7 @@ function expectScalar(
   id: string,
 ): FilterScalar {
   if (Array.isArray(value) || value === undefined) {
-    throw invalid(`Filter "${id}" membutuhkan nilai tunggal.`);
+    throw invalid(`Filter "${id}" requires a single value.`);
   }
   return value;
 }
@@ -473,7 +473,7 @@ function coerceBoolean(raw: FilterScalar, id: string): boolean {
     if (normalized === 'true') return true;
     if (normalized === 'false') return false;
   }
-  throw invalid(`Filter "${id}" membutuhkan nilai boolean (true/false).`);
+  throw invalid(`Filter "${id}" requires a boolean value (true/false).`);
 }
 
 function parseDateValue(
@@ -481,18 +481,18 @@ function parseDateValue(
   id: string,
 ): { date: Date; isDateOnly: boolean; nextDay: Date } {
   if (typeof raw !== 'string') {
-    throw invalid(`Filter "${id}" membutuhkan string tanggal ISO.`);
+    throw invalid(`Filter "${id}" requires an ISO date string.`);
   }
   const trimmed = raw.trim();
   if (!ISO_DATETIME_RE.test(trimmed)) {
-    throw invalid(`Filter "${id}" memiliki format tanggal tidak valid.`);
+    throw invalid(`Filter "${id}" has an invalid date format.`);
   }
   const isDateOnly = DATE_ONLY_RE.test(trimmed);
   const parsed = new Date(
     isDateOnly ? `${trimmed}T00:00:00.000Z` : trimmed,
   );
   if (Number.isNaN(parsed.getTime())) {
-    throw invalid(`Filter "${id}" memiliki tanggal tidak valid.`);
+    throw invalid(`Filter "${id}" has an invalid date.`);
   }
   const nextDay = new Date(parsed.getTime() + 24 * 60 * 60 * 1000);
   return { date: parsed, isDateOnly, nextDay };
@@ -512,7 +512,7 @@ function validateAndCoerceFilter(
   if (type === 'boolean') {
     if (!BOOLEAN_ALLOWED_OPERATORS.has(operator)) {
       throw invalid(
-        `Operator "${operator}" tidak didukung untuk kolom boolean "${id}".`,
+        `Operator "${operator}" is not supported for boolean column "${id}".`,
       );
     }
     if (operator === 'in' || operator === 'notIn') {
@@ -531,7 +531,7 @@ function validateAndCoerceFilter(
   if (type === 'number' || type === 'integer' || type === 'bigint') {
     if (!NUMERIC_ALLOWED_OPERATORS.has(operator)) {
       throw invalid(
-        `Operator "${operator}" tidak didukung untuk kolom numerik "${id}".`,
+        `Operator "${operator}" is not supported for numeric column "${id}".`,
       );
     }
     if (operator === 'between') {
@@ -560,7 +560,7 @@ function validateAndCoerceFilter(
   if (type === 'date') {
     if (!DATE_ALLOWED_OPERATORS.has(operator)) {
       throw invalid(
-        `Operator "${operator}" tidak didukung untuk kolom tanggal "${id}".`,
+        `Operator "${operator}" is not supported for date column "${id}".`,
       );
     }
     if (operator === 'between') {
@@ -584,7 +584,7 @@ function validateAndCoerceFilter(
   if (type === 'string') {
     if (operator === 'between') {
       if (typeof filter.from === 'boolean' || filter.from === null || typeof filter.to === 'boolean' || filter.to === null) {
-        throw invalid(`Filter "${id}" membutuhkan from dan to teks atau angka.`);
+        throw invalid(`Filter "${id}" requires string or numeric from and to values.`);
       }
       return { ...filter, from: String(filter.from), to: String(filter.to) };
     }
@@ -595,7 +595,7 @@ function validateAndCoerceFilter(
         value: list.map((item) => {
           if (item === null) return null;
           if (typeof item === 'boolean') {
-            throw invalid(`Filter "${id}" tidak menerima nilai boolean.`);
+            throw invalid(`Filter "${id}" does not accept boolean values.`);
           }
           return String(item);
         }),
@@ -605,7 +605,7 @@ function validateAndCoerceFilter(
       return filter;
     }
     if (typeof filter.value === 'boolean') {
-      throw invalid(`Filter "${id}" tidak menerima nilai boolean.`);
+      throw invalid(`Filter "${id}" does not accept boolean values.`);
     }
     return { ...filter, value: String(filter.value) };
   }
@@ -749,7 +749,7 @@ function buildFilterCondition(
           ? []
           : [value];
       if (values.length === 0 || values.length > 100) {
-        throw invalid('Operator in membutuhkan 1–100 nilai.');
+        throw invalid('Operator in requires 1–100 values.');
       }
       const hasNull = values.some((item) => item === null);
       const nonNull = values.filter(
@@ -772,7 +772,7 @@ function buildFilterCondition(
           ? []
           : [value];
       if (values.length === 0 || values.length > 100) {
-        throw invalid('Operator notIn membutuhkan 1–100 nilai.');
+        throw invalid('Operator notIn requires 1–100 values.');
       }
       const hasNull = values.some((item) => item === null);
       const nonNull = values.filter(
@@ -793,7 +793,7 @@ function buildFilterCondition(
     }
     case 'between':
       if (from === undefined || to === undefined) {
-        throw invalid('Operator between membutuhkan from dan to.');
+        throw invalid('Operator between requires both from and to.');
       }
       return sql`(${column} >= ${from} and ${column} <= ${to})`;
     case 'gt':
@@ -815,21 +815,21 @@ function parseFilters(
     return [];
   }
   if (Buffer.byteLength(raw, 'utf8') > 8192) {
-    throw invalid('Filter maksimal 8 KB.');
+    throw invalid('Filters must not exceed 8 KB.');
   }
 
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(raw);
   } catch {
-    throw invalid('Format filters harus JSON yang valid.');
+    throw invalid('filters must be valid JSON.');
   }
 
   const parsed = filtersSchema.safeParse(parsedJson);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const path = issue?.path.join('.') || 'filters';
-    throw invalid(`Format filter tidak valid pada "${path}".`);
+    throw invalid(`Invalid filter format at "${path}".`);
   }
 
   return parsed.data.map((entry) => {
@@ -837,7 +837,7 @@ function parseFilters(
       Object.hasOwn(config.filterable, entry.id) ||
       Object.hasOwn(config.customFilters ?? {}, entry.id);
     if (!allowed) {
-      throw invalid(`Filter "${entry.id}" tidak diizinkan.`);
+      throw invalid(`Filter "${entry.id}" is not allowed.`);
     }
     const spec = resolveFilterSpec(entry.id, config);
     const normalized = normalizeFilterValue(
@@ -885,7 +885,7 @@ export function buildDataTableOrder(
   const sortKey = rawSort || config.defaultSort;
   const hasCustomSort = Object.hasOwn(config.customSort ?? {}, sortKey);
   if (!hasCustomSort && !Object.hasOwn(config.sortable, sortKey)) {
-    throw invalid(`Sort "${sortKey}" tidak diizinkan.`, 'sort');
+    throw invalid(`Sort "${sortKey}" is not allowed.`, 'sort');
   }
   const spec = resolveSortSpec(sortKey, config);
   const direction = query.dir ?? config.defaultDir ?? 'asc';

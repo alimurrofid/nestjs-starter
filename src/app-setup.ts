@@ -1,5 +1,4 @@
 import type { INestApplication } from '@nestjs/common';
-import { VersioningType } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
 import type { NextFunction, Request, Response } from 'express';
@@ -15,7 +14,6 @@ import { corsOrigins, env, isProduction } from './config/env.js';
 
 export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix('api');
-  app.enableVersioning({ type: VersioningType.URI, defaultVersion: '1' });
   (app as unknown as { useBodyParser(type: string, options: object): void }).useBodyParser(
     'json',
     { limit: '1mb' },
@@ -23,7 +21,7 @@ export function configureApp(app: INestApplication): void {
   app.use(cookieParser());
   app.use(helmet());
   app.use(
-    '/api/v1/auth',
+    '/api/auth',
     (_request: Request, response: Response, next: NextFunction) => {
       response.setHeader(
         'Cache-Control',
@@ -73,9 +71,9 @@ export function buildOpenApiDocument(app: INestApplication) {
       .setTitle('Starter API')
       .setVersion('1.0.0')
       .setOpenAPIVersion('3.1.0')
-      .addServer('/api/v1')
+      .addServer('/api')
       .setDescription(
-        'Kontrak HTTP backend starter dengan envelope sukses dan error standar.',
+        'Starter backend HTTP contract with standardized success and error envelopes.',
       )
       .addCookieAuth(
         'access_token',

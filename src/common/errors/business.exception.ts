@@ -56,7 +56,7 @@ export class BusinessException extends Error {
     return new BusinessException({
       status: 422,
       code: 'VALIDATION_ERROR',
-      message: 'Validasi gagal.',
+      message: 'Validation failed.',
       errors: { [field]: [message] },
     });
   }

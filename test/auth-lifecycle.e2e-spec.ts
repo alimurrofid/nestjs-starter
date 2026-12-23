@@ -47,7 +47,7 @@ describe('Auth lifecycle (e2e)', () => {
   let server: Server;
 
   async function fetchCsrf(): Promise<{ cookie: string; token: string }> {
-    const response = await request(server).get('/api/v1/auth/csrf').expect(200);
+    const response = await request(server).get('/api/auth/csrf').expect(200);
     const cookie = cookiePair(response, 'csrf_token');
     expect(cookie).toBeTruthy();
     return { cookie: cookie!, token: response.body.data.token as string };
@@ -56,7 +56,7 @@ describe('Auth lifecycle (e2e)', () => {
   async function loginUser(username: string, password: string) {
     const csrf = await fetchCsrf();
     const response = await request(server)
-      .post('/api/v1/auth/login')
+      .post('/api/auth/login')
       .set('Cookie', csrf.cookie)
       .set(csrfHeaders(csrf.token))
       .send({ username, password })
@@ -85,13 +85,13 @@ describe('Auth lifecycle (e2e)', () => {
   });
 
   it('rotates refresh token and rejects reuse of the old token', async () => {
-    const csrfRes = await request(server).get('/api/v1/auth/csrf').expect(200);
+    const csrfRes = await request(server).get('/api/auth/csrf').expect(200);
     let csrfCookie = cookiePair(csrfRes, 'csrf_token');
     let csrfToken = csrfRes.body.data.token as string;
     expect(csrfCookie).toBeTruthy();
 
     const loginRes = await request(server)
-      .post('/api/v1/auth/login')
+      .post('/api/auth/login')
       .set('Cookie', csrfCookie!)
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', csrfToken)
@@ -112,13 +112,13 @@ describe('Auth lifecycle (e2e)', () => {
     );
 
     const me = await request(server)
-      .get('/api/v1/auth/me')
+      .get('/api/auth/me')
       .set('Cookie', sessionCookies)
       .expect(200);
     expect(me.body.data.user.username).toBe('superadmin');
 
     const refreshRes = await request(server)
-      .post('/api/v1/auth/refresh')
+      .post('/api/auth/refresh')
       .set('Cookie', sessionCookies)
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', csrfToken)
@@ -135,14 +135,14 @@ describe('Auth lifecycle (e2e)', () => {
       newRefreshCookie,
     );
     const meAfter = await request(server)
-      .get('/api/v1/auth/me')
+      .get('/api/auth/me')
       .set('Cookie', rotatedCookies)
       .expect(200);
     expect(meAfter.body.data.user.username).toBe('superadmin');
 
     // Reuse the OLD refresh token: must be rejected and revoke the family.
     const reuse = await request(server)
-      .post('/api/v1/auth/refresh')
+      .post('/api/auth/refresh')
       .set('Cookie', sessionCookies)
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', csrfToken)
@@ -150,7 +150,7 @@ describe('Auth lifecycle (e2e)', () => {
     expect(reuse.body.success).toBe(false);
 
     await request(server)
-      .get('/api/v1/auth/me')
+      .get('/api/auth/me')
       .set('Cookie', rotatedCookies)
       .expect(401);
   });
@@ -163,20 +163,20 @@ describe('Auth lifecycle (e2e)', () => {
     );
 
     await request(server)
-      .post('/api/v1/auth/logout')
+      .post('/api/auth/logout')
       .set('Cookie', accessOnlyCookies)
       .set(csrfHeaders(session.csrfToken))
       .expect(204);
 
     const me = await request(server)
-      .get('/api/v1/auth/me')
+      .get('/api/auth/me')
       .set('Cookie', accessOnlyCookies)
       .expect(401);
     expect(me.body.code).toBe('TOKEN_REVOKED');
   });
 
   it('rate limits login attempts per normalized username', async () => {
-    const csrfRes = await request(server).get('/api/v1/auth/csrf').expect(200);
+    const csrfRes = await request(server).get('/api/auth/csrf').expect(200);
     const csrfCookie = cookiePair(csrfRes, 'csrf_token');
     const csrfToken = csrfRes.body.data.token as string;
 
@@ -186,7 +186,7 @@ describe('Auth lifecycle (e2e)', () => {
     for (let attempt = 0; attempt < 7; attempt += 1) {
       const variant = attempt % 2 === 0 ? username : username.toUpperCase();
       const res = await request(server)
-        .post('/api/v1/auth/login')
+        .post('/api/auth/login')
         .set('Cookie', csrfCookie!)
         .set('X-Requested-With', 'XMLHttpRequest')
         .set('X-CSRF-Token', csrfToken)
@@ -215,13 +215,13 @@ describe('Auth lifecycle (e2e)', () => {
 
     try {
       const csrfRes = await request(server)
-        .get('/api/v1/auth/csrf')
+        .get('/api/auth/csrf')
         .expect(200);
       const csrfCookie = cookiePair(csrfRes, 'csrf_token');
       const csrfToken = csrfRes.body.data.token as string;
 
       const response = await request(server)
-        .post('/api/v1/auth/login')
+        .post('/api/auth/login')
         .set('Cookie', csrfCookie!)
         .set('X-Requested-With', 'XMLHttpRequest')
         .set('X-CSRF-Token', csrfToken)
@@ -229,7 +229,7 @@ describe('Auth lifecycle (e2e)', () => {
 
       expect(response.status).toBe(401);
       expect(response.body.code).toBe('UNAUTHENTICATED');
-      expect(response.body.message).toBe('Username atau password salah.');
+      expect(response.body.message).toBe('Invalid username or password.');
       expect(response.headers['retry-after']).toBeUndefined();
     } finally {
       await db
@@ -240,12 +240,12 @@ describe('Auth lifecycle (e2e)', () => {
   });
 
   it('keeps logout idempotent without an access token', async () => {
-    const csrfRes = await request(server).get('/api/v1/auth/csrf').expect(200);
+    const csrfRes = await request(server).get('/api/auth/csrf').expect(200);
     let csrfCookie = cookiePair(csrfRes, 'csrf_token');
     let csrfToken = csrfRes.body.data.token as string;
 
     const login = await request(server)
-      .post('/api/v1/auth/login')
+      .post('/api/auth/login')
       .set('Cookie', csrfCookie!)
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', csrfToken)
@@ -258,7 +258,7 @@ describe('Auth lifecycle (e2e)', () => {
     const cookiesWithoutAccess = cookieHeader(csrfCookie, refreshCookie);
 
     const logout = await request(server)
-      .post('/api/v1/auth/logout')
+      .post('/api/auth/logout')
       .set('Cookie', cookiesWithoutAccess)
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', csrfToken)
@@ -266,7 +266,7 @@ describe('Auth lifecycle (e2e)', () => {
     expect(logout.text).toBe('');
 
     const refreshAfterLogout = await request(server)
-      .post('/api/v1/auth/refresh')
+      .post('/api/auth/refresh')
       .set('Cookie', cookiesWithoutAccess)
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', csrfToken)
@@ -274,7 +274,7 @@ describe('Auth lifecycle (e2e)', () => {
     expect(refreshAfterLogout.body.code).toBe('TOKEN_REVOKED');
 
     await request(server)
-      .post('/api/v1/auth/logout')
+      .post('/api/auth/logout')
       .set('Cookie', csrfCookie!)
       .set('X-Requested-With', 'XMLHttpRequest')
       .set('X-CSRF-Token', csrfToken)
@@ -293,7 +293,7 @@ describe('Auth lifecycle (e2e)', () => {
     const newPassword = 'NewPassword123!';
 
     const created = await request(server)
-      .post('/api/v1/users')
+      .post('/api/users')
       .set('Cookie', adminCookies)
       .set(csrfHeaders(admin.csrfToken))
       .send({
@@ -313,7 +313,7 @@ describe('Auth lifecycle (e2e)', () => {
       );
 
       const emptyProfile = await request(server)
-        .patch('/api/v1/auth/profile')
+        .patch('/api/auth/profile')
         .set('Cookie', userCookies)
         .set(csrfHeaders(passwordUser.csrfToken))
         .send({})
@@ -321,7 +321,7 @@ describe('Auth lifecycle (e2e)', () => {
       expect(emptyProfile.body.code).toBe('VALIDATION_ERROR');
 
       const nullName = await request(server)
-        .patch('/api/v1/auth/profile')
+        .patch('/api/auth/profile')
         .set('Cookie', userCookies)
         .set(csrfHeaders(passwordUser.csrfToken))
         .send({ name: null })
@@ -329,7 +329,7 @@ describe('Auth lifecycle (e2e)', () => {
       expect(nullName.body.code).toBe('VALIDATION_ERROR');
 
       await request(server)
-        .patch('/api/v1/auth/profile')
+        .patch('/api/auth/profile')
         .set('Cookie', userCookies)
         .set(csrfHeaders(passwordUser.csrfToken))
         .send({ email: null, phone: null, address: null })
@@ -337,7 +337,7 @@ describe('Auth lifecycle (e2e)', () => {
 
       const profileUsername = `Pwd_User.${RUN}`;
       const profileUpdate = await request(server)
-        .patch('/api/v1/auth/profile')
+        .patch('/api/auth/profile')
         .set('Cookie', userCookies)
         .set(csrfHeaders(passwordUser.csrfToken))
         .send({ username: profileUsername })
@@ -347,7 +347,7 @@ describe('Auth lifecycle (e2e)', () => {
       );
 
       const changed = await request(server)
-        .put('/api/v1/auth/password')
+        .put('/api/auth/password')
         .set('Cookie', userCookies)
         .set(csrfHeaders(passwordUser.csrfToken))
         .send({
@@ -368,7 +368,7 @@ describe('Auth lifecycle (e2e)', () => {
         rotatedRefresh,
       );
       const me = await request(server)
-        .get('/api/v1/auth/me')
+        .get('/api/auth/me')
         .set('Cookie', rotatedCookies)
         .expect(200);
       expect(me.body.data.user.username).toBe(profileUsername.toLowerCase());
@@ -376,21 +376,21 @@ describe('Auth lifecycle (e2e)', () => {
       // The old refresh token is now revoked/replaced, so reuse must be
       // detected as TOKEN_REVOKED and revoke the whole family.
       const reuse = await request(server)
-        .post('/api/v1/auth/refresh')
+        .post('/api/auth/refresh')
         .set('Cookie', userCookies)
         .set(csrfHeaders(passwordUser.csrfToken))
         .expect(401);
       expect(reuse.body.code).toBe('TOKEN_REVOKED');
 
       const rotatedAfterReuse = await request(server)
-        .post('/api/v1/auth/refresh')
+        .post('/api/auth/refresh')
         .set('Cookie', rotatedCookies)
         .set(csrfHeaders(passwordUser.csrfToken))
         .expect(401);
       expect(rotatedAfterReuse.body.code).toBe('TOKEN_REVOKED');
     } finally {
       await request(server)
-        .delete(`/api/v1/users/${userId}`)
+        .delete(`/api/users/${userId}`)
         .set('Cookie', adminCookies)
         .set(csrfHeaders(admin.csrfToken))
         .expect(204);
@@ -407,7 +407,7 @@ describe('Auth lifecycle (e2e)', () => {
 
     for (let attempt = 0; attempt < 30; attempt += 1) {
       const response = await request(server)
-        .post('/api/v1/auth/refresh')
+        .post('/api/auth/refresh')
         .set('Cookie', userCookies)
         .set(csrfHeaders(user.csrfToken))
         .expect(200);
@@ -419,7 +419,7 @@ describe('Auth lifecycle (e2e)', () => {
     }
 
     const limited = await request(server)
-      .post('/api/v1/auth/refresh')
+      .post('/api/auth/refresh')
       .set('Cookie', userCookies)
       .set(csrfHeaders(user.csrfToken))
       .expect(429);

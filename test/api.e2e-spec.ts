@@ -40,11 +40,11 @@ describe('API CRUD (e2e)', () => {
     await app.init();
     agent = request.agent(app.getHttpServer());
 
-    const csrf = await agent.get('/api/v1/auth/csrf').expect(200);
+    const csrf = await agent.get('/api/auth/csrf').expect(200);
     csrfToken = csrf.body.data.token as string;
 
     const login = await agent
-      .post('/api/v1/auth/login')
+      .post('/api/auth/login')
       .set(headers(csrfToken))
       .send({ username: 'superadmin', password: ADMIN_PASSWORD })
       .expect(200);
@@ -61,7 +61,7 @@ describe('API CRUD (e2e)', () => {
     const code = `prd-${RUN}`;
     const baseProduct = {
       brand: 'Indofood',
-      category: 'Makanan Instan',
+      category: 'Instant Food',
       unit: 'pcs',
       price: 12500,
       stock: 10,
@@ -69,9 +69,9 @@ describe('API CRUD (e2e)', () => {
 
     it('creates a product', async () => {
       const res = await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
-        .send({ code, name: `Produk ${RUN}`, ...baseProduct })
+        .send({ code, name: `Product ${RUN}`, ...baseProduct })
         .expect(201);
       expect(res.body.data.code).toBe(code);
       expect(res.body.data.updated_at).toBeNull();
@@ -81,7 +81,7 @@ describe('API CRUD (e2e)', () => {
     it('records audit request context', async () => {
       const requestId = `audit-${RUN}`;
       const created = await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
         .set('X-Request-ID', requestId)
         .set('User-Agent', 'audit-test-agent')
@@ -89,7 +89,7 @@ describe('API CRUD (e2e)', () => {
           code: `prd-audit-${RUN}`,
           name: `Audit ${RUN}`,
           brand: 'Indofood',
-          category: 'Makanan Instan',
+          category: 'Instant Food',
           unit: 'pcs',
           price: 1,
           stock: 1,
@@ -124,23 +124,23 @@ describe('API CRUD (e2e)', () => {
       expect(log?.user_agent).toBe('audit-test-agent');
 
       await agent
-        .delete(`/api/v1/products/${created.body.data.m_products_id}`)
+        .delete(`/api/products/${created.body.data.m_products_id}`)
         .set(headers(csrfToken))
         .expect(204);
     });
 
     it('rejects duplicate code with 409', async () => {
       const res = await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
-        .send({ code, name: 'Duplikat', ...baseProduct, price: 1, stock: 1 })
+        .send({ code, name: 'Duplicate', ...baseProduct, price: 1, stock: 1 })
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
     });
 
     it('lists with search and pagination meta', async () => {
       const res = await agent
-        .get(`/api/v1/products?search=${code}&per_page=10`)
+        .get(`/api/products?search=${code}&per_page=10`)
         .expect(200);
       expect(res.body.data.length).toBeGreaterThan(0);
       expect(res.body.meta.total).toBeGreaterThanOrEqual(1);
@@ -148,15 +148,15 @@ describe('API CRUD (e2e)', () => {
     });
 
     it('shows and updates the product', async () => {
-      const show = await agent.get(`/api/v1/products/${productId}`).expect(200);
+      const show = await agent.get(`/api/products/${productId}`).expect(200);
       expect(show.body.data.m_products_id).toBe(productId);
 
       const update = await agent
-        .patch(`/api/v1/products/${productId}`)
+        .patch(`/api/products/${productId}`)
         .set(headers(csrfToken))
-        .send({ name: `Produk Updated ${RUN}`, price: 15000, brand: 'Mayora' })
+        .send({ name: `Product Updated ${RUN}`, price: 15000, brand: 'Mayora' })
         .expect(200);
-      expect(update.body.data.name).toBe(`Produk Updated ${RUN}`);
+      expect(update.body.data.name).toBe(`Product Updated ${RUN}`);
       expect(update.body.data.price).toBe(15000);
       expect(update.body.data.updated_at).toEqual(expect.any(String));
       expect(update.body.data.brand).toBe('Mayora');
@@ -170,7 +170,7 @@ describe('API CRUD (e2e)', () => {
         { unit: null },
       ]) {
         const res = await agent
-          .patch(`/api/v1/products/${productId}`)
+          .patch(`/api/products/${productId}`)
           .set(headers(csrfToken))
           .send(payload)
           .expect(422);
@@ -178,7 +178,7 @@ describe('API CRUD (e2e)', () => {
       }
 
       const nullPrice = await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
         .send({
           ...baseProduct,
@@ -191,7 +191,7 @@ describe('API CRUD (e2e)', () => {
       expect(nullPrice.body.code).toBe('VALIDATION_ERROR');
 
       await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
         .send({
           ...baseProduct,
@@ -203,7 +203,7 @@ describe('API CRUD (e2e)', () => {
         .expect(422);
 
       await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
         .send({
           ...baseProduct,
@@ -216,7 +216,7 @@ describe('API CRUD (e2e)', () => {
 
       // Integer overflow is a PostgreSQL 22003; the global filter maps it to 422.
       await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
         .send({
           ...baseProduct,
@@ -230,7 +230,7 @@ describe('API CRUD (e2e)', () => {
 
     it('accepts null only for nullable description field', async () => {
       const res = await agent
-        .patch(`/api/v1/products/${productId}`)
+        .patch(`/api/products/${productId}`)
         .set(headers(csrfToken))
         .send({ description: null })
         .expect(200);
@@ -239,7 +239,7 @@ describe('API CRUD (e2e)', () => {
 
     it('rejects an empty PATCH body with 422', async () => {
       const res = await agent
-        .patch(`/api/v1/products/${productId}`)
+        .patch(`/api/products/${productId}`)
         .set(headers(csrfToken))
         .send({})
         .expect(422);
@@ -251,7 +251,7 @@ describe('API CRUD (e2e)', () => {
         JSON.stringify([{ id: 'constructor', value: 'x' }]),
       );
       const res = await agent
-        .get(`/api/v1/products?filters=${filters}`)
+        .get(`/api/products?filters=${filters}`)
         .expect(422);
       expect(res.body.code).toBe('VALIDATION_ERROR');
     });
@@ -263,7 +263,7 @@ describe('API CRUD (e2e)', () => {
         ]),
       );
       const res = await agent
-        .get(`/api/v1/products?filters=${filters}`)
+        .get(`/api/products?filters=${filters}`)
         .expect(200);
       expect(res.body.data.length).toBeGreaterThan(0);
       expect(
@@ -275,7 +275,7 @@ describe('API CRUD (e2e)', () => {
 
     it('returns 200 for product bulk-delete', async () => {
       const created = await agent
-        .post('/api/v1/products')
+        .post('/api/products')
         .set(headers(csrfToken))
         .send({
           ...baseProduct,
@@ -286,7 +286,7 @@ describe('API CRUD (e2e)', () => {
         })
         .expect(201);
       const res = await agent
-        .post('/api/v1/products/bulk-delete')
+        .post('/api/products/bulk-delete')
         .set(headers(csrfToken))
         .send({ ids: [created.body.data.m_products_id] })
         .expect(200);
@@ -295,17 +295,17 @@ describe('API CRUD (e2e)', () => {
 
     it('rejects invalid sort with 422', async () => {
       const res = await agent
-        .get('/api/v1/products?sort=password_hash')
+        .get('/api/products?sort=password_hash')
         .expect(422);
       expect(res.body.code).toBe('VALIDATION_ERROR');
     });
 
     it('deletes the product and returns 404 afterwards', async () => {
       await agent
-        .delete(`/api/v1/products/${productId}`)
+        .delete(`/api/products/${productId}`)
         .set(headers(csrfToken))
         .expect(204);
-      await agent.get(`/api/v1/products/${productId}`).expect(404);
+      await agent.get(`/api/products/${productId}`).expect(404);
     });
   });
 
@@ -317,7 +317,7 @@ describe('API CRUD (e2e)', () => {
 
     it('creates a role', async () => {
       const res = await agent
-        .post('/api/v1/roles')
+        .post('/api/roles')
         .set(headers(csrfToken))
         .send({ code: `role-${suffix}`, name: `Role ${suffix}` })
         .expect(201);
@@ -326,7 +326,7 @@ describe('API CRUD (e2e)', () => {
 
     it('rejects role delete while still assigned (409)', async () => {
       const user = await agent
-        .post('/api/v1/users')
+        .post('/api/users')
         .set(headers(csrfToken))
         .send({
           name: `User ${suffix}`,
@@ -338,7 +338,7 @@ describe('API CRUD (e2e)', () => {
       userId = user.body.data.m_users_id as number;
 
       const res = await agent
-        .delete(`/api/v1/roles/${roleId}`)
+        .delete(`/api/roles/${roleId}`)
         .set(headers(csrfToken))
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
@@ -347,7 +347,7 @@ describe('API CRUD (e2e)', () => {
     it('does not assign the default role when roles is explicitly empty', async () => {
       const username = `norole_${suffix}`;
       const created = await agent
-        .post('/api/v1/users')
+        .post('/api/users')
         .set(headers(csrfToken))
         .send({
           name: `No Role ${suffix}`,
@@ -359,17 +359,17 @@ describe('API CRUD (e2e)', () => {
       expect(created.body.data.roles).toEqual([]);
 
       await agent
-        .delete(`/api/v1/users/${created.body.data.m_users_id}`)
+        .delete(`/api/users/${created.body.data.m_users_id}`)
         .set(headers(csrfToken))
         .expect(204);
     });
 
     it('shows user with roles and rejects self-delete', async () => {
-      const show = await agent.get(`/api/v1/users/${userId}`).expect(200);
+      const show = await agent.get(`/api/users/${userId}`).expect(200);
       expect(show.body.data.username).toBe(`user_${suffix}`);
 
       const res = await agent
-        .delete(`/api/v1/users/${adminId}`)
+        .delete(`/api/users/${adminId}`)
         .set(headers(csrfToken))
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
@@ -377,29 +377,29 @@ describe('API CRUD (e2e)', () => {
 
     it('bulk delete users is all-or-nothing when self is included', async () => {
       const res = await agent
-        .post('/api/v1/users/bulk-delete')
+        .post('/api/users/bulk-delete')
         .set(headers(csrfToken))
         .send({ ids: [userId, adminId] })
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
 
-      await agent.get(`/api/v1/users/${userId}`).expect(200);
+      await agent.get(`/api/users/${userId}`).expect(200);
     });
 
     it('bulk delete roles is all-or-nothing when a role is in use', async () => {
       const res = await agent
-        .post('/api/v1/roles/bulk-delete')
+        .post('/api/roles/bulk-delete')
         .set(headers(csrfToken))
         .send({ ids: [roleId] })
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
 
-      await agent.get(`/api/v1/roles/${roleId}`).expect(200);
+      await agent.get(`/api/roles/${roleId}`).expect(200);
     });
 
     it('normalizes uppercase usernames and rejects null for required fields', async () => {
       const res = await agent
-        .patch(`/api/v1/users/${userId}`)
+        .patch(`/api/users/${userId}`)
         .set(headers(csrfToken))
         .send({
           name: `User Updated ${suffix}`,
@@ -411,7 +411,7 @@ describe('API CRUD (e2e)', () => {
       expect(res.body.data.username).toBe(`user_updated.${suffix}`);
 
       const list = await agent
-        .get(`/api/v1/users?search=user_updated.${suffix}`)
+        .get(`/api/users?search=user_updated.${suffix}`)
         .expect(200);
       expect(
         list.body.data.some(
@@ -427,7 +427,7 @@ describe('API CRUD (e2e)', () => {
         { is_active: null },
       ]) {
         const invalid = await agent
-          .patch(`/api/v1/users/${userId}`)
+          .patch(`/api/users/${userId}`)
           .set(headers(csrfToken))
           .send(payload)
           .expect(422);
@@ -435,7 +435,7 @@ describe('API CRUD (e2e)', () => {
       }
 
       const emailCleared = await agent
-        .patch(`/api/v1/users/${userId}`)
+        .patch(`/api/users/${userId}`)
         .set(headers(csrfToken))
         .send({ email: null })
         .expect(200);
@@ -444,7 +444,7 @@ describe('API CRUD (e2e)', () => {
 
     it('creates a permission and assigns it via role-permissions', async () => {
       const perm = await agent
-        .post('/api/v1/permissions')
+        .post('/api/permissions')
         .set(headers(csrfToken))
         .send({
           code: `perm.${suffix}`,
@@ -454,17 +454,17 @@ describe('API CRUD (e2e)', () => {
         .expect(201);
       permissionId = perm.body.data.m_permissions_id as number;
 
-      const me = await agent.get('/api/v1/auth/me').expect(200);
+      const me = await agent.get('/api/auth/me').expect(200);
       expect(me.body.data.permissions).toContain(`perm.${suffix}`);
 
-      const list = await agent.get('/api/v1/role-permissions').expect(200);
+      const list = await agent.get('/api/role-permissions').expect(200);
       const roleEntry = list.body.data.find(
         (row: { m_roles_id: number }) => row.m_roles_id === roleId,
       );
       expect(roleEntry).toBeTruthy();
 
       const update = await agent
-        .put(`/api/v1/role-permissions/${roleId}`)
+        .put(`/api/role-permissions/${roleId}`)
         .set(headers(csrfToken))
         .send({ permissions: [permissionId] })
         .expect(200);
@@ -473,7 +473,7 @@ describe('API CRUD (e2e)', () => {
 
     it('rejects permission delete while assigned to a role (409)', async () => {
       const res = await agent
-        .delete(`/api/v1/permissions/${permissionId}`)
+        .delete(`/api/permissions/${permissionId}`)
         .set(headers(csrfToken))
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
@@ -481,14 +481,14 @@ describe('API CRUD (e2e)', () => {
 
     it('bulk delete permissions is all-or-nothing when a permission is in use', async () => {
       const res = await agent
-        .post('/api/v1/permissions/bulk-delete')
+        .post('/api/permissions/bulk-delete')
         .set(headers(csrfToken))
         .send({ ids: [permissionId] })
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
 
       const list = await agent
-        .get(`/api/v1/permissions?search=perm.${suffix}`)
+        .get(`/api/permissions?search=perm.${suffix}`)
         .expect(200);
       expect(
         list.body.data.some(
@@ -505,7 +505,7 @@ describe('API CRUD (e2e)', () => {
         { code: `perm.renamed.${suffix}` },
       ]) {
         const invalid = await agent
-          .patch(`/api/v1/permissions/${permissionId}`)
+          .patch(`/api/permissions/${permissionId}`)
           .set(headers(csrfToken))
           .send(payload)
           .expect(422);
@@ -513,7 +513,7 @@ describe('API CRUD (e2e)', () => {
       }
 
       const metadata = await agent
-        .patch(`/api/v1/permissions/${permissionId}`)
+        .patch(`/api/permissions/${permissionId}`)
         .set(headers(csrfToken))
         .send({ description: null })
         .expect(200);
@@ -521,13 +521,13 @@ describe('API CRUD (e2e)', () => {
     });
 
     it('rejects super-admin role permission changes (409)', async () => {
-      const list = await agent.get('/api/v1/role-permissions').expect(200);
+      const list = await agent.get('/api/role-permissions').expect(200);
       const superRole = list.body.data.find(
         (row: { is_super_admin: boolean }) => row.is_super_admin,
       );
       expect(superRole).toBeTruthy();
       const res = await agent
-        .put(`/api/v1/role-permissions/${superRole.m_roles_id}`)
+        .put(`/api/role-permissions/${superRole.m_roles_id}`)
         .set(headers(csrfToken))
         .send({ permissions: [] })
         .expect(409);
@@ -541,7 +541,7 @@ describe('API CRUD (e2e)', () => {
         { code: `role-renamed-${suffix}` },
       ]) {
         const invalid = await agent
-          .patch(`/api/v1/roles/${roleId}`)
+          .patch(`/api/roles/${roleId}`)
           .set(headers(csrfToken))
           .send(payload)
           .expect(422);
@@ -549,7 +549,7 @@ describe('API CRUD (e2e)', () => {
       }
 
       const description = await agent
-        .patch(`/api/v1/roles/${roleId}`)
+        .patch(`/api/roles/${roleId}`)
         .set(headers(csrfToken))
         .send({ description: null })
         .expect(200);
@@ -558,7 +558,7 @@ describe('API CRUD (e2e)', () => {
 
     it('accepts description filters and joined user-access filters', async () => {
       await agent
-        .get('/api/v1/roles')
+        .get('/api/roles')
         .query({
           filters: JSON.stringify([
             { id: 'description', value: { operator: 'notBlank' } },
@@ -567,7 +567,7 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
 
       await agent
-        .get('/api/v1/permissions')
+        .get('/api/permissions')
         .query({
           filters: JSON.stringify([
             { id: 'description', value: { operator: 'blank' } },
@@ -576,7 +576,7 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
 
       await agent
-        .get('/api/v1/user-access')
+        .get('/api/user-access')
         .query({
           filters: JSON.stringify([
             { id: 'roles', value: { operator: 'contains', value: 'admin' } },
@@ -585,7 +585,7 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
 
       await agent
-        .get('/api/v1/user-access')
+        .get('/api/user-access')
         .query({
           filters: JSON.stringify([
             { id: 'direct_permissions', value: { operator: 'gte', value: 0 } },
@@ -596,7 +596,7 @@ describe('API CRUD (e2e)', () => {
 
     it('lists user-access and sets direct permissions', async () => {
       const all = await agent
-        .get('/api/v1/user-access?per_page=100')
+        .get('/api/user-access?per_page=100')
         .expect(200);
       const superEntry = all.body.data.find(
         (row: { username: string }) => row.username === 'superadmin',
@@ -604,7 +604,7 @@ describe('API CRUD (e2e)', () => {
       expect(superEntry?.effective_permissions.length ?? 0).toBeGreaterThan(0);
 
       const list = await agent
-        .get(`/api/v1/user-access?search=user_updated.${suffix}`)
+        .get(`/api/user-access?search=user_updated.${suffix}`)
         .expect(200);
       const entry = list.body.data.find(
         (row: { m_users_id: number }) => row.m_users_id === userId,
@@ -622,7 +622,7 @@ describe('API CRUD (e2e)', () => {
       ).toBe(true);
 
       const update = await agent
-        .put(`/api/v1/user-access/${userId}`)
+        .put(`/api/user-access/${userId}`)
         .set(headers(csrfToken))
         .send({ roles: [roleId], direct_permissions: [permissionId] })
         .expect(200);
@@ -634,26 +634,26 @@ describe('API CRUD (e2e)', () => {
 
     it('cleans up: unassign permission, delete permission, user, role', async () => {
       await agent
-        .put(`/api/v1/user-access/${userId}`)
+        .put(`/api/user-access/${userId}`)
         .set(headers(csrfToken))
         .send({ roles: [], direct_permissions: [] })
         .expect(200);
       await agent
-        .put(`/api/v1/role-permissions/${roleId}`)
+        .put(`/api/role-permissions/${roleId}`)
         .set(headers(csrfToken))
         .send({ permissions: [] })
         .expect(200);
       await agent
-        .delete(`/api/v1/permissions/${permissionId}`)
+        .delete(`/api/permissions/${permissionId}`)
         .set(headers(csrfToken))
         .expect(204);
 
       await agent
-        .delete(`/api/v1/users/${userId}`)
+        .delete(`/api/users/${userId}`)
         .set(headers(csrfToken))
         .expect(204);
       await agent
-        .delete(`/api/v1/roles/${roleId}`)
+        .delete(`/api/roles/${roleId}`)
         .set(headers(csrfToken))
         .expect(204);
     });
@@ -664,18 +664,18 @@ describe('API CRUD (e2e)', () => {
     let childIds: number[] = [];
 
     it('returns menu tree', async () => {
-      const res = await agent.get('/api/v1/menus/tree').expect(200);
+      const res = await agent.get('/api/menus/tree').expect(200);
       expect(Array.isArray(res.body.data)).toBe(true);
     });
 
     it('creates parent and children, updates, reorders, deletes subtree', async () => {
       const permRes = await agent
-        .get('/api/v1/permissions?search=dashboard.view')
+        .get('/api/permissions?search=dashboard.view')
         .expect(200);
       const permissionId = permRes.body.data[0].m_permissions_id as number;
 
       const missingRequired = await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-invalid-${RUN}`,
@@ -685,7 +685,7 @@ describe('API CRUD (e2e)', () => {
       expect(missingRequired.body.code).toBe('VALIDATION_ERROR');
 
       const parent = await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-p-${RUN}`,
@@ -699,7 +699,7 @@ describe('API CRUD (e2e)', () => {
 
       for (const [index, name] of ['Child A', 'Child B'].entries()) {
         const child = await agent
-          .post('/api/v1/menus')
+          .post('/api/menus')
           .set(headers(csrfToken))
           .send({
             code: `menu-c${index}-${RUN}`,
@@ -713,7 +713,7 @@ describe('API CRUD (e2e)', () => {
       }
 
       const update = await agent
-        .patch(`/api/v1/menus/${childIds[0]}`)
+        .patch(`/api/menus/${childIds[0]}`)
         .set(headers(csrfToken))
         .send({ name: `Child A Updated ${RUN}`, is_active: true })
         .expect(200);
@@ -725,7 +725,7 @@ describe('API CRUD (e2e)', () => {
         { sort_order: null },
       ]) {
         const invalid = await agent
-          .patch(`/api/v1/menus/${childIds[0]}`)
+          .patch(`/api/menus/${childIds[0]}`)
           .set(headers(csrfToken))
           .send(payload)
           .expect(422);
@@ -733,7 +733,7 @@ describe('API CRUD (e2e)', () => {
       }
 
       const nullableUrl = await agent
-        .patch(`/api/v1/menus/${childIds[0]}`)
+        .patch(`/api/menus/${childIds[0]}`)
         .set(headers(csrfToken))
         .send({ url: null, icon: null })
         .expect(200);
@@ -749,7 +749,7 @@ describe('API CRUD (e2e)', () => {
         ],
       ]) {
         const invalid = await agent
-          .put('/api/v1/menus/reorder')
+          .put('/api/menus/reorder')
           .set(headers(csrfToken))
           .send({ items })
           .expect(422);
@@ -757,7 +757,7 @@ describe('API CRUD (e2e)', () => {
       }
 
       await agent
-        .put('/api/v1/menus/reorder')
+        .put('/api/menus/reorder')
         .set(headers(csrfToken))
         .send({
           items: [
@@ -768,27 +768,27 @@ describe('API CRUD (e2e)', () => {
         .expect(204);
 
       const deleted = await agent
-        .post('/api/v1/menus/bulk-delete')
+        .post('/api/menus/bulk-delete')
         .set(headers(csrfToken))
         .send({ ids: [parentId] })
         .expect(200);
       expect(deleted.body.data.deleted).toBe(3);
 
-      const tree = await agent.get('/api/v1/menus/tree').expect(200);
+      const tree = await agent.get('/api/menus/tree').expect(200);
       const flat = JSON.stringify(tree.body.data);
       expect(flat).not.toContain(`menu-p-${RUN}`);
     });
 
     it('keeps an ancestor group when only its child permission is held', async () => {
       const parentPermission = await agent
-        .get('/api/v1/permissions?search=settings.menus.view')
+        .get('/api/permissions?search=settings.menus.view')
         .expect(200);
       const childPermission = await agent
-        .get('/api/v1/permissions?search=dashboard.view')
+        .get('/api/permissions?search=dashboard.view')
         .expect(200);
 
       const parent = await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-anc-p-${RUN}`,
@@ -800,7 +800,7 @@ describe('API CRUD (e2e)', () => {
       const parentId = parent.body.data.m_menus_id as number;
 
       await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-anc-c-${RUN}`,
@@ -814,21 +814,21 @@ describe('API CRUD (e2e)', () => {
 
       try {
         const userAgent = request.agent(app.getHttpServer());
-        const csrf = await userAgent.get('/api/v1/auth/csrf').expect(200);
+        const csrf = await userAgent.get('/api/auth/csrf').expect(200);
         const userCsrf = csrf.body.data.token as string;
         await userAgent
-          .post('/api/v1/auth/login')
+          .post('/api/auth/login')
           .set(headers(userCsrf))
           .send({ username: 'user', password: ADMIN_PASSWORD })
           .expect(200);
 
-        const me = await userAgent.get('/api/v1/auth/me').expect(200);
+        const me = await userAgent.get('/api/auth/me').expect(200);
         const flat = JSON.stringify(me.body.data.menus);
         expect(flat).toContain(`menu-anc-p-${RUN}`);
         expect(flat).toContain(`menu-anc-c-${RUN}`);
       } finally {
         await agent
-          .post('/api/v1/menus/bulk-delete')
+          .post('/api/menus/bulk-delete')
           .set(headers(csrfToken))
           .send({ ids: [parentId] })
           .expect(200);
@@ -837,12 +837,12 @@ describe('API CRUD (e2e)', () => {
 
     it('rejects menu cycle (422)', async () => {
       const permRes = await agent
-        .get('/api/v1/permissions?search=dashboard.view')
+        .get('/api/permissions?search=dashboard.view')
         .expect(200);
       const permissionId = permRes.body.data[0].m_permissions_id as number;
 
       const a = await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-a-${RUN}`,
@@ -852,7 +852,7 @@ describe('API CRUD (e2e)', () => {
         })
         .expect(201);
       const b = await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-b-${RUN}`,
@@ -864,14 +864,14 @@ describe('API CRUD (e2e)', () => {
         .expect(201);
 
       const res = await agent
-        .patch(`/api/v1/menus/${a.body.data.m_menus_id}`)
+        .patch(`/api/menus/${a.body.data.m_menus_id}`)
         .set(headers(csrfToken))
         .send({ parent_id: b.body.data.m_menus_id })
         .expect(422);
       expect(res.body.code).toBe('VALIDATION_ERROR');
 
       await agent
-        .post('/api/v1/menus/bulk-delete')
+        .post('/api/menus/bulk-delete')
         .set(headers(csrfToken))
         .send({ ids: [a.body.data.m_menus_id, b.body.data.m_menus_id] })
         .expect(200);
@@ -880,48 +880,48 @@ describe('API CRUD (e2e)', () => {
 
   describe('dashboard and auth context', () => {
     it('returns dashboard summary', async () => {
-      const res = await agent.get('/api/v1/dashboard/summary').expect(200);
+      const res = await agent.get('/api/dashboard/summary').expect(200);
       expect(res.body.data.products.total).toBeGreaterThanOrEqual(0);
       expect(res.body.data.users.total).toBeGreaterThanOrEqual(3);
     });
 
     it('counts inactive roles in dashboard totals', async () => {
-      const before = await agent.get('/api/v1/dashboard/summary').expect(200);
+      const before = await agent.get('/api/dashboard/summary').expect(200);
       const created = await agent
-        .post('/api/v1/roles')
+        .post('/api/roles')
         .set(headers(csrfToken))
         .send({ code: `dash-${RUN}`, name: `Dashboard Role ${RUN}` })
         .expect(201);
       const roleId = created.body.data.m_roles_id as number;
 
       const afterCreate = await agent
-        .get('/api/v1/dashboard/summary')
+        .get('/api/dashboard/summary')
         .expect(200);
       expect(afterCreate.body.data.roles.total).toBe(
         before.body.data.roles.total + 1,
       );
 
       await agent
-        .patch(`/api/v1/roles/${roleId}`)
+        .patch(`/api/roles/${roleId}`)
         .set(headers(csrfToken))
         .send({ is_active: false })
         .expect(200);
 
       const afterDeactivate = await agent
-        .get('/api/v1/dashboard/summary')
+        .get('/api/dashboard/summary')
         .expect(200);
       expect(afterDeactivate.body.data.roles.total).toBe(
         before.body.data.roles.total + 1,
       );
 
       await agent
-        .delete(`/api/v1/roles/${roleId}`)
+        .delete(`/api/roles/${roleId}`)
         .set(headers(csrfToken))
         .expect(204);
     });
 
     it('auth/me returns user, permissions, menus', async () => {
-      const res = await agent.get('/api/v1/auth/me').expect(200);
+      const res = await agent.get('/api/auth/me').expect(200);
       expect(res.body.data.user.username).toBe('superadmin');
       expect(res.body.data.permissions.length).toBeGreaterThan(0);
       expect(res.body.data.menus.length).toBeGreaterThan(0);
@@ -931,12 +931,12 @@ describe('API CRUD (e2e)', () => {
   describe('security and query regressions', () => {
     it('prunes inactive menus when include_inactive=false', async () => {
       const permRes = await agent
-        .get('/api/v1/permissions?search=dashboard.view')
+        .get('/api/permissions?search=dashboard.view')
         .expect(200);
       const permissionId = permRes.body.data[0].m_permissions_id as number;
 
       const parent = await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-vis-p-${RUN}`,
@@ -947,7 +947,7 @@ describe('API CRUD (e2e)', () => {
         .expect(201);
       const parentId = parent.body.data.m_menus_id as number;
       await agent
-        .post('/api/v1/menus')
+        .post('/api/menus')
         .set(headers(csrfToken))
         .send({
           code: `menu-vis-c-${RUN}`,
@@ -961,7 +961,7 @@ describe('API CRUD (e2e)', () => {
         .expect(201);
 
       const activeOnly = await agent
-        .get('/api/v1/menus/tree?include_inactive=false')
+        .get('/api/menus/tree?include_inactive=false')
         .expect(200);
       expect(JSON.stringify(activeOnly.body.data)).toContain(
         `menu-vis-p-${RUN}`,
@@ -971,14 +971,14 @@ describe('API CRUD (e2e)', () => {
       );
 
       const withInactive = await agent
-        .get('/api/v1/menus/tree?include_inactive=true')
+        .get('/api/menus/tree?include_inactive=true')
         .expect(200);
       expect(JSON.stringify(withInactive.body.data)).toContain(
         `menu-vis-c-${RUN}`,
       );
 
       await agent
-        .post('/api/v1/menus/bulk-delete')
+        .post('/api/menus/bulk-delete')
         .set(headers(csrfToken))
         .send({ ids: [parentId] })
         .expect(200);
@@ -986,11 +986,11 @@ describe('API CRUD (e2e)', () => {
 
     it('handles empty DataTable params, typed filter 422 errors, and EXISTS role filters', async () => {
       await agent
-        .get('/api/v1/products?page=&per_page=&search=&sort=&dir=&filters=')
+        .get('/api/products?page=&per_page=&search=&sort=&dir=&filters=')
         .expect(200);
 
       const badIntFilter = await agent
-        .get('/api/v1/products')
+        .get('/api/products')
         .query({
           filters: JSON.stringify([
             { id: 'stock', value: { operator: 'gt', value: 'abc' } },
@@ -1001,7 +1001,7 @@ describe('API CRUD (e2e)', () => {
       expect(badIntFilter.body.errors).toHaveProperty('filters');
 
       const withSuperRole = await agent
-        .get('/api/v1/user-access')
+        .get('/api/user-access')
         .query({
           per_page: 100,
           filters: JSON.stringify([
@@ -1016,7 +1016,7 @@ describe('API CRUD (e2e)', () => {
       ).toBe(true);
 
       const withoutSuperRole = await agent
-        .get('/api/v1/user-access')
+        .get('/api/user-access')
         .query({
           per_page: 100,
           filters: JSON.stringify([
@@ -1033,36 +1033,36 @@ describe('API CRUD (e2e)', () => {
 
     it('prevents the last super-admin from stripping its own role (409)', async () => {
       const res = await agent
-        .put(`/api/v1/user-access/${adminId}`)
+        .put(`/api/user-access/${adminId}`)
         .set(headers(csrfToken))
         .send({ roles: [], direct_permissions: [] })
         .expect(409);
       expect(res.body.code).toBe('CONFLICT');
 
-      const me = await agent.get('/api/v1/auth/me').expect(200);
+      const me = await agent.get('/api/auth/me').expect(200);
       expect(me.body.data.user.username).toBe('superadmin');
     });
 
     it('prevents non-super-admins from modifying, deleting, or revoking super-admin accounts (403)', async () => {
       const adminAgent = request.agent(app.getHttpServer());
-      const csrf = await adminAgent.get('/api/v1/auth/csrf').expect(200);
+      const csrf = await adminAgent.get('/api/auth/csrf').expect(200);
       let token = csrf.body.data.token as string;
       const adminLogin = await adminAgent
-        .post('/api/v1/auth/login')
+        .post('/api/auth/login')
         .set(headers(token))
         .send({ username: 'admin', password: ADMIN_PASSWORD })
         .expect(200);
       token = csrfTokenFrom(adminLogin) ?? token;
 
       const accessRes = await adminAgent
-        .put(`/api/v1/user-access/${adminId}`)
+        .put(`/api/user-access/${adminId}`)
         .set(headers(token))
         .send({ roles: [], direct_permissions: [] })
         .expect(403);
       expect(accessRes.body.message).toContain('super-admin');
 
       const updateRes = await adminAgent
-        .patch(`/api/v1/users/${adminId}`)
+        .patch(`/api/users/${adminId}`)
         .set(headers(token))
         .send({ name: 'Hijacked Admin' })
         .expect(403);
@@ -1070,7 +1070,7 @@ describe('API CRUD (e2e)', () => {
       expect(updateRes.body.message).toContain('super-admin');
 
       const permsRes = await agent
-        .get('/api/v1/permissions?search=settings.users.delete')
+        .get('/api/permissions?search=settings.users.delete')
         .expect(200);
       const deletePerm = permsRes.body.data.find(
         (row: { code: string }) => row.code === 'settings.users.delete',
@@ -1078,19 +1078,19 @@ describe('API CRUD (e2e)', () => {
       expect(deletePerm).toBeDefined();
 
       const tempRoleRes = await agent
-        .post('/api/v1/roles')
+        .post('/api/roles')
         .set(headers(csrfToken))
         .send({ code: `usrdel.${RUN}`, name: `User Deleter ${RUN}` })
         .expect(201);
       const tempRoleId = tempRoleRes.body.data.m_roles_id as number;
       await agent
-        .put(`/api/v1/role-permissions/${tempRoleId}`)
+        .put(`/api/role-permissions/${tempRoleId}`)
         .set(headers(csrfToken))
         .send({ permissions: [deletePerm!.m_permissions_id] })
         .expect(200);
 
       const tempUserRes = await agent
-        .post('/api/v1/users')
+        .post('/api/users')
         .set(headers(csrfToken))
         .send({
           name: `Temp Deleter ${RUN}`,
@@ -1103,28 +1103,28 @@ describe('API CRUD (e2e)', () => {
 
       try {
         const tempAgent = request.agent(app.getHttpServer());
-        const tempCsrf = await tempAgent.get('/api/v1/auth/csrf').expect(200);
+        const tempCsrf = await tempAgent.get('/api/auth/csrf').expect(200);
         let tempToken = tempCsrf.body.data.token as string;
         const tempLogin = await tempAgent
-          .post('/api/v1/auth/login')
+          .post('/api/auth/login')
           .set(headers(tempToken))
           .send({ username: `tempdel_${RUN}`, password: 'Password123!' })
           .expect(200);
         tempToken = csrfTokenFrom(tempLogin) ?? tempToken;
 
         const delRes = await tempAgent
-          .delete(`/api/v1/users/${adminId}`)
+          .delete(`/api/users/${adminId}`)
           .set(headers(tempToken))
           .expect(403);
         expect(delRes.body.code).toBe('FORBIDDEN');
         expect(delRes.body.message).toContain('super-admin');
       } finally {
         await agent
-          .delete(`/api/v1/users/${tempUserId}`)
+          .delete(`/api/users/${tempUserId}`)
           .set(headers(csrfToken))
           .expect(204);
         await agent
-          .delete(`/api/v1/roles/${tempRoleId}`)
+          .delete(`/api/roles/${tempRoleId}`)
           .set(headers(csrfToken))
           .expect(204);
       }

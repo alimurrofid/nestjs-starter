@@ -207,7 +207,7 @@ export class SessionService {
     switch (outcome.kind) {
       case 'missing':
         throw BusinessException.unauthenticated(
-          'Sesi tidak valid. Silakan login kembali.',
+          'Invalid session. Please sign in again.',
         );
       case 'reuse':
         await this.audit.record({
@@ -218,17 +218,17 @@ export class SessionService {
           request,
         });
         throw BusinessException.unauthenticated(
-          'Sesi telah dicabut. Silakan login kembali.',
+          'Session has been revoked. Please sign in again.',
           'TOKEN_REVOKED',
         );
       case 'expired':
         throw BusinessException.unauthenticated(
-          'Refresh token kedaluwarsa. Silakan login kembali.',
+          'Refresh token has expired. Please sign in again.',
           'TOKEN_EXPIRED',
         );
       case 'inactive':
         throw BusinessException.unauthenticated(
-          'Sesi telah dicabut. Silakan login kembali.',
+          'Session has been revoked. Please sign in again.',
           'TOKEN_REVOKED',
         );
       case 'ok':
@@ -262,7 +262,7 @@ export class SessionService {
       .for('update');
     if (!current) {
       throw BusinessException.unauthenticated(
-        'Sesi tidak valid. Silakan login kembali.',
+        'Invalid session. Please sign in again.',
       );
     }
 

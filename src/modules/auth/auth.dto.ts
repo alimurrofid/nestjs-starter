@@ -22,7 +22,7 @@ export const UpdateProfileSchema = z.strictObject({
     3,
     50,
     USERNAME_PATTERN,
-    'Username hanya boleh huruf, angka, underscore, dan titik.',
+    'Username may only contain letters, numbers, underscores, and dots.',
   ).optional(),
   email: trimmedEmail(3, 150).nullish(),
   phone: trimmedString(1, 30).nullish(),

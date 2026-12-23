@@ -165,7 +165,7 @@ export class PermissionsService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Code permission sudah digunakan.', 'code');
+        throw BusinessException.conflict('Permission code is already in use.', 'code');
       }
       throw error;
     }
@@ -192,11 +192,11 @@ export class PermissionsService {
       .where(eq(permissions.id, id))
       .limit(1);
     if (!current) {
-      throw BusinessException.notFound('Permission tidak ditemukan.');
+      throw BusinessException.notFound('Permission not found.');
     }
 
     if (!hasDefinedFields(dto)) {
-      throw BusinessException.validation('body', 'Minimal satu field harus diisi.');
+      throw BusinessException.validation('body', 'At least one field must be provided.');
     }
 
     const updates: Partial<typeof permissions.$inferInsert> = {
@@ -218,12 +218,12 @@ export class PermissionsService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Code permission sudah digunakan.', 'code');
+        throw BusinessException.conflict('Permission code is already in use.', 'code');
       }
       throw error;
     }
     if (!row) {
-      throw BusinessException.notFound('Permission tidak ditemukan.');
+      throw BusinessException.notFound('Permission not found.');
     }
 
     if (dto.is_active !== undefined) {
@@ -266,7 +266,7 @@ export class PermissionsService {
     const menuCount = menuUsage[0]?.count ?? 0;
     if (roleUsage.length > 0 || directUsage.length > 0 || menuCount > 0) {
       throw BusinessException.conflict(
-        'Permission masih dipakai dan tidak dapat dihapus.',
+        'Permission is still in use and cannot be deleted.',
       );
     }
   }
@@ -294,7 +294,7 @@ export class PermissionsService {
     const deleted = await this.database.db.transaction(async (tx) => {
       const rows = await this.deletePermissionsInTx([id], tx);
       if (rows.length === 0) {
-        throw BusinessException.notFound('Permission tidak ditemukan.');
+        throw BusinessException.notFound('Permission not found.');
       }
       return rows[0];
     });

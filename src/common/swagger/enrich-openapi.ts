@@ -27,16 +27,16 @@ import { ErrorResponse } from './openapi.models.js';
 const MUTATING_METHOD_SET = new Set<string>(MUTATING_HTTP_METHODS);
 
 const ERROR_DESCRIPTIONS: Record<string, string> = {
-  '400': 'Request malformed (JSON tidak valid).',
-  '401': 'Belum terautentikasi atau sesi/token tidak valid.',
-  '403': 'Tidak punya permission, CSRF tidak valid, atau aturan bisnis menolak.',
-  '404': 'Resource tidak ditemukan.',
-  '409': 'Duplikat atau konflik state.',
-  '413': 'Ukuran request melebihi batas.',
-  '422': 'Validasi request gagal.',
-  '429': 'Rate limit terlampaui.',
-  '500': 'Kesalahan internal server (pesan generik, tanpa stack trace).',
-  '503': 'Layanan tidak tersedia (maintenance atau dependency down).',
+  '400': 'Malformed request (invalid JSON).',
+  '401': 'Unauthenticated or invalid session/token.',
+  '403': 'Missing permission, invalid CSRF token, or rejected by business rule.',
+  '404': 'Resource not found.',
+  '409': 'Duplicate resource or conflicting state.',
+  '413': 'Request payload exceeds the allowed limit.',
+  '422': 'Request validation failed.',
+  '429': 'Rate limit exceeded.',
+  '500': 'Internal server error (generic message, no stack trace).',
+  '503': 'Service unavailable (maintenance or dependency down).',
 };
 
 const EXAMPLE_REQUEST_ID = '7f3a0d1e-2b3e-4c5d-9e6f-8a9b0c1d2e3f';
@@ -45,71 +45,71 @@ const EXAMPLE_TIMESTAMP = '2026-01-01T00:00:00.000Z';
 const ERROR_EXAMPLES: Record<string, Record<string, unknown>> = {
   '400': {
     success: false,
-    message: 'Format request tidak valid.',
+    message: 'Invalid request format.',
     code: 'VALIDATION_ERROR',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '401': {
     success: false,
-    message: 'Belum terautentikasi.',
+    message: 'Unauthenticated.',
     code: 'UNAUTHENTICATED',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '403': {
     success: false,
-    message: 'Anda tidak memiliki izin untuk aksi ini.',
+    message: 'You do not have permission to perform this action.',
     code: 'FORBIDDEN',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '404': {
     success: false,
-    message: 'Resource tidak ditemukan.',
+    message: 'Resource not found.',
     code: 'NOT_FOUND',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '409': {
     success: false,
-    message: 'Data sudah ada atau terjadi konflik state.',
+    message: 'Resource already exists or conflicts with current state.',
     code: 'CONFLICT',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '413': {
     success: false,
-    message: 'Ukuran request terlalu besar.',
+    message: 'Request payload is too large.',
     code: 'PAYLOAD_TOO_LARGE',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '422': {
     success: false,
-    message: 'Validasi gagal.',
+    message: 'Validation failed.',
     code: 'VALIDATION_ERROR',
-    errors: { name: ['name harus berupa string'] },
+    errors: { name: ['name must be a string'] },
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '429': {
     success: false,
-    message: 'Terlalu banyak permintaan. Silakan coba lagi nanti.',
+    message: 'Too many requests. Please try again later.',
     code: 'RATE_LIMITED',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '500': {
     success: false,
-    message: 'Terjadi kesalahan internal pada server.',
+    message: 'An internal server error occurred.',
     code: 'INTERNAL_ERROR',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
   },
   '503': {
     success: false,
-    message: 'Layanan sedang tidak tersedia.',
+    message: 'Service is currently unavailable.',
     code: 'SERVICE_UNAVAILABLE',
     request_id: EXAMPLE_REQUEST_ID,
     timestamp: EXAMPLE_TIMESTAMP,
@@ -220,10 +220,10 @@ function resolveSecurity(
 
 function defaultRuntimeMessage(status: number, method: string): string {
   if (method.toUpperCase() === 'POST' && status === HttpStatus.CREATED) {
-    return 'Data berhasil dibuat.';
+    return 'Created successfully.';
   }
   if (method.toUpperCase() === 'DELETE') {
-    return 'Data berhasil dihapus.';
+    return 'Deleted successfully.';
   }
   return 'OK';
 }
@@ -385,11 +385,11 @@ export function enrichOpenApiDocument(
 ): OpenAPIObject {
   const cleaned = cleanupOpenApiDoc(document, { version: '3.1' });
 
-  // Runtime app has global prefix `/api` + URI version `v1`, while OpenAPI
-  // `servers` already defines `/api/v1`. Normalize path keys to avoid `/api/v1/api/v1/...`.
+  // Runtime app has global prefix `/api`, while OpenAPI `servers` already
+  // defines `/api`. Normalize path keys to avoid `/api/api/...`.
   const normalizedPaths: OpenAPIObject['paths'] = {};
   for (const [pathKey, pathItem] of Object.entries(cleaned.paths ?? {})) {
-    const normalizedKey = pathKey.replace(/^\/api\/v1(?=\/|$)/, '') || '/';
+    const normalizedKey = pathKey.replace(/^\/api(?=\/|$)/, '') || '/';
     normalizedPaths[normalizedKey] = pathItem;
   }
   cleaned.paths = normalizedPaths;
@@ -411,7 +411,7 @@ export function enrichOpenApiDocument(
           name: 'X-Requested-With',
           in: 'header',
           required: true,
-          description: 'Wajib bernilai XMLHttpRequest pada semua mutasi.',
+          description: 'Must be XMLHttpRequest on all mutating requests.',
           schema: {
             type: 'string',
             enum: ['XMLHttpRequest'],

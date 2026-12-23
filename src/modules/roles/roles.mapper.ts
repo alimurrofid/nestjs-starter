@@ -8,7 +8,7 @@ export const RoleSchema = z
     m_roles_id: z.number().int().meta({ example: 2 }),
     code: z.string().meta({ example: 'admin' }),
     name: z.string().meta({ example: 'Admin' }),
-    description: z.string().nullable().meta({ example: 'Administrator operasional' }),
+    description: z.string().nullable().meta({ example: 'Operations administrator' }),
     is_active: z.boolean().meta({ example: true }),
     is_super_admin: z.boolean().meta({ example: false }),
     permissions_count: z.number().int().meta({ example: 10 }),

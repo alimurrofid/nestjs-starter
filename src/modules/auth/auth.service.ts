@@ -103,7 +103,7 @@ export class AuthService {
       .limit(1);
     if (!user) {
       throw BusinessException.unauthenticated(
-        'Sesi tidak valid. Silakan login kembali.',
+        'Invalid session. Please sign in again.',
       );
     }
     const effective = await this.permissions.getEffective(userId);
@@ -131,7 +131,7 @@ export class AuthService {
         entityId: username,
         request,
       });
-      throw BusinessException.unauthenticated('Username atau password salah.');
+      throw BusinessException.unauthenticated('Invalid username or password.');
     }
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
@@ -142,7 +142,7 @@ export class AuthService {
         entityId: user.id,
         request,
       });
-      throw BusinessException.unauthenticated('Username atau password salah.');
+      throw BusinessException.unauthenticated('Invalid username or password.');
     }
 
     const passwordOk = await this.passwords.verify(
@@ -167,7 +167,7 @@ export class AuthService {
         entityId: user.id,
         request,
       });
-      throw BusinessException.unauthenticated('Username atau password salah.');
+      throw BusinessException.unauthenticated('Invalid username or password.');
     }
 
     if (!user.isActive) {
@@ -179,7 +179,7 @@ export class AuthService {
         request,
       });
       throw BusinessException.forbidden(
-        'Akun tidak aktif. Hubungi administrator.',
+        'Account is inactive. Please contact an administrator.',
       );
     }
 
@@ -225,7 +225,7 @@ export class AuthService {
     const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE];
     if (!refreshToken) {
       throw BusinessException.unauthenticated(
-        'Refresh token tidak ditemukan.',
+        'Refresh token not found.',
       );
     }
 
@@ -344,14 +344,14 @@ export class AuthService {
       .limit(1);
     if (!current) {
       throw BusinessException.unauthenticated(
-        'Sesi tidak valid. Silakan login kembali.',
+        'Invalid session. Please sign in again.',
       );
     }
 
     if (!hasDefinedFields(dto)) {
       throw BusinessException.validation(
         'body',
-        'Minimal satu field harus diisi.',
+        'At least one field must be provided.',
       );
     }
 
@@ -379,7 +379,7 @@ export class AuthService {
           .limit(1);
         if (duplicate) {
           throw BusinessException.conflict(
-            'Username sudah digunakan.',
+            'Username is already in use.',
             'username',
           );
         }
@@ -403,7 +403,7 @@ export class AuthService {
             )
             .limit(1);
           if (duplicate) {
-            throw BusinessException.conflict('Email sudah digunakan.', 'email');
+            throw BusinessException.conflict('Email is already in use.', 'email');
           }
         }
         updates.email = email;
@@ -446,15 +446,15 @@ export class AuthService {
         const field = constraint.includes('email') ? 'email' : 'username';
         const message =
           field === 'email'
-            ? 'Email sudah digunakan.'
-            : 'Username sudah digunakan.';
+            ? 'Email is already in use.'
+            : 'Username is already in use.';
         throw BusinessException.conflict(message, field);
       }
       throw error;
     }
     if (!updated) {
       throw BusinessException.unauthenticated(
-        'Sesi tidak valid. Silakan login kembali.',
+        'Invalid session. Please sign in again.',
       );
     }
 
@@ -480,7 +480,7 @@ export class AuthService {
     if (dto.password !== dto.password_confirmation) {
       throw BusinessException.validation(
         'password_confirmation',
-        'Konfirmasi password tidak cocok.',
+        'Password confirmation does not match.',
       );
     }
 
@@ -491,7 +491,7 @@ export class AuthService {
       .limit(1);
     if (!row) {
       throw BusinessException.unauthenticated(
-        'Sesi tidak valid. Silakan login kembali.',
+        'Invalid session. Please sign in again.',
       );
     }
 
@@ -502,7 +502,7 @@ export class AuthService {
     if (!ok) {
       throw BusinessException.validation(
         'current_password',
-        'Password saat ini salah.',
+        'Current password is incorrect.',
       );
     }
 
@@ -520,7 +520,7 @@ export class AuthService {
         .returning({ id: users.id });
       if (!updated) {
         throw BusinessException.unauthenticated(
-          'Sesi tidak valid. Silakan login kembali.',
+          'Invalid session. Please sign in again.',
         );
       }
       return this.sessions.revokeOtherSessionsAndRotateCurrent(

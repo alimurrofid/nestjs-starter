@@ -44,7 +44,7 @@ export class CsrfGuard implements CanActivate {
       throw new BusinessException({
         status: 403,
         code: 'CSRF_INVALID',
-        message: 'Token CSRF tidak valid atau tidak ada.',
+        message: 'CSRF token is missing or invalid.',
       });
     }
     return true;

@@ -79,9 +79,9 @@ const TABLE_CONFIG: DataTableConfig = {
 function uniqueUserConflict(error: unknown): BusinessException {
   const constraint = pgErrorConstraint(error) ?? '';
   if (constraint.toLowerCase().includes('email')) {
-    return BusinessException.conflict('Email sudah digunakan.', 'email');
+    return BusinessException.conflict('Email is already in use.', 'email');
   }
-  return BusinessException.conflict('Username sudah digunakan.', 'username');
+  return BusinessException.conflict('Username is already in use.', 'username');
 }
 
 @Injectable()
@@ -100,7 +100,7 @@ export class UsersService {
       .from(users)
       .where(eq(users.id, id))
       .limit(1);
-    if (!row) throw BusinessException.notFound('User tidak ditemukan.');
+    if (!row) throw BusinessException.notFound('User not found.');
     return row;
   }
 
@@ -163,7 +163,7 @@ export class UsersService {
         .limit(1);
       if (dup) {
         throw BusinessException.conflict(
-          'Username sudah digunakan.',
+          'Username is already in use.',
           'username',
         );
       }
@@ -177,7 +177,7 @@ export class UsersService {
         .where(and(...conditions))
         .limit(1);
       if (dup) {
-        throw BusinessException.conflict('Email sudah digunakan.', 'email');
+        throw BusinessException.conflict('Email is already in use.', 'email');
       }
     }
   }
@@ -191,13 +191,13 @@ export class UsersService {
     if (rows.length !== roleIds.length) {
       throw BusinessException.validation(
         'roles',
-        'Salah satu role tidak ditemukan.',
+        'One or more roles were not found.',
       );
     }
     if (rows.some((row) => !row.isActive)) {
       throw BusinessException.validation(
         'roles',
-        'Role nonaktif tidak dapat ditugaskan.',
+        'Inactive roles cannot be assigned.',
       );
     }
   }
@@ -349,7 +349,7 @@ export class UsersService {
 
     if (assignsSuper && !actorIsSuper) {
       throw BusinessException.forbidden(
-        'Hanya super-admin yang dapat memberikan role super-admin.',
+        'Only super-admins can assign the super-admin role.',
       );
     }
 
@@ -363,12 +363,12 @@ export class UsersService {
 
     if (!actorIsSuper) {
       throw BusinessException.forbidden(
-        'Hanya super-admin yang dapat mencabut role super-admin.',
+        'Only super-admins can revoke the super-admin role.',
       );
     }
     if (targetUserId === actorId) {
       throw BusinessException.conflict(
-        'Tidak dapat mencabut role super-admin dari akun sendiri.',
+        'You cannot revoke the super-admin role from your own account.',
         'roles',
       );
     }
@@ -379,7 +379,7 @@ export class UsersService {
     );
     if (remaining === 0) {
       throw BusinessException.conflict(
-        'Harus selalu ada minimal satu user super-admin aktif.',
+        'At least one active super-admin user must remain.',
         'roles',
       );
     }
@@ -427,7 +427,7 @@ export class UsersService {
     if (!hasDefinedFields(dto)) {
       throw BusinessException.validation(
         'body',
-        'Minimal satu field harus diisi.',
+        'At least one field must be provided.',
       );
     }
 
@@ -437,14 +437,14 @@ export class UsersService {
     );
     if (targetIsSuper && !actorIsSuper) {
       throw BusinessException.forbidden(
-        'Hanya super-admin yang dapat mengubah akun super-admin.',
+        'Only super-admins can update a super-admin account.',
       );
     }
 
     if (isSelf && dto.is_active === false) {
       throw BusinessException.validation(
         'is_active',
-        'Anda tidak dapat menonaktifkan akun sendiri.',
+        'You cannot deactivate your own account.',
       );
     }
 
@@ -529,7 +529,7 @@ export class UsersService {
           );
           if (remaining === 0) {
             throw BusinessException.conflict(
-              'Tidak dapat menonaktifkan super-admin aktif terakhir.',
+              'Cannot deactivate the last active super-admin.',
               'is_active',
             );
           }
@@ -546,7 +546,7 @@ export class UsersService {
             .where(eq(users.id, id))
             .returning();
           if (!updated) {
-            throw BusinessException.notFound('User tidak ditemukan.');
+            throw BusinessException.notFound('User not found.');
           }
         }
         if (dto.roles !== undefined) {
@@ -611,7 +611,7 @@ export class UsersService {
   ): Promise<void> {
     if (ids.includes(actor.id)) {
       throw BusinessException.conflict(
-        'Anda tidak dapat menghapus akun sendiri.',
+        'You cannot delete your own account.',
         'ids',
       );
     }
@@ -638,7 +638,7 @@ export class UsersService {
     );
     if (!actorIsSuper) {
       throw BusinessException.forbidden(
-        'Hanya super-admin yang dapat menghapus akun super-admin.',
+        'Only super-admins can delete a super-admin account.',
       );
     }
 
@@ -653,7 +653,7 @@ export class UsersService {
     );
     if (remaining === 0) {
       throw BusinessException.conflict(
-        'Tidak dapat menghapus seluruh user super-admin aktif.',
+        'Cannot delete all active super-admin users.',
         'ids',
       );
     }
@@ -683,14 +683,14 @@ export class UsersService {
   async remove(id: number, actor: AuthenticatedUser): Promise<void> {
     if (id === actor.id) {
       throw BusinessException.conflict(
-        'Anda tidak dapat menghapus akun sendiri.',
+        'You cannot delete your own account.',
         'id',
       );
     }
     const deleted = await this.database.db.transaction(async (tx) => {
       const rows = await this.deleteUsersInTx([id], actor, tx);
       if (rows.length === 0) {
-        throw BusinessException.notFound('User tidak ditemukan.');
+        throw BusinessException.notFound('User not found.');
       }
       return rows[0];
     });

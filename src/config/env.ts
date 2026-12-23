@@ -81,13 +81,13 @@ const envSchema = databaseEnvSchema
         ctx.addIssue({
           code: 'custom',
           path: [key],
-          message: `${key} wajib diisi untuk production. Gunakan secret acak minimal 32 karakter.`,
+          message: `${key} is required in production. Use a random secret of at least 32 characters.`,
         });
       } else if (isWeakPlaceholderSecret(value[key])) {
         ctx.addIssue({
           code: 'custom',
           path: [key],
-          message: `${key} masih memakai nilai placeholder atau entropy terlalu rendah.`,
+          message: `${key} still uses a placeholder value or has insufficient entropy.`,
         });
       }
     }
@@ -96,7 +96,7 @@ const envSchema = databaseEnvSchema
       ctx.addIssue({
         code: 'custom',
         path: ['CSRF_SECRET'],
-        message: 'CSRF_SECRET harus berbeda dari JWT_ACCESS_SECRET.',
+        message: 'CSRF_SECRET must be different from JWT_ACCESS_SECRET.',
       });
     }
 
@@ -108,7 +108,7 @@ const envSchema = databaseEnvSchema
         code: 'custom',
         path: ['DATABASE_URL'],
         message:
-          'DATABASE_URL production tidak boleh menunjuk ke database lokal/default.',
+          'DATABASE_URL in production must not point to a local or default database.',
       });
     }
 
@@ -116,14 +116,14 @@ const envSchema = databaseEnvSchema
       ctx.addIssue({
         code: 'custom',
         path: ['DATABASE_SSL'],
-        message: 'DATABASE_SSL wajib true untuk production.',
+        message: 'DATABASE_SSL must be true in production.',
       });
     }
     if (!value.DATABASE_SSL_REJECT_UNAUTHORIZED) {
       ctx.addIssue({
         code: 'custom',
         path: ['DATABASE_SSL_REJECT_UNAUTHORIZED'],
-        message: 'Verifikasi sertifikat database wajib aktif untuk production.',
+        message: 'Database TLS certificate verification must be enabled in production.',
       });
     }
 
@@ -131,7 +131,7 @@ const envSchema = databaseEnvSchema
       ctx.addIssue({
         code: 'custom',
         path: ['COOKIE_SECURE'],
-        message: 'COOKIE_SECURE wajib true untuk production.',
+        message: 'COOKIE_SECURE must be true in production.',
       });
     }
 
@@ -143,7 +143,7 @@ const envSchema = databaseEnvSchema
         ctx.addIssue({
           code: 'custom',
           path: ['CORS_ORIGINS'],
-          message: 'CORS_ORIGINS production tidak boleh berisi origin lokal.',
+          message: 'CORS_ORIGINS in production must not contain local origins.',
         });
         break;
       }

@@ -15,10 +15,10 @@ export class DashboardController {
 
   @Get('summary')
   @RequirePermissions('dashboard.view')
-  @ResponseMessage('Ringkasan dashboard.')
+  @ResponseMessage('Dashboard summary.')
   @ApiEndpoint({
-    summary: 'Ringkasan data dashboard',
-    description: 'Ringkasan jumlah data dashboard.',
+    summary: 'Get dashboard summary',
+    description: 'Summary counts for the dashboard.',
     response: DashboardSummarySchema,
   })
   summary() {

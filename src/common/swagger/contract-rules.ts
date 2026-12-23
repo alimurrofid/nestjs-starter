@@ -119,33 +119,33 @@ export function collectOpenApiLintProblems(
   const problems: string[] = [];
 
   if (document.openapi !== '3.1.0') {
-    problems.push(`Versi OpenAPI harus 3.1.0, ditemukan: ${document.openapi}`);
+    problems.push(`OpenAPI version must be 3.1.0, found: ${document.openapi}`);
   }
 
   const schemes = document.components?.securitySchemes ?? {};
   for (const name of ['access_token', 'refresh_token', 'csrf']) {
-    if (!schemes[name]) problems.push(`securitySchemes.${name} tidak ada.`);
+    if (!schemes[name]) problems.push(`securitySchemes.${name} is missing.`);
   }
   if (schemes.access_token && schemes.access_token.name !== 'access_token') {
     problems.push(
-      'securitySchemes.access_token harus memakai cookie access_token.',
+      'securitySchemes.access_token must use the access_token cookie.',
     );
   }
 
   const schemas = document.components?.schemas ?? {};
   for (const name of ['ErrorResponse', 'PaginationMeta']) {
-    if (!schemas[name]) problems.push(`components.schemas.${name} tidak ada.`);
+    if (!schemas[name]) problems.push(`components.schemas.${name} is missing.`);
   }
 
   const errorCodeEnum = schemas.ErrorResponse?.properties?.code?.enum;
   for (const code of TOKEN_ERROR_CODES) {
     if (!errorCodeEnum?.includes(code)) {
-      problems.push(`ErrorResponse.code tidak memuat ${code}.`);
+      problems.push(`ErrorResponse.code does not include ${code}.`);
     }
   }
   if (JSON.stringify(schemas).includes('"nullable"')) {
     problems.push(
-      'Schema masih memakai keyword nullable; OpenAPI 3.1 harus memakai type union.',
+      'Schema still uses the nullable keyword; OpenAPI 3.1 must use type unions.',
     );
   }
 
@@ -157,18 +157,18 @@ export function collectOpenApiLintProblems(
       if (!TRACKED_HTTP_METHOD_SET.has(method)) continue;
       if (!operation.operationId) {
         problems.push(
-          `${method.toUpperCase()} ${path} tidak punya operationId.`,
+          `${method.toUpperCase()} ${path} is missing operationId.`,
         );
         continue;
       }
       const operationId = operation.operationId;
       if (operationIds.has(operationId)) {
-        problems.push(`operationId duplikat: ${operationId}`);
+        problems.push(`Duplicate operationId: ${operationId}`);
       }
       operationIds.add(operationId);
 
       if (!operation.tags?.length) {
-        problems.push(`${operationId} tidak punya tag.`);
+        problems.push(`${operationId} is missing tags.`);
       }
 
       const bodySchemaRef =
@@ -179,19 +179,19 @@ export function collectOpenApiLintProblems(
           checkedBodySchemas.add(schemaName);
           const bodySchema = schemas[schemaName];
           if (!bodySchema) {
-            problems.push(`DTO schema ${schemaName} tidak ditemukan.`);
+            problems.push(`DTO schema ${schemaName} not found.`);
           } else {
             if (
               !bodySchema.properties ||
               Object.keys(bodySchema.properties).length === 0
             ) {
               problems.push(
-                `DTO schema ${schemaName} kosong; codegen frontend akan menghasilkan tipe kosong.`,
+                `DTO schema ${schemaName} is empty; frontend codegen will emit an empty type.`,
               );
             }
             if (bodySchema.additionalProperties !== false) {
               problems.push(
-                `DTO schema ${schemaName} harus memakai additionalProperties: false.`,
+                `DTO schema ${schemaName} must set additionalProperties: false.`,
               );
             }
           }
@@ -202,13 +202,13 @@ export function collectOpenApiLintProblems(
         const statuses = Object.keys(operation.responses ?? {}).sort();
         if (statuses.join(',') !== '200,503') {
           problems.push(
-            `health.check hanya boleh 200 dan 503, ditemukan: ${statuses.join(', ')}.`,
+            `health.check must only declare 200 and 503, found: ${statuses.join(', ')}.`,
           );
         }
         for (const status of ['200', '503']) {
           if (!successSchema(operation, status)) {
             problems.push(
-              `health.check response ${status} tidak punya schema JSON.`,
+              `health.check response ${status} is missing a JSON schema.`,
             );
           }
         }
@@ -217,18 +217,18 @@ export function collectOpenApiLintProblems(
           const response = operation.responses?.[status];
           if (!response) {
             problems.push(
-              `${operationId} tidak mendokumentasikan response ${status}.`,
+              `${operationId} does not document response ${status}.`,
             );
             continue;
           }
           if (!response.content?.['application/json']) {
             problems.push(
-              `${operationId} response ${status} tidak punya schema JSON.`,
+              `${operationId} response ${status} is missing a JSON schema.`,
             );
           }
           if (status === '429' && /lockout/i.test(response.description ?? '')) {
             problems.push(
-              `${operationId} response 429 tidak boleh menyebut lockout.`,
+              `${operationId} response 429 must not mention lockout.`,
             );
           }
         }
@@ -236,13 +236,13 @@ export function collectOpenApiLintProblems(
         const status = successStatus(operation);
         if (!status) {
           problems.push(
-            `${operationId} tidak punya response sukses 200, 201, atau 204.`,
+            `${operationId} is missing a 200, 201, or 204 success response.`,
           );
         } else if (status !== '204') {
           const schema = successSchema(operation, status);
           if (!schema) {
             problems.push(
-              `${operationId} response ${status} tidak punya schema JSON.`,
+              `${operationId} response ${status} is missing a JSON schema.`,
             );
           } else if (
             !schema.$ref &&
@@ -250,7 +250,7 @@ export function collectOpenApiLintProblems(
             !schema.properties
           ) {
             problems.push(
-              `${operationId} response ${status} memakai schema object generik.`,
+              `${operationId} response ${status} uses a generic object schema.`,
             );
           }
         }
@@ -258,7 +258,7 @@ export function collectOpenApiLintProblems(
 
       if (operationId.endsWith('.bulkDelete')) {
         if (operation.responses?.['201']) {
-          problems.push(`${operationId} tidak boleh mengembalikan 201.`);
+          problems.push(`${operationId} must not return 201.`);
         }
         const envelope = resolveSchemaRef(
           document,
@@ -267,7 +267,7 @@ export function collectOpenApiLintProblems(
         const data = resolveSchemaRef(document, envelope?.properties?.data);
         if (!data?.properties?.deleted) {
           problems.push(
-            `${operationId} response 200 harus memiliki data.deleted.`,
+            `${operationId} response 200 must include data.deleted.`,
           );
         }
       }
@@ -276,7 +276,7 @@ export function collectOpenApiLintProblems(
         for (const name of Object.keys(requirement)) {
           if (!schemes[name]) {
             problems.push(
-              `${operationId} memakai security scheme "${name}" yang tidak ada.`,
+              `${operationId} references unknown security scheme "${name}".`,
             );
           }
         }
@@ -290,7 +290,7 @@ export function collectOpenApiLintProblems(
         );
         if (!headers.has('X-Requested-With')) {
           problems.push(
-            `${operationId} tidak mendokumentasikan header X-Requested-With.`,
+            `${operationId} does not document the X-Requested-With header.`,
           );
         }
       }
@@ -304,7 +304,7 @@ export function collectOpenApiLintProblems(
         for (const param of DATATABLE_QUERY_PARAMS) {
           if (!queryParams.has(param)) {
             problems.push(
-              `${operationId} tidak mendokumentasikan query parameter DataTable "${param}".`,
+              `${operationId} does not document DataTable query parameter "${param}".`,
             );
           }
         }
@@ -317,7 +317,7 @@ export function collectOpenApiLintProblems(
           '#/components/schemas/PaginationMeta'
         ) {
           problems.push(
-            `${operationId} response 200 harus menyertakan meta PaginationMeta.`,
+            `${operationId} response 200 must include PaginationMeta meta.`,
           );
         }
       }

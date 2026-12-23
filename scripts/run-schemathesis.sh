@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_URL="${SCHEMATHESIS_BASE_URL:-http://localhost:3000/api/v1}"
-DOCKER_BASE_URL="${SCHEMATHESIS_DOCKER_BASE_URL:-http://host.docker.internal:3000/api/v1}"
+BASE_URL="${SCHEMATHESIS_BASE_URL:-http://localhost:3000/api}"
+DOCKER_BASE_URL="${SCHEMATHESIS_DOCKER_BASE_URL:-http://host.docker.internal:3000/api}"
 SEED_PASSWORD="${SEED_PASSWORD:-password}"
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONTRACT_DIR="$ROOT_DIR/contract"

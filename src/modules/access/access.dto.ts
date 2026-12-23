@@ -6,7 +6,7 @@ export const SetRolePermissionsSchema = z.strictObject({
   permissions: z
     .array(pgIntId())
     .max(500)
-    .refine(allUnique, { message: 'Permission tidak boleh duplikat.' })
+    .refine(allUnique, { message: 'Permissions must not contain duplicates.' })
     .meta({ uniqueItems: true }),
 });
 
@@ -18,12 +18,12 @@ export const SetUserAccessSchema = z.strictObject({
   roles: z
     .array(pgIntId())
     .max(50)
-    .refine(allUnique, { message: 'Role tidak boleh duplikat.' })
+    .refine(allUnique, { message: 'Roles must not contain duplicates.' })
     .meta({ uniqueItems: true }),
   direct_permissions: z
     .array(pgIntId())
     .max(100)
-    .refine(allUnique, { message: 'Permission tidak boleh duplikat.' })
+    .refine(allUnique, { message: 'Permissions must not contain duplicates.' })
     .meta({ uniqueItems: true }),
 });
 

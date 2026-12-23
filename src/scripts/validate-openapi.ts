@@ -12,7 +12,7 @@ function main(): void {
   const problems = collectOpenApiLintProblems(document);
 
   if (problems.length > 0) {
-    console.error(`OpenAPI lint gagal (${problems.length} masalah):`);
+    console.error(`OpenAPI lint failed (${problems.length} issue(s)):`);
     for (const problem of problems) console.error(` - ${problem}`);
     process.exit(1);
   }
@@ -25,7 +25,7 @@ function main(): void {
   }
   const schemaCount = Object.keys(document.components?.schemas ?? {}).length;
 
-  console.log(`OpenAPI valid: ${operationCount} operasi, ${schemaCount} schema.`);
+  console.log(`OpenAPI valid: ${operationCount} operations, ${schemaCount} schemas.`);
 }
 
 main();

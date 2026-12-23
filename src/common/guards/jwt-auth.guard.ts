@@ -50,7 +50,7 @@ export class JwtAuthGuard implements CanActivate {
       if (optionalAuth) {
         return true;
       }
-      throw BusinessException.unauthenticated('Silakan login untuk melanjutkan.');
+      throw BusinessException.unauthenticated('Please sign in to continue.');
     }
 
     try {
@@ -74,25 +74,25 @@ export class JwtAuthGuard implements CanActivate {
 
       if (!row || row.userId !== Number(claims.sub)) {
         throw BusinessException.unauthenticated(
-          'Sesi tidak valid. Silakan login kembali.',
+          'Invalid session. Please sign in again.',
         );
       }
       if (row.revokedAt !== null || row.replacedBySessionId !== null) {
         throw BusinessException.unauthenticated(
-          'Sesi telah dicabut. Silakan login kembali.',
+          'Session has been revoked. Please sign in again.',
           'TOKEN_REVOKED',
         );
       }
       if (row.expiresAt <= new Date()) {
         throw BusinessException.unauthenticated(
-          'Sesi telah kedaluwarsa. Silakan login kembali.',
+          'Session has expired. Please sign in again.',
           'TOKEN_EXPIRED',
         );
       }
       if (!row.userIsActive) {
         await this.sessions.revokeSession(row.sessionId);
         throw BusinessException.unauthenticated(
-          'Sesi telah dicabut. Silakan login kembali.',
+          'Session has been revoked. Please sign in again.',
           'TOKEN_REVOKED',
         );
       }

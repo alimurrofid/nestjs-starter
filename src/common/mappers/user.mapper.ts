@@ -29,7 +29,7 @@ export const PermissionBriefSchema = z
   .object({
     m_permissions_id: z.number().int().meta({ example: 1 }),
     code: z.string().meta({ example: 'dashboard.view' }),
-    name: z.string().meta({ example: 'Melihat dashboard' }),
+    name: z.string().meta({ example: 'View dashboard' }),
   })
   .meta({ id: 'PermissionBrief' });
 

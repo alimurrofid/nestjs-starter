@@ -114,7 +114,7 @@ export function buildRolesFilterCondition(filter: NormalizedFilterInput): SQL {
       if (values.length === 0 || values.length > 100) {
         throw BusinessException.validation(
           'filters',
-          `Operator ${filter.operator} membutuhkan 1–100 nilai.`,
+          `Operator ${filter.operator} requires 1–100 values.`,
         );
       }
       const hasNull = values.some((item) => item === null);
@@ -140,7 +140,7 @@ export function buildRolesFilterCondition(filter: NormalizedFilterInput): SQL {
     default:
       throw BusinessException.validation(
         'filters',
-        `Operator "${filter.operator}" tidak didukung untuk filter "roles".`,
+        `Operator "${filter.operator}" is not supported for filter "roles".`,
       );
   }
 }
@@ -266,9 +266,9 @@ export class AccessService {
       .from(roles)
       .where(eq(roles.id, roleId))
       .limit(1);
-    if (!role) throw BusinessException.notFound('Role tidak ditemukan.');
+    if (!role) throw BusinessException.notFound('Role not found.');
     if (role.isSuperAdmin) {
-      throw BusinessException.conflict('Permission role super-admin tidak dapat diubah.');
+      throw BusinessException.conflict('Permissions for the super-admin role cannot be modified.');
     }
 
     const permRows = dto.permissions.length
@@ -280,13 +280,13 @@ export class AccessService {
     if (permRows.length !== dto.permissions.length) {
       throw BusinessException.validation(
         'permissions',
-        'Salah satu permission tidak ditemukan.',
+        'One or more permissions were not found.',
       );
     }
     if (permRows.some((row) => !row.isActive)) {
       throw BusinessException.validation(
         'permissions',
-        'Permission nonaktif tidak dapat ditugaskan.',
+        'Inactive permissions cannot be assigned.',
       );
     }
 
@@ -499,24 +499,24 @@ export class AccessService {
     ]);
 
     if (roleRows.length !== dto.roles.length) {
-      throw BusinessException.validation('roles', 'Salah satu role tidak ditemukan.');
+      throw BusinessException.validation('roles', 'One or more roles were not found.');
     }
     if (roleRows.some((row) => !row.isActive)) {
       throw BusinessException.validation(
         'roles',
-        'Role nonaktif tidak dapat ditugaskan.',
+        'Inactive roles cannot be assigned.',
       );
     }
     if (permRows.length !== dto.direct_permissions.length) {
       throw BusinessException.validation(
         'direct_permissions',
-        'Salah satu permission tidak ditemukan.',
+        'One or more permissions were not found.',
       );
     }
     if (permRows.some((row) => !row.isActive)) {
       throw BusinessException.validation(
         'direct_permissions',
-        'Permission nonaktif tidak dapat ditugaskan.',
+        'Inactive permissions cannot be assigned.',
       );
     }
 
@@ -536,7 +536,7 @@ export class AccessService {
         .where(eq(users.id, userId))
         .for('update');
       if (!lockedUser) {
-        throw BusinessException.notFound('User tidak ditemukan.');
+        throw BusinessException.notFound('User not found.');
       }
 
       const [targetIsSuper, actorIsSuper] = await Promise.all([
@@ -546,24 +546,24 @@ export class AccessService {
 
       if (assignsSuper && !actorIsSuper) {
         throw BusinessException.forbidden(
-          'Hanya super-admin yang dapat memberikan role super-admin.',
+          'Only super-admins can assign the super-admin role.',
         );
       }
       if (targetIsSuper && !assignsSuper && !actorIsSuper) {
         throw BusinessException.forbidden(
-          'Hanya super-admin yang dapat mencabut role super-admin.',
+          'Only super-admins can revoke the super-admin role.',
         );
       }
       if (userId === actor.id && targetIsSuper && !assignsSuper) {
         throw BusinessException.conflict(
-          'Tidak dapat mencabut role super-admin dari akun sendiri.',
+          'You cannot revoke the super-admin role from your own account.',
         );
       }
       if (targetIsSuper && !assignsSuper) {
         const remaining = await this.lockAndCountOtherActiveSuperAdmins(userId, tx);
         if (remaining === 0) {
           throw BusinessException.conflict(
-            'Harus selalu ada minimal satu user super-admin aktif.',
+            'At least one active super-admin user must remain.',
           );
         }
       }

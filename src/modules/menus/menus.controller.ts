@@ -39,10 +39,10 @@ export class MenusController {
 
   @Get('tree')
   @RequirePermissions('settings.menus.view')
-  @ResponseMessage('Data berhasil diambil.')
+  @ResponseMessage('Fetched successfully.')
   @ApiEndpoint({
-    summary: 'Ambil tree menu',
-    description: 'Tree menu terurut.',
+    summary: 'Get menu tree',
+    description: 'Ordered menu tree.',
     response: z.array(MenuNodeSchema),
     schemaName: 'MenuTreeEnvelope',
   })
@@ -53,8 +53,8 @@ export class MenusController {
   @Post()
   @RequirePermissions('settings.menus.create')
   @ApiEndpoint({
-    summary: 'Buat menu baru',
-    description: 'Menu dibuat.',
+    summary: 'Create menu',
+    description: 'Menu created.',
     status: 201,
     response: MenuNodeSchema,
     errors: [409],
@@ -69,8 +69,8 @@ export class MenusController {
   @Patch(':id')
   @RequirePermissions('settings.menus.update')
   @ApiEndpoint({
-    summary: 'Perbarui menu',
-    description: 'Menu diperbarui.',
+    summary: 'Update menu',
+    description: 'Menu updated.',
     response: MenuNodeSchema,
     errors: [404],
   })
@@ -86,8 +86,8 @@ export class MenusController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.menus.delete')
   @ApiEndpoint({
-    summary: 'Hapus menu dan subtree',
-    description: 'Menu dan seluruh descendant-nya dihapus permanen.',
+    summary: 'Delete menu and subtree',
+    description: 'Permanently deletes the menu and all its descendants.',
     status: 204,
     errors: [404],
   })
@@ -101,11 +101,11 @@ export class MenusController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.menus.delete')
-  @ResponseMessage('Menu berhasil dihapus.')
+  @ResponseMessage('Menus deleted successfully.')
   @ApiEndpoint({
-    summary: 'Hapus banyak menu',
+    summary: 'Bulk delete menus',
     description:
-      'Menu dan subtree-nya dihapus permanen; data.deleted berisi jumlah baris yang terhapus.',
+      'Permanently deletes menus and their subtrees; data.deleted contains the total number of deleted rows.',
     response: BulkDeleteResultSchema,
   })
   bulkDelete(
@@ -119,8 +119,8 @@ export class MenusController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.menus.update')
   @ApiEndpoint({
-    summary: 'Urutkan ulang menu',
-    description: 'Urutan sibling diperbarui.',
+    summary: 'Reorder menus',
+    description: 'Updates sibling menu sort order.',
     status: 204,
     errors: [404],
   })

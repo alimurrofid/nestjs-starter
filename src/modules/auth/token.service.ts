@@ -81,12 +81,12 @@ export class TokenService {
     } catch (error) {
       if (error instanceof Error && error.name === 'TokenExpiredError') {
         throw BusinessException.unauthenticated(
-          'Access token kedaluwarsa.',
+          'Access token has expired.',
           'TOKEN_EXPIRED',
         );
       }
       throw BusinessException.unauthenticated(
-        'Sesi tidak valid. Silakan login kembali.',
+        'Invalid session. Please sign in again.',
       );
     }
   }

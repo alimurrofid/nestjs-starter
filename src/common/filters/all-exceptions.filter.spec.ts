@@ -27,7 +27,7 @@ function createHost(
   const request = {
     headers,
     method: 'GET',
-    originalUrl: '/api/v1/test',
+    originalUrl: '/api/test',
   };
   const host = {
     switchToHttp: () => ({
@@ -47,7 +47,7 @@ describe('AllExceptionsFilter', () => {
       'x-request-id': 'req-123\r\nX-Injected: bad',
     });
 
-    filter.catch(BusinessException.notFound('Tidak ada.'), host);
+    filter.catch(BusinessException.notFound('Not found.'), host);
 
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -104,7 +104,7 @@ describe('AllExceptionsFilter', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'VALIDATION_ERROR',
-        message: 'Format request tidak valid.',
+        message: 'Invalid request format.',
       }),
     );
   });
@@ -117,7 +117,7 @@ describe('AllExceptionsFilter', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'PAYLOAD_TOO_LARGE',
-        message: 'Ukuran request terlalu besar.',
+        message: 'Request payload is too large.',
       }),
     );
   });
@@ -130,7 +130,7 @@ describe('AllExceptionsFilter', () => {
     expect(json).toHaveBeenCalledWith(
       expect.objectContaining({
         code: 'PAYLOAD_TOO_LARGE',
-        message: 'Ukuran request terlalu besar.',
+        message: 'Request payload is too large.',
       }),
     );
   });

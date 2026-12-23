@@ -28,7 +28,7 @@ export function flattenZodIssues(
           addFieldError(
             result,
             `${prefix}${key}`,
-            `Properti ${key} tidak diizinkan.`,
+            `Property ${key} is not allowed.`,
           );
         }
         continue;
@@ -63,10 +63,10 @@ const AppZodValidationPipe = createZodValidationPipe({
     return new BusinessException({
       status: 422,
       code: 'VALIDATION_ERROR',
-      message: 'Validasi gagal.',
+      message: 'Validation failed.',
       errors: issues
         ? flattenZodIssues(issues)
-        : { body: ['Input tidak valid.'] },
+        : { body: ['Invalid input.'] },
     });
   },
 });

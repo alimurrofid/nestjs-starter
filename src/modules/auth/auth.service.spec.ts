@@ -111,7 +111,7 @@ describe('AuthService login', () => {
     ).rejects.toMatchObject({
       status: 401,
       code: 'UNAUTHENTICATED',
-      message: 'Username atau password salah.',
+      message: 'Invalid username or password.',
     });
     expect(passwords.verify).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();

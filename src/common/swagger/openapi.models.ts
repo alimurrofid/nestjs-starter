@@ -7,10 +7,10 @@ export const PaginationMetaSchema = z
     current_page: z
       .number()
       .int()
-      .meta({ example: 1, description: 'Halaman saat ini.' }),
+      .meta({ example: 1, description: 'Current page number.' }),
     last_page: z.number().int().meta({
       example: 10,
-      description: 'Halaman terakhir (0 jika tidak ada data).',
+      description: 'Last page number (0 when there are no records).',
     }),
     per_page: z.number().int().meta({ example: 10 }),
     total: z.number().int().meta({ example: 100 }),
@@ -22,7 +22,7 @@ export class PaginationMeta extends createZodDto(PaginationMetaSchema) {}
 export const ErrorResponseSchema = z
   .object({
     success: z.literal(false).meta({ example: false }),
-    message: z.string().meta({ example: 'Validasi gagal.' }),
+    message: z.string().meta({ example: 'Validation failed.' }),
     code: z
       .enum([
         'VALIDATION_ERROR',
@@ -43,8 +43,8 @@ export const ErrorResponseSchema = z
       .record(z.string(), z.array(z.string()))
       .optional()
       .meta({
-        description: 'Detail error per field.',
-        example: { name: ['name harus berupa string'] },
+        description: 'Validation error details per field.',
+        example: { name: ['name must be a string'] },
       }),
     request_id: z
       .string()

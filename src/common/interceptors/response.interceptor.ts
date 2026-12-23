@@ -32,10 +32,10 @@ function isPaginatedResult(value: unknown): value is PaginatedResult<unknown> {
 
 function defaultMessage(status: number, method: string): string {
   if (method === 'POST' && status === HttpStatus.CREATED) {
-    return 'Data berhasil dibuat.';
+    return 'Created successfully.';
   }
   if (method === 'DELETE') {
-    return 'Data berhasil dihapus.';
+    return 'Deleted successfully.';
   }
   return 'OK';
 }

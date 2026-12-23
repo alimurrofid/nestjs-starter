@@ -37,10 +37,10 @@ export class UsersController {
 
   @Get()
   @RequirePermissions('settings.users.view')
-  @ResponseMessage('Data berhasil diambil.')
+  @ResponseMessage('Fetched successfully.')
   @ApiEndpoint({
-    summary: 'Daftar user',
-    description: 'Daftar user terpaginasikan.',
+    summary: 'List users',
+    description: 'Paginated list of users.',
     paginated: UserSchema,
   })
   list(@Query() query: DataTableQueryDto) {
@@ -50,8 +50,8 @@ export class UsersController {
   @Get(':id')
   @RequirePermissions('settings.users.view')
   @ApiEndpoint({
-    summary: 'Detail user',
-    description: 'Detail user beserta role dan permission.',
+    summary: 'Get user detail',
+    description: 'User details including roles and permissions.',
     response: UserDetailSchema,
     errors: [404],
   })
@@ -62,8 +62,8 @@ export class UsersController {
   @Post()
   @RequirePermissions('settings.users.create')
   @ApiEndpoint({
-    summary: 'Buat user baru',
-    description: 'User dibuat.',
+    summary: 'Create user',
+    description: 'User created.',
     status: 201,
     response: UserDetailSchema,
     errors: [409],
@@ -78,8 +78,8 @@ export class UsersController {
   @Patch(':id')
   @RequirePermissions('settings.users.update')
   @ApiEndpoint({
-    summary: 'Perbarui user',
-    description: 'User diperbarui.',
+    summary: 'Update user',
+    description: 'User updated.',
     response: UserDetailSchema,
     errors: [404, 409],
   })
@@ -95,8 +95,8 @@ export class UsersController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.users.delete')
   @ApiEndpoint({
-    summary: 'Hapus user',
-    description: 'User dihapus permanen; session dan assignment ikut dicabut.',
+    summary: 'Delete user',
+    description: 'Permanently deletes the user and revokes sessions and assignments.',
     status: 204,
     errors: [404, 409],
   })
@@ -110,11 +110,11 @@ export class UsersController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.users.delete')
-  @ResponseMessage('User berhasil dihapus.')
+  @ResponseMessage('Users deleted successfully.')
   @ApiEndpoint({
-    summary: 'Hapus banyak user',
+    summary: 'Bulk delete users',
     description:
-      'User dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+      'Permanently deletes users; data.deleted contains the number of rows deleted.',
     response: BulkDeleteResultSchema,
     errors: [409],
   })

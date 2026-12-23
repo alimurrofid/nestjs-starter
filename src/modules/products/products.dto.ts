@@ -10,7 +10,7 @@ const priceSchema = z
   .min(0)
   .max(MAX_PRICE)
   .refine((value) => Number.isFinite(value) && Number(value.toFixed(2)) === value, {
-    message: 'Harga maksimal memiliki 2 angka di belakang koma.',
+    message: 'Price may have at most 2 decimal places.',
   });
 
 export const CreateProductSchema = z.strictObject({

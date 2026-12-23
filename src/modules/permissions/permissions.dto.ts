@@ -9,7 +9,7 @@ export const CreatePermissionSchema = z.strictObject({
     3,
     100,
     CODE_PATTERN,
-    'Code hanya boleh huruf kecil, angka, underscore, titik, dan strip.',
+    'Code may only contain lowercase letters, numbers, underscores, dots, and hyphens.',
   ),
   name: trimmedString(1, 150),
   group_name: trimmedString(1, 100),

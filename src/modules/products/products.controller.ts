@@ -33,10 +33,10 @@ export class ProductsController {
 
   @Get()
   @RequirePermissions('products.view')
-  @ResponseMessage('Data berhasil diambil.')
+  @ResponseMessage('Fetched successfully.')
   @ApiEndpoint({
-    summary: 'Daftar produk',
-    description: 'Daftar produk terpaginasikan.',
+    summary: 'List products',
+    description: 'Paginated list of products.',
     paginated: ProductSchema,
   })
   list(@Query() query: DataTableQueryDto) {
@@ -46,8 +46,8 @@ export class ProductsController {
   @Get(':id')
   @RequirePermissions('products.view')
   @ApiEndpoint({
-    summary: 'Detail produk',
-    description: 'Detail produk.',
+    summary: 'Get product detail',
+    description: 'Product details.',
     response: ProductSchema,
     errors: [404],
   })
@@ -58,8 +58,8 @@ export class ProductsController {
   @Post()
   @RequirePermissions('products.create')
   @ApiEndpoint({
-    summary: 'Buat produk baru',
-    description: 'Produk dibuat.',
+    summary: 'Create product',
+    description: 'Product created.',
     status: 201,
     response: ProductSchema,
     errors: [409],
@@ -74,8 +74,8 @@ export class ProductsController {
   @Patch(':id')
   @RequirePermissions('products.update')
   @ApiEndpoint({
-    summary: 'Perbarui produk',
-    description: 'Produk diperbarui.',
+    summary: 'Update product',
+    description: 'Product updated.',
     response: ProductSchema,
     errors: [404, 409],
   })
@@ -91,8 +91,8 @@ export class ProductsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('products.delete')
   @ApiEndpoint({
-    summary: 'Hapus produk',
-    description: 'Produk dihapus permanen.',
+    summary: 'Delete product',
+    description: 'Permanently deletes the product.',
     status: 204,
     errors: [404],
   })
@@ -106,11 +106,11 @@ export class ProductsController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('products.delete')
-  @ResponseMessage('Produk berhasil dihapus.')
+  @ResponseMessage('Products deleted successfully.')
   @ApiEndpoint({
-    summary: 'Hapus banyak produk',
+    summary: 'Bulk delete products',
     description:
-      'Produk dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+      'Permanently deletes products; data.deleted contains the number of rows deleted.',
     response: BulkDeleteResultSchema,
   })
   bulkDelete(

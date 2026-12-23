@@ -30,11 +30,11 @@ export class AccessController {
 
   @Get('role-permissions')
   @RequirePermissions('settings.role-permissions.view')
-  @ResponseMessage('Data berhasil diambil.')
+  @ResponseMessage('Fetched successfully.')
   @ApiEndpoint({
     id: 'rolePermissions.list',
-    summary: 'Daftar permission per role',
-    description: 'Daftar role beserta permission ID tanpa pagination.',
+    summary: 'List permissions per role',
+    description: 'List of roles with their permission IDs without pagination.',
     response: z.array(RolePermissionSummarySchema),
     schemaName: 'RolePermissionListEnvelope',
   })
@@ -44,11 +44,11 @@ export class AccessController {
 
   @Put('role-permissions/:roleId')
   @RequirePermissions('settings.role-permissions.update')
-  @ResponseMessage('Permission role diperbarui.')
+  @ResponseMessage('Role permissions updated.')
   @ApiEndpoint({
     id: 'rolePermissions.update',
-    summary: 'Perbarui permission role',
-    description: 'Permission role diganti secara penuh.',
+    summary: 'Update role permissions',
+    description: 'Replaces all permissions assigned to the role.',
     response: RolePermissionDetailSchema,
     errors: [404, 409],
   })
@@ -62,11 +62,11 @@ export class AccessController {
 
   @Get('user-access')
   @RequirePermissions('settings.user-access.view')
-  @ResponseMessage('Data berhasil diambil.')
+  @ResponseMessage('Fetched successfully.')
   @ApiEndpoint({
     id: 'userAccess.list',
-    summary: 'Daftar akses user',
-    description: 'Daftar user access terpaginasikan.',
+    summary: 'List user access',
+    description: 'Paginated list of user access assignments.',
     paginated: UserAccessSchema,
   })
   listUserAccess(@Query() query: DataTableQueryDto) {
@@ -75,11 +75,11 @@ export class AccessController {
 
   @Put('user-access/:userId')
   @RequirePermissions('settings.user-access.update')
-  @ResponseMessage('Akses user diperbarui.')
+  @ResponseMessage('User access updated.')
   @ApiEndpoint({
     id: 'userAccess.update',
-    summary: 'Perbarui akses user',
-    description: 'Role dan direct permission user diganti secara penuh.',
+    summary: 'Update user access',
+    description: 'Replaces all roles and direct permissions assigned to the user.',
     response: UserAccessSchema,
     errors: [404, 409],
   })

@@ -43,7 +43,7 @@ export class PermissionsGuard implements CanActivate {
       throw new BusinessException({
         status: 401,
         code: 'UNAUTHENTICATED',
-        message: 'Silakan login untuk melanjutkan.',
+        message: 'Please sign in to continue.',
       });
     }
 
@@ -60,7 +60,7 @@ export class PermissionsGuard implements CanActivate {
       throw new BusinessException({
         status: 403,
         code: 'FORBIDDEN',
-        message: 'Anda tidak memiliki akses untuk aksi ini.',
+        message: 'You do not have permission to perform this action.',
       });
     }
     return true;

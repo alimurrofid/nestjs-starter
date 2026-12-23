@@ -23,8 +23,8 @@ const PG_VALIDATION_CODES = new Set([
   '42883', // undefined_function (operator type mismatch)
 ]);
 
-const BAD_REQUEST_MESSAGE = 'Format request tidak valid.';
-const PAYLOAD_TOO_LARGE_MESSAGE = 'Ukuran request terlalu besar.';
+const BAD_REQUEST_MESSAGE = 'Invalid request format.';
+const PAYLOAD_TOO_LARGE_MESSAGE = 'Request payload is too large.';
 
 function codeForStatus(status: number): ErrorCode {
   switch (status) {
@@ -70,7 +70,7 @@ function httpErrorStatus(error: unknown): number | undefined {
 function safeHttpMessage(status: number): string {
   if (status === HttpStatus.PAYLOAD_TOO_LARGE) return PAYLOAD_TOO_LARGE_MESSAGE;
   if (status === HttpStatus.BAD_REQUEST) return BAD_REQUEST_MESSAGE;
-  return 'Terjadi kesalahan pada server.';
+  return 'An internal server error occurred.';
 }
 
 @Catch()
@@ -94,7 +94,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let code: ErrorCode = 'INTERNAL_ERROR';
-    let message = 'Terjadi kesalahan pada server.';
+    let message = 'An internal server error occurred.';
     let errors: Record<string, string[]> | undefined;
     let headers: Record<string, string> | undefined;
 
@@ -130,15 +130,15 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (pgCode === '23505') {
         status = HttpStatus.CONFLICT;
         code = 'CONFLICT';
-        message = 'Data sudah digunakan.';
+        message = 'Value is already in use.';
       } else if (pgCode === '23503') {
         status = HttpStatus.CONFLICT;
         code = 'CONFLICT';
-        message = 'Data masih dipakai oleh resource lain.';
+        message = 'Record is still referenced by another resource.';
       } else if (pgCode && PG_VALIDATION_CODES.has(pgCode)) {
         status = HttpStatus.UNPROCESSABLE_ENTITY;
         code = 'VALIDATION_ERROR';
-        message = 'Data tidak valid.';
+        message = 'Invalid data.';
       } else {
         const fallbackStatus = httpErrorStatus(exception);
         if (fallbackStatus !== undefined) {

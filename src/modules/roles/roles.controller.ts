@@ -38,10 +38,10 @@ export class RolesController {
 
   @Get()
   @RequirePermissions('settings.roles.view')
-  @ResponseMessage('Data berhasil diambil.')
+  @ResponseMessage('Fetched successfully.')
   @ApiEndpoint({
-    summary: 'Daftar role',
-    description: 'Daftar role terpaginasikan.',
+    summary: 'List roles',
+    description: 'Paginated list of roles.',
     paginated: RoleSchema,
   })
   list(@Query() query: DataTableQueryDto) {
@@ -51,8 +51,8 @@ export class RolesController {
   @Get(':id')
   @RequirePermissions('settings.roles.view')
   @ApiEndpoint({
-    summary: 'Detail role',
-    description: 'Detail role beserta permission.',
+    summary: 'Get role detail',
+    description: 'Role details including assigned permissions.',
     response: RoleDetailSchema,
     errors: [404],
   })
@@ -63,8 +63,8 @@ export class RolesController {
   @Post()
   @RequirePermissions('settings.roles.create')
   @ApiEndpoint({
-    summary: 'Buat role baru',
-    description: 'Role dibuat.',
+    summary: 'Create role',
+    description: 'Role created.',
     status: 201,
     response: RoleSchema,
     errors: [409],
@@ -79,8 +79,8 @@ export class RolesController {
   @Patch(':id')
   @RequirePermissions('settings.roles.update')
   @ApiEndpoint({
-    summary: 'Perbarui role',
-    description: 'Role diperbarui.',
+    summary: 'Update role',
+    description: 'Role updated.',
     response: RoleSchema,
     errors: [404, 409],
   })
@@ -96,8 +96,8 @@ export class RolesController {
   @HttpCode(HttpStatus.NO_CONTENT)
   @RequirePermissions('settings.roles.delete')
   @ApiEndpoint({
-    summary: 'Hapus role',
-    description: 'Role dihapus permanen.',
+    summary: 'Delete role',
+    description: 'Permanently deletes the role.',
     status: 204,
     errors: [404, 409],
   })
@@ -111,11 +111,11 @@ export class RolesController {
   @Post('bulk-delete')
   @HttpCode(HttpStatus.OK)
   @RequirePermissions('settings.roles.delete')
-  @ResponseMessage('Role berhasil dihapus.')
+  @ResponseMessage('Roles deleted successfully.')
   @ApiEndpoint({
-    summary: 'Hapus banyak role',
+    summary: 'Bulk delete roles',
     description:
-      'Role dihapus permanen; data.deleted berisi jumlah yang benar-benar dihapus.',
+      'Permanently deletes roles; data.deleted contains the number of rows deleted.',
     response: BulkDeleteResultSchema,
     errors: [409],
   })

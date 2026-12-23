@@ -22,7 +22,7 @@ export const RolePermissionSummarySchema = z
   .meta({ id: 'RolePermissionSummary' });
 
 export const RolePermissionDetailSchema = RolePermissionSummarySchema.extend({
-  description: z.string().nullable().meta({ example: 'Administrator operasional' }),
+  description: z.string().nullable().meta({ example: 'Operations administrator' }),
   created_at: isoDatetime().meta({ example: '2026-01-01T00:00:00.000Z' }),
   updated_at: isoDatetime().nullable().meta({ example: null }),
 }).meta({ id: 'RolePermissionDetail' });
