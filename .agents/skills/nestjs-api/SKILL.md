@@ -4,7 +4,7 @@ description: Implement and maintain the NestJS 12 + Drizzle + PostgreSQL API for
 license: MIT
 metadata:
   repository: starter/nestjs-starter
-  package-manager: pnpm
+  package-manager: npm
   framework: nestjs
   language: typescript
   database: postgresql
@@ -32,7 +32,7 @@ For each resource (products first, then users/roles/permissions/menus/access):
 4. **Service**: Drizzle queries inside services, transactions, audit, conflict handling.
 5. **Controller**: route, guard, `@ApiEndpoint` with Zod response/paginated schema, response message.
 6. **Tests**: unit + integration + E2E for the slice.
-7. **OpenAPI**: export (`pnpm openapi:export`) and verify operation IDs/schemas (`pnpm openapi:lint`, `pnpm contract:test`).
+7. **OpenAPI**: export (`npm run openapi:export`) and verify operation IDs/schemas (`npm run openapi:lint`, `npm run contract:test`).
 8. **Docs**: update README only if behavior changed.
 
 ## File map
@@ -76,7 +76,7 @@ src/
 - `GET /auth/me`: user + permissions + menus.
 - `PATCH /auth/profile`: allowed fields only.
 - `PUT /auth/password`: current password, revoke other sessions.
-- Cookies: `access_token` (HttpOnly, `/`), `refresh_token` (HttpOnly, `/api/v1/auth`), `csrf_token` (readable).
+- Cookies: `access_token` (HttpOnly, `/`), `refresh_token` (HttpOnly, `/api/auth`), `csrf_token` (readable).
 - Every mutation: `X-Requested-With` + `X-CSRF-Token`.
 
 ## RBAC checklist
@@ -121,10 +121,10 @@ src/
 ## Verification
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
 For a new endpoint, also verify:

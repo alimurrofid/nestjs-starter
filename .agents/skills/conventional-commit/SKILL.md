@@ -56,7 +56,7 @@ Use the pattern:
 - `feat`: New feature or module (e.g. `feat(ui): add progress and combobox components`).
 - `fix`: Bug fix (e.g. `fix(auth): resolve redirect loop on expired session`).
 - `refactor`: Code restructuring without changing functionality (e.g. `refactor(controllers): simplify query builder`).
-- `chore`: Maintenance tasks, tooling config, or dependencies (e.g. `chore(deps): update pnpm packages`).
+- `chore`: Maintenance tasks, tooling config, or dependencies (e.g. `chore(deps): update npm packages`).
 - `docs`: Documentation updates or additions (e.g. `docs: update agentic workflow recipes`).
 - `test`: Unit/feature test additions or fixes (e.g. `test(auth): add pest test for invalid login`).
 - `style`: Whitespace, formatting, or semicolon adjustments without logic changes.
@@ -105,10 +105,10 @@ Example: `feat(products): add bulk delete endpoint`, `fix(menus): prevent parent
 
 ## 4. Notes for This Repository
 
-- Use **pnpm** only; never commit `package-lock.json` or `yarn.lock`.
+- Use **npm** only; never commit `pnpm-lock.yaml` or `yarn.lock`.
 - Never stage `.env`, secrets, generated credentials, `dist`, coverage, or `storage/logs`.
 - `contract/openapi.json` changes belong in their own commit (`chore(api)` or `feat(api)`).
 - Migrations are forward-only; schema + migration + seed changes go together in one commit.
 - Audit logs are file-based in `storage/logs`; never commit them.
-- Run `pnpm lint && pnpm typecheck && pnpm test` before proposing commits for non-trivial changes.
+- Run `npm run lint && npm run typecheck && npm test` before proposing commits for non-trivial changes.
 - The system-level git trailer (`Generated with Devin` / `Co-Authored-By`) is only added when the user explicitly asks for it — default to clean Conventional Commits per this skill.

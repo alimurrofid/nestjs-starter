@@ -2,11 +2,16 @@
 
 ## Project context
 
-This repository is the **NestJS API** for a two-repo starter. The frontend is `../shadcn-vue-starter`.
+This repository is the **NestJS API** backend starter. It is frontend-agnostic and supports:
+
+- `../shadcn-react-starter` (React)
+- `../shadcn-vue-starter` (Vue)
+- `../shadcn-angular-starter` (Angular)
 
 - `contract/openapi.json` is the machine-readable contract.
 
 Do not change API behavior without updating `contract/openapi.json`.
+Do not assume a single frontend framework in code, configuration, comments, or documentation.
 
 ## Read before coding
 
@@ -16,7 +21,8 @@ Do not change API behavior without updating `contract/openapi.json`.
 
 ## Non-negotiable rules
 
-- Use **pnpm** only. Do not add `package-lock.json`, `yarn.lock`, or run npm/yarn.
+- Use **npm** (v12+) only. Do not add `pnpm-lock.yaml`, `yarn.lock`, or run pnpm/yarn.
+- Keep all code, comments, error messages, documentation, and configuration in **English**.
 - The project is **ESM**. Relative imports end in `.js`; `__dirname` does not exist. Use `import.meta.dirname`.
 - Tests use **Vitest** (`vi.fn()`), not Jest.
 - Do not commit `.env`, tokens, passwords, or generated secrets.
@@ -29,8 +35,8 @@ Do not change API behavior without updating `contract/openapi.json`.
 
 ## Stack and runtime
 
-- NestJS 12, Node.js 22+, TypeScript 6, `NodeNext`.
-- PostgreSQL 16.
+- NestJS 12, Node.js 26+, npm 12+, TypeScript 6, `NodeNext`.
+- PostgreSQL 19.
 - Drizzle ORM + Drizzle Kit.
 - `nestjs-zod` + Zod 4 for DTOs, response schemas, env, and filter JSON.
 - `@nestjs/swagger` for OpenAPI 3.1.
@@ -68,37 +74,37 @@ psql "postgresql://postgres:postgres@localhost:5432/nestjs_starter" -c "select 1
 ## Commands
 
 ```bash
-pnpm install
-pnpm start:dev
-pnpm start:prod
-pnpm build
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm test:watch
-pnpm test:cov
-pnpm test:e2e
-pnpm format
+npm install
+npm run start:dev
+npm run start:prod
+npm run build
+npm run typecheck
+npm run lint
+npm test
+npm run test:watch
+npm run test:cov
+npm run test:e2e
+npm run format
 ```
 
 Database and contract scripts:
 
 ```bash
-pnpm db:generate
-pnpm db:migrate
-pnpm db:migrate:fresh
-pnpm db:migrate:fresh:seed
-pnpm db:seed
-pnpm openapi:export
+npm run db:generate
+npm run db:migrate
+npm run db:migrate:fresh
+npm run db:migrate:fresh:seed
+npm run db:seed
+npm run openapi:export
 ```
 
 Run at minimum before finishing a non-trivial change:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
 ## Architecture rules
@@ -134,7 +140,7 @@ Do not put business logic in controllers, interceptors, or guards.
 
 ## API and contract rules
 
-- Base path: `/api/v1`.
+- Base path: `/api` (no API versioning).
 - JSON field names: `snake_case`.
 - Success envelope:
 
@@ -223,7 +229,7 @@ Schema, migration, seed, OpenAPI, and contract changes that belong to one behavi
 - Adding soft delete back in.
 - Adding endpoints without contract and tests.
 - Committing `.env` or secrets.
-- Using `npm`/`yarn` lockfiles.
+- Using `pnpm`/`yarn` lockfiles.
 
 ## Skill
 
@@ -237,6 +243,6 @@ A task is done when:
 
 - Behavior matches `contract/openapi.json`.
 - Tests cover the change.
-- `pnpm lint`, `pnpm typecheck`, `pnpm test`, and `pnpm build` pass.
+- `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass.
 - OpenAPI is updated if the API changed.
 - No secret or generated local file is staged.

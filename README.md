@@ -1,7 +1,7 @@
 <div align="center">
   <img src="https://nestjs.com/img/logo-small.svg" alt="NestJS Starter Logo" width="112" />
   <h1>NestJS Starter</h1>
-  <p><i>Modular-monolith backend API starter built with NestJS 12, TypeScript, Drizzle ORM, PostgreSQL, and OpenAPI — designed to pair with shadcn-vue-starter.</i></p>
+  <p><i>Modular-monolith backend API starter built with NestJS 12, TypeScript, Drizzle ORM, PostgreSQL 19, and OpenAPI — designed to pair with React, Vue, and Angular shadcn starters.</i></p>
 
   <!-- Badges -->
   <p>
@@ -20,7 +20,11 @@
 ## Overview
 
 NestJS Starter is a modular-monolith backend API foundation built with NestJS 12 (ESM), TypeScript, Drizzle ORM, and PostgreSQL.
-It provides cookie-based authentication with CSRF protection, server-enforced RBAC, dynamic menu trees, file-based audit logging, and an OpenAPI 3.1 contract exported for the [shadcn-vue-starter](https://github.com/alimurrofid/shadcn-vue-starter) frontend.
+It provides cookie-based authentication with CSRF protection, server-enforced RBAC, dynamic menu trees, file-based audit logging, and an OpenAPI 3.1 contract exported for:
+
+- [shadcn-react-starter](https://github.com/alimurrofid/shadcn-react-starter)
+- [shadcn-vue-starter](https://github.com/alimurrofid/shadcn-vue-starter)
+- [shadcn-angular-starter](https://github.com/alimurrofid/shadcn-angular-starter)
 
 ## What's included
 
@@ -38,20 +42,20 @@ It provides cookie-based authentication with CSRF protection, server-enforced RB
 | Area            | Technology                                        |
 | --------------- | ------------------------------------------------- |
 | Framework       | NestJS 12 (ESM), TypeScript 6 (`NodeNext`)        |
-| Database        | PostgreSQL 16, Drizzle ORM, Drizzle Kit           |
+| Database        | PostgreSQL 19, Drizzle ORM, Drizzle Kit           |
 | Auth & Security | JWT, Argon2id, Helmet, Throttler, CSRF            |
 | Validation      | Zod 4, `nestjs-zod`                               |
 | API Docs        | `@nestjs/swagger` + `nestjs-zod` (OpenAPI 3.1)    |
 | Testing         | Vitest 5, Supertest, Testcontainers, Schemathesis |
-| Tooling         | Oxlint, Prettier, pnpm 12                         |
+| Tooling         | Oxlint, Prettier, Node.js 26, npm 12              |
 
 ## Getting started
 
 ### Prerequisites
 
-- Node.js `>= 22`
-- pnpm `>= 12`
-- PostgreSQL `16` or `17`
+- Node.js `>= 26`
+- npm `>= 12`
+- PostgreSQL `19`
 - Docker (optional, for `docker compose` and Testcontainers integration tests)
 
 ### Database setup
@@ -76,35 +80,37 @@ psql "postgresql://postgres:postgres@localhost:5432/nestjs_starter" -c "select c
 git clone https://github.com/alimurrofid/nestjs-starter.git
 cd nestjs-starter
 
-pnpm install
+npm install
 cp .env.example .env
 
-pnpm db:migrate
-pnpm db:seed
-pnpm start:dev
+npm run db:migrate
+npm run db:seed
+npm run start:dev
 ```
 
-- API base URL: `http://localhost:3000/api/v1`
+- API base URL: `http://localhost:3000/api`
 - Swagger UI: `http://localhost:3000/api/docs`
 
-> Seeded users use `password` as their initial password. Change it after the first login.
+> `.npmrc` sets `legacy-peer-deps=true` because `nestjs-zod@5.6.0` has not yet widened its peer dependency range for NestJS 12 (runtime compatibility is verified). Native build scripts are scoped via npm 12 `allowScripts` (`argon2`, `esbuild`, `@swc/core`).
+>
+> Seeded users use `password` as their initial password. Change it after the first sign-in.
 
 ### Configuration
 
 Update `.env` as needed:
 
-| Variable                   | Default (local)                                                | Description                                  |
-| -------------------------- | -------------------------------------------------------------- | -------------------------------------------- |
-| `NODE_ENV`                 | `development`                                                  | Application environment                      |
-| `PORT`                     | `3000`                                                         | HTTP server port                             |
-| `CORS_ORIGINS`             | `http://localhost:5173`                                        | Comma-separated CORS allowlist               |
-| `DATABASE_URL`             | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                 |
-| `DATABASE_SSL`             | `false`                                                        | Wajib `true` di production                    |
-| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true`                                                | Verifikasi sertifikat TLS database           |
-| `DATABASE_POOL_MAX`        | `10`                                                           | Maksimum koneksi pool                        |
-| `DATABASE_CONNECTION_TIMEOUT_MS` | `5000`                                                   | Timeout membuka koneksi                      |
-| `DATABASE_QUERY_TIMEOUT_MS` | `15000`                                                       | Timeout query di sisi client                 |
-| `DATABASE_STATEMENT_TIMEOUT_MS` | `15000`                                                   | Timeout statement di PostgreSQL              |
+| Variable                           | Default (local)                                                | Description                                                |
+| ---------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| `NODE_ENV`                         | `development`                                                  | Application environment                                    |
+| `PORT`                             | `3000`                                                         | HTTP server port                                           |
+| `CORS_ORIGINS`                     | `http://localhost:5173`                                        | Comma-separated CORS allowlist (e.g. `5173` React/Vue, `4200` Angular) |
+| `DATABASE_URL`                     | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                               |
+| `DATABASE_SSL`                     | `false`                                                        | Required `true` in production                              |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true`                                                         | Verify database TLS certificate                            |
+| `DATABASE_POOL_MAX`                | `10`                                                           | Maximum pool connections                                   |
+| `DATABASE_CONNECTION_TIMEOUT_MS`   | `5000`                                                         | Connection acquisition timeout (ms)                        |
+| `DATABASE_QUERY_TIMEOUT_MS`        | `15000`                                                        | Client-side query timeout (ms)                             |
+| `DATABASE_STATEMENT_TIMEOUT_MS`    | `15000`                                                        | PostgreSQL statement timeout (ms)                          |
 | `JWT_ACCESS_SECRET`        | —                                                              | Minimum 32 bytes; generate randomly          |
 | `CSRF_SECRET`              | —                                                              | Minimum 32 bytes; generate randomly          |
 | `ACCESS_TOKEN_TTL`         | `15m`                                                          | Access token lifetime                        |
@@ -118,7 +124,7 @@ Update `.env` as needed:
 Generate random secrets:
 
 ```bash
-node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+openssl rand -hex 32
 ```
 
 Production validation rejects placeholder secrets, local database hosts/default
@@ -137,41 +143,41 @@ deployment needs a shared throttler/cache and an external scheduler.
 
 ### App & testing scripts
 
-| Command                 | Description                                       |
-| ----------------------- | ------------------------------------------------- |
-| `pnpm start:dev`        | Start in watch mode                               |
-| `pnpm start`            | Start without watch                               |
-| `pnpm start:prod`       | Run production build (`dist/main`)                |
-| `pnpm build`            | Build application to `dist/`                      |
-| `pnpm typecheck`        | Run TypeScript type check                         |
-| `pnpm lint`             | Run Oxlint                                        |
-| `pnpm format`           | Format `src/` and `test/` with Prettier           |
-| `pnpm test`             | Run unit tests (Vitest)                           |
-| `pnpm test:watch`       | Run unit tests in watch mode                      |
-| `pnpm test:cov`         | Run tests with coverage                           |
-| `pnpm test:e2e`         | Run Supertest E2E tests                           |
-| `pnpm test:integration` | Run PostgreSQL integration tests (Testcontainers) |
+| Command                        | Description                                       |
+| ------------------------------ | ------------------------------------------------- |
+| `npm run start:dev`            | Start in watch mode                               |
+| `npm start`                    | Start without watch                               |
+| `npm run start:prod`           | Run production build (`dist/main`)                |
+| `npm run build`                | Build application to `dist/`                      |
+| `npm run typecheck`            | Run TypeScript type check                         |
+| `npm run lint`                 | Run Oxlint                                        |
+| `npm run format`               | Format `src/` and `test/` with Prettier           |
+| `npm test`                     | Run unit tests (Vitest)                           |
+| `npm run test:watch`           | Run unit tests in watch mode                      |
+| `npm run test:cov`             | Run tests with coverage                           |
+| `npm run test:e2e`             | Run Supertest E2E tests                           |
+| `npm run test:integration`     | Run PostgreSQL integration tests (Testcontainers) |
 
 To run integration tests without Docker, point `TEST_DATABASE_URL` to an empty PostgreSQL database:
 
 ```bash
-TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_integration pnpm test:integration
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_integration npm run test:integration
 ```
 
 ### Database & contract scripts
 
-| Command                      | Description                                                   |
-| ---------------------------- | ------------------------------------------------------------- |
-| `pnpm db:generate`           | Generate Drizzle migration from schema changes                |
-| `pnpm db:migrate`            | Run pending migrations                                        |
-| `pnpm db:migrate:fresh`      | Destructive: drop `public` + `drizzle` schemas and re-migrate |
-| `pnpm db:migrate:fresh:seed` | Destructive: fresh migrate followed by seed                   |
-| `pnpm db:migrate:prod`       | Run migrations from compiled `dist/scripts/migrate.js`        |
-| `pnpm db:seed`               | Seed permissions, roles, users, menus, and products           |
-| `pnpm openapi:export`        | Build and export `contract/openapi.json`                      |
-| `pnpm openapi:lint`          | Validate OpenAPI 3.1 artifact                                 |
-| `pnpm contract:test`         | Run static contract tests against `openapi.json`              |
-| `pnpm contract:schemathesis` | Run Schemathesis against live API (requires Docker)           |
+| Command                             | Description                                                   |
+| ----------------------------------- | ------------------------------------------------------------- |
+| `npm run db:generate`               | Generate Drizzle migration from schema changes                |
+| `npm run db:migrate`                | Run pending migrations                                        |
+| `npm run db:migrate:fresh`          | Destructive: drop `public` + `drizzle` schemas and re-migrate |
+| `npm run db:migrate:fresh:seed`     | Destructive: fresh migrate followed by seed                   |
+| `npm run db:migrate:prod`           | Run migrations from compiled `dist/scripts/migrate.js`        |
+| `npm run db:seed`                   | Seed permissions, roles, users, menus, and products           |
+| `npm run openapi:export`            | Build and export `contract/openapi.json`                      |
+| `npm run openapi:lint`              | Validate OpenAPI 3.1 artifact                                 |
+| `npm run contract:test`             | Run static contract tests against `openapi.json`              |
+| `npm run contract:schemathesis`     | Run Schemathesis against live API (requires Docker)           |
 
 ### Docker
 
@@ -179,7 +185,7 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_i
 docker compose up --build
 ```
 
-Compose starts PostgreSQL 16, runs the `migrate` service (`dist/scripts/migrate.js`), and serves the API on port `3000`. Ensure `JWT_ACCESS_SECRET` and `CSRF_SECRET` are set in `.env`.
+Compose starts PostgreSQL 19 (mounting `/var/lib/postgresql`), runs the `migrate` service (`dist/scripts/migrate.js`), and serves the API on port `3000`. Ensure `JWT_ACCESS_SECRET` and `CSRF_SECRET` are set in `.env`.
 
 The demo seeder is opt-in and never runs automatically:
 
@@ -194,10 +200,10 @@ mounted at `./storage/logs` so they survive container recreation.
 Before submitting changes, run:
 
 ```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
+npm run lint
+npm run typecheck
+npm test
+npm run build
 ```
 
 ## Project structure
@@ -224,16 +230,20 @@ src/
 
 ## API contract
 
-The backend owns `contract/openapi.json` and pairs with [shadcn-vue-starter](https://github.com/alimurrofid/shadcn-vue-starter).
+The backend owns `contract/openapi.json` and is framework-agnostic on the client side. It supports:
+
+- [shadcn-react-starter](https://github.com/alimurrofid/shadcn-react-starter) (React)
+- [shadcn-vue-starter](https://github.com/alimurrofid/shadcn-vue-starter) (Vue)
+- [shadcn-angular-starter](https://github.com/alimurrofid/shadcn-angular-starter) (Angular)
 
 When endpoints or DTOs change:
 
 ```bash
-pnpm openapi:export
-pnpm contract:test
+npm run openapi:export
+npm run contract:test
 ```
 
-Then copy `contract/openapi.json` to the frontend repository and run `pnpm api:generate` there. Do not edit `contract/openapi.json` manually.
+Then copy `contract/openapi.json` to each consuming frontend repository (`../shadcn-react-starter`, `../shadcn-vue-starter`, or `../shadcn-angular-starter`) and regenerate its typed API client (for example `npm run api:generate`). Do not edit `contract/openapi.json` manually.
 
 ## Audit log
 
@@ -243,7 +253,7 @@ Important mutations are written as JSON Lines to `storage/logs/audit-YYYY-MM-DD.
 
 - **`ECONNREFUSED 127.0.0.1:5432`** — PostgreSQL is not running; start the PostgreSQL service and check `DATABASE_URL`.
 - **`password authentication failed for user "postgres"`** — Verify the database password in `.env`.
-- **CORS errors in frontend** — Add the frontend origin (e.g. `http://localhost:5173`) to `CORS_ORIGINS` and restart the server.
+- **CORS errors in frontend** — Add the frontend origin (e.g. `http://localhost:5173` for React/Vue or `http://localhost:4200` for Angular) to `CORS_ORIGINS` and restart the server.
 - **Cookies not sent** — Ensure the frontend uses `credentials: 'include'`. For cross-site setups, set `COOKIE_SAME_SITE=none` and `COOKIE_SECURE=true` over HTTPS.
 
 ## License
