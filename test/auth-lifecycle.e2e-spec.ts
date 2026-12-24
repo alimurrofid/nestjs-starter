@@ -7,6 +7,7 @@ import { AppModule } from './../src/app.module.js';
 import { configureApp } from './../src/app-setup.js';
 import { DatabaseService } from './../src/database/database.service.js';
 import { users } from './../src/database/schema/index.js';
+import { PasswordService } from './../src/modules/auth/password.service.js';
 
 const RUN = Date.now().toString(36);
 const ADMIN_PASSWORD = 'password';
@@ -205,15 +206,26 @@ describe('Auth lifecycle (e2e)', () => {
 
   it('returns generic 401 while an account is temporarily locked', async () => {
     const db = app.get(DatabaseService).db;
-    await db
-      .update(users)
-      .set({
-        lockedUntil: new Date(Date.now() + 60_000),
-        failedLoginAttempts: 0,
+    const username = `locked-${RUN}`;
+    const [lockedUser] = await db
+      .insert(users)
+      .values({
+        name: `Locked User ${RUN}`,
+        username,
+        passwordHash: await app.get(PasswordService).hash(ADMIN_PASSWORD),
+        passwordChangedAt: new Date(),
       })
-      .where(eq(users.username, 'user'));
+      .returning({ id: users.id });
 
     try {
+      await db
+        .update(users)
+        .set({
+          lockedUntil: new Date(Date.now() + 60_000),
+          failedLoginAttempts: 0,
+        })
+        .where(eq(users.id, lockedUser.id));
+
       const csrfRes = await request(server).get('/api/auth/csrf').expect(200);
       const csrfCookie = cookiePair(csrfRes, 'csrf_token');
       const csrfToken = csrfRes.body.data.token as string;
@@ -223,17 +235,14 @@ describe('Auth lifecycle (e2e)', () => {
         .set('Cookie', csrfCookie!)
         .set('X-Requested-With', 'XMLHttpRequest')
         .set('X-CSRF-Token', csrfToken)
-        .send({ username: 'user', password: ADMIN_PASSWORD });
+        .send({ username, password: ADMIN_PASSWORD });
 
       expect(response.status).toBe(401);
       expect(response.body.code).toBe('UNAUTHENTICATED');
       expect(response.body.message).toBe('Invalid username or password.');
       expect(response.headers['retry-after']).toBeUndefined();
     } finally {
-      await db
-        .update(users)
-        .set({ lockedUntil: null, failedLoginAttempts: 0 })
-        .where(eq(users.username, 'user'));
+      await db.delete(users).where(eq(users.id, lockedUser.id));
     }
   });
 

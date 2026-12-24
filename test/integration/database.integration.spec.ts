@@ -238,6 +238,96 @@ describe('PostgreSQL integration', () => {
     expect(familySession?.revokedAt).not.toBeNull();
   });
 
+  it('revokes the rotated session family referenced by a logout cookie', async () => {
+    const userId = await insertUser(`LogoutUser-${Date.now()}`);
+    const created = await sessions.createSession(userId, false);
+    const rotated = await sessions.rotateSession(created.refreshToken);
+
+    const revoked = await sessions.revokeSessionsForLogout({
+      refreshToken: created.refreshToken,
+    });
+
+    expect(revoked.sessionIds).toContain(rotated.next.sessionId);
+    await expect(
+      sessions.findById(rotated.next.sessionId),
+    ).resolves.toMatchObject({
+      revokedAt: expect.any(Date),
+    });
+  });
+
+  it('revokes every session in the family when logout races with refresh', async () => {
+    const userId = await insertUser(`RaceLogoutUser-${Date.now()}`);
+    const created = await sessions.createSession(userId, false);
+
+    await Promise.allSettled([
+      sessions.rotateSession(created.refreshToken),
+      sessions.revokeSessionsForLogout({ sessionId: created.sessionId }),
+    ]);
+
+    const rows = await db.execute<{ revoked_at: Date | string | null }>(sql`
+      select revoked_at
+      from m_user_sessions
+      where family_id = (
+        select family_id from m_user_sessions
+        where m_user_sessions_id = ${created.sessionId}
+      )
+    `);
+    expect(rows.rows.length).toBeGreaterThan(0);
+    expect(rows.rows.every((row) => row.revoked_at !== null)).toBe(true);
+  });
+
+  it('preserves unchanged inactive role assignments when updating a user', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const actorId = await insertUser(`RoleEditor-${suffix}`);
+    const targetId = await insertUser(`RoleTarget-${suffix}`);
+    const roleId = await insertRole(`legacy-role-${suffix}`);
+    await db.execute(sql`
+      update m_roles set is_active = false where m_roles_id = ${roleId}
+    `);
+    await db.execute(sql`
+      insert into r_user_roles (user_id, role_id) values (${targetId}, ${roleId})
+    `);
+
+    const permissionService = {
+      isSuperAdminUser: vi.fn().mockResolvedValue(false),
+      getEffectivePermissions: vi.fn().mockResolvedValue([]),
+      invalidate: vi.fn(),
+    } as unknown as PermissionService;
+    const usersService = new UsersService(
+      fakeDatabase,
+      { record: vi.fn() } as unknown as AuditService,
+      permissionService,
+      {} as PasswordService,
+      sessions,
+    );
+
+    const updated = await usersService.update(
+      targetId,
+      { roles: [roleId] },
+      {
+        id: actorId,
+        username: `editor-${suffix}`,
+        name: 'Editor',
+        sessionId: 's',
+      },
+    );
+    expect(updated.roles.map((role) => role.m_roles_id)).toContain(roleId);
+
+    const freshId = await insertUser(`RoleNewTarget-${suffix}`);
+    await expect(
+      usersService.update(
+        freshId,
+        { roles: [roleId] },
+        {
+          id: actorId,
+          username: `editor-${suffix}`,
+          name: 'Editor',
+          sessionId: 's',
+        },
+      ),
+    ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
+  });
+
   it('deletes expired sessions during cleanup', async () => {
     const userId = await insertUser(`CleanupUser-${Date.now()}`);
     const created = await sessions.createSession(userId, false);
