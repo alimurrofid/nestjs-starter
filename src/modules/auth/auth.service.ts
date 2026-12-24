@@ -277,32 +277,18 @@ export class AuthService {
   ): Promise<void> {
     try {
       const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE];
-      const sessionsToRevoke = new Map<string, number>();
-      if (user) {
-        sessionsToRevoke.set(user.sessionId, user.id);
-      }
+      const revoked = await this.sessions.revokeSessionsForLogout({
+        sessionId: user?.sessionId,
+        refreshToken,
+      });
 
-      let refreshSessionUserId: number | undefined;
-      if (refreshToken) {
-        const session = await this.sessions.findByRefreshToken(refreshToken);
-        if (session) {
-          sessionsToRevoke.set(session.id, session.userId);
-          refreshSessionUserId = session.userId;
-        }
-      }
-
-      for (const sessionId of sessionsToRevoke.keys()) {
-        await this.sessions.revokeSession(sessionId);
-      }
-
-      if (sessionsToRevoke.size > 0) {
-        const sessionIds = [...sessionsToRevoke.keys()];
+      if (revoked.sessionIds.length > 0) {
         await this.audit.record({
-          actorUserId: user?.id ?? refreshSessionUserId ?? null,
+          actorUserId: user?.id ?? revoked.userId,
           action: 'auth.logout',
           entityType: 'user_session',
-          entityId: sessionIds[0] ?? null,
-          after: { session_ids: sessionIds },
+          entityId: revoked.sessionIds[0] ?? null,
+          after: { session_ids: revoked.sessionIds },
           request,
         });
       }

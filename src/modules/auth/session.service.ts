@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
-import { and, eq, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, lt, ne, or } from 'drizzle-orm';
 import type { Request } from 'express';
 import {
   DatabaseService,
@@ -295,6 +295,66 @@ export class SessionService {
       .where(eq(userSessions.id, currentSessionId));
 
     return { ...next, remember: current.remember };
+  }
+
+  /**
+   * Revokes the whole token family for every session referenced by the logout
+   * request. Row locks serialize this against a concurrent refresh rotation so
+   * a freshly rotated session cannot survive logout.
+   */
+  async revokeSessionsForLogout(input: {
+    sessionId?: string;
+    refreshToken?: string;
+  }): Promise<{ userId: number | null; sessionIds: string[] }> {
+    return this.database.db.transaction(async (tx) => {
+      const targets: { familyId: string; userId: number }[] = [];
+
+      if (input.sessionId) {
+        const [session] = await tx
+          .select()
+          .from(userSessions)
+          .where(eq(userSessions.id, input.sessionId))
+          .limit(1)
+          .for('update');
+        if (session) {
+          targets.push({ familyId: session.familyId, userId: session.userId });
+        }
+      }
+
+      if (input.refreshToken) {
+        const hash = this.tokens.hashRefreshToken(input.refreshToken);
+        const [session] = await tx
+          .select()
+          .from(userSessions)
+          .where(eq(userSessions.refreshTokenHash, hash))
+          .limit(1)
+          .for('update');
+        if (session) {
+          targets.push({ familyId: session.familyId, userId: session.userId });
+        }
+      }
+
+      if (targets.length === 0) {
+        return { userId: null, sessionIds: [] };
+      }
+
+      const familyIds = [...new Set(targets.map((target) => target.familyId))];
+      const revoked = await tx
+        .update(userSessions)
+        .set({ revokedAt: new Date() })
+        .where(
+          and(
+            inArray(userSessions.familyId, familyIds),
+            isNull(userSessions.revokedAt),
+          ),
+        )
+        .returning({ id: userSessions.id });
+
+      return {
+        userId: targets[0]?.userId ?? null,
+        sessionIds: revoked.map((row) => row.id),
+      };
+    });
   }
 
   async revokeSession(sessionId: string): Promise<void> {

@@ -59,6 +59,10 @@ function serviceWith(
       refreshToken: 'refresh-1',
       expiresAt: new Date(),
     }),
+    revokeSessionsForLogout: vi.fn().mockResolvedValue({
+      userId: 1,
+      sessionIds: [],
+    }),
   } as unknown as SessionService;
   const tokens = {
     signAccessToken: vi.fn().mockResolvedValue('access-1'),
@@ -66,6 +70,7 @@ function serviceWith(
   const csrf = {
     getOrCreate: vi.fn().mockReturnValue({ token: 'csrf', expires_at: '' }),
     rotate: vi.fn().mockReturnValue({ token: 'csrf-rotated', expires_at: '' }),
+    clearCookie: vi.fn(),
   } as unknown as CsrfService;
   const audit = {
     record: vi.fn().mockResolvedValue(undefined),
@@ -224,5 +229,56 @@ describe('AuthService login', () => {
     expect(result.user.username).toBe('user');
     expect(sessions.createSession).toHaveBeenCalled();
     expect(tokens.signAccessToken).toHaveBeenCalledWith(1, 'session-1');
+  });
+});
+
+describe('AuthService logout', () => {
+  it('revokes the whole token family for access and refresh cookies', async () => {
+    const select = vi.fn();
+    const update = vi.fn();
+    const { service, sessions, audit } = serviceWith(select, update);
+    vi.mocked(sessions.revokeSessionsForLogout).mockResolvedValue({
+      userId: 1,
+      sessionIds: ['session-1', 'session-2'],
+    });
+    const req = request();
+    req.cookies = { refresh_token: 'refresh-1' };
+    const res = response();
+
+    await service.logout(
+      { id: 1, sessionId: 'session-1', username: 'admin', name: 'Admin' },
+      req,
+      res,
+    );
+
+    expect(sessions.revokeSessionsForLogout).toHaveBeenCalledWith({
+      sessionId: 'session-1',
+      refreshToken: 'refresh-1',
+    });
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'auth.logout',
+        entityId: 'session-1',
+        after: { session_ids: ['session-1', 'session-2'] },
+      }),
+    );
+    expect(res.clearCookie).toHaveBeenCalled();
+  });
+
+  it('clears cookies even when family revocation fails', async () => {
+    const { service, sessions } = serviceWith(vi.fn(), vi.fn());
+    vi.mocked(sessions.revokeSessionsForLogout).mockRejectedValue(
+      new Error('database unavailable'),
+    );
+    const res = response();
+
+    await expect(
+      service.logout(
+        { id: 1, sessionId: 'session-1', username: 'admin', name: 'Admin' },
+        request(),
+        res,
+      ),
+    ).rejects.toThrow('database unavailable');
+    expect(res.clearCookie).toHaveBeenCalled();
   });
 });
