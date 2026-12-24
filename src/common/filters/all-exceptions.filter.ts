@@ -46,6 +46,9 @@ function codeForStatus(status: number): ErrorCode {
     case HttpStatus.BAD_REQUEST:
       return 'VALIDATION_ERROR';
     default:
+      if (status >= 400 && status < 500) {
+        return 'VALIDATION_ERROR';
+      }
       return 'INTERNAL_ERROR';
   }
 }
@@ -68,9 +71,32 @@ function httpErrorStatus(error: unknown): number | undefined {
 }
 
 function safeHttpMessage(status: number): string {
-  if (status === HttpStatus.PAYLOAD_TOO_LARGE) return PAYLOAD_TOO_LARGE_MESSAGE;
-  if (status === HttpStatus.BAD_REQUEST) return BAD_REQUEST_MESSAGE;
-  return 'An internal server error occurred.';
+  switch (status) {
+    case HttpStatus.PAYLOAD_TOO_LARGE:
+      return PAYLOAD_TOO_LARGE_MESSAGE;
+    case HttpStatus.BAD_REQUEST:
+      return BAD_REQUEST_MESSAGE;
+    case HttpStatus.UNAUTHORIZED:
+      return 'Unauthenticated.';
+    case HttpStatus.FORBIDDEN:
+      return 'Forbidden.';
+    case HttpStatus.NOT_FOUND:
+      return 'Resource not found.';
+    case HttpStatus.REQUEST_TIMEOUT:
+      return 'Request timed out.';
+    case HttpStatus.CONFLICT:
+      return 'Request conflicted with current state.';
+    case HttpStatus.UNSUPPORTED_MEDIA_TYPE:
+      return 'Unsupported media type.';
+    case HttpStatus.TOO_MANY_REQUESTS:
+      return 'Too many requests. Please try again later.';
+    case HttpStatus.SERVICE_UNAVAILABLE:
+      return 'Service is currently unavailable.';
+    default:
+      return status >= 400 && status < 500
+        ? 'Invalid request.'
+        : 'An internal server error occurred.';
+  }
 }
 
 @Catch()
@@ -135,6 +161,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
         status = HttpStatus.CONFLICT;
         code = 'CONFLICT';
         message = 'Record is still referenced by another resource.';
+      } else if (pgCode === '40P01' || pgCode === '40001') {
+        status = HttpStatus.CONFLICT;
+        code = 'CONFLICT';
+        message =
+          'Request conflicted with a concurrent update. Please try again.';
       } else if (pgCode && PG_VALIDATION_CODES.has(pgCode)) {
         status = HttpStatus.UNPROCESSABLE_ENTITY;
         code = 'VALIDATION_ERROR';

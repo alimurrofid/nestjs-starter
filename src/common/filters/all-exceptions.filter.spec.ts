@@ -42,7 +42,7 @@ function createHost(
 describe('AllExceptionsFilter', () => {
   const filter = new AllExceptionsFilter();
 
-  it('sanitizes control characters from fallback X-Request-ID', () => {
+  it('replaces invalid X-Request-ID values containing CRLF or disallowed chars with a UUID', () => {
     const { host, json } = createHost({
       'x-request-id': 'req-123\r\nX-Injected: bad',
     });
@@ -53,7 +53,48 @@ describe('AllExceptionsFilter', () => {
       expect.objectContaining({
         success: false,
         code: 'NOT_FOUND',
-        request_id: 'req-123X-Injected: bad',
+        request_id: expect.stringMatching(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+        ),
+      }),
+    );
+  });
+
+  it('maps PostgreSQL deadlock and serialization errors 40P01 and 40001 to 409 CONFLICT', () => {
+    for (const code of ['40P01', '40001']) {
+      const { host, status, json } = createHost();
+      filter.catch({ code }, host);
+      expect(status).toHaveBeenCalledWith(HttpStatus.CONFLICT);
+      expect(json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          success: false,
+          code: 'CONFLICT',
+        }),
+      );
+    }
+  });
+
+  it('maps non-HttpException 4xx library errors (e.g. 415, 408) to 4xx instead of INTERNAL_ERROR', () => {
+    const unsupported = createHost();
+    filter.catch(
+      { statusCode: 415, message: 'unsupported charset' },
+      unsupported.host,
+    );
+    expect(unsupported.status).toHaveBeenCalledWith(415);
+    expect(unsupported.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'VALIDATION_ERROR',
+        message: 'Unsupported media type.',
+      }),
+    );
+
+    const timeout = createHost();
+    filter.catch({ status: 408, message: 'request timeout' }, timeout.host);
+    expect(timeout.status).toHaveBeenCalledWith(408);
+    expect(timeout.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        code: 'VALIDATION_ERROR',
+        message: 'Request timed out.',
       }),
     );
   });

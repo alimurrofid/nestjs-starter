@@ -95,8 +95,8 @@ export interface DataTableResult<T> {
 const INT4_MIN = -2_147_483_648;
 const INT4_MAX = 2_147_483_647;
 const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const ISO_DATETIME_RE =
-  /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/;
+const ISO_DATETIME_PARTS_RE =
+  /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))?)?$/;
 
 const STRING_ONLY_OPERATORS = new Set<FilterOperator>([
   'contains',
@@ -183,6 +183,13 @@ const filterObjectSchema = z
           code: 'custom',
           path: ['value'],
           message: `Operator ${value.operator} does not accept a value.`,
+        });
+      }
+      if (value.from !== undefined || value.to !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: [value.from !== undefined ? 'from' : 'to'],
+          message: `Operator ${value.operator} does not accept from/to.`,
         });
       }
       return;
@@ -474,11 +481,59 @@ function parseDateValue(
     throw invalid(`Filter "${id}" requires an ISO date string.`);
   }
   const trimmed = raw.trim();
-  if (!ISO_DATETIME_RE.test(trimmed)) {
+  const match = ISO_DATETIME_PARTS_RE.exec(trimmed);
+  if (!match) {
     throw invalid(`Filter "${id}" has an invalid date format.`);
   }
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const calendarCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31 ||
+    calendarCheck.getUTCFullYear() !== year ||
+    calendarCheck.getUTCMonth() !== month - 1 ||
+    calendarCheck.getUTCDate() !== day
+  ) {
+    throw invalid(`Filter "${id}" has an invalid date.`);
+  }
+
   const isDateOnly = DATE_ONLY_RE.test(trimmed);
-  const parsed = new Date(isDateOnly ? `${trimmed}T00:00:00.000Z` : trimmed);
+  let normalized: string;
+  if (isDateOnly) {
+    normalized = `${trimmed}T00:00:00.000Z`;
+  } else {
+    const hour = Number(match[4]);
+    const minute = Number(match[5]);
+    const second = match[6] === undefined ? 0 : Number(match[6]);
+    if (hour > 23 || minute > 59 || second > 59) {
+      throw invalid(`Filter "${id}" has an invalid date.`);
+    }
+    const timezone = match[8];
+    const offsetSign = match[9];
+    const offsetHours = match[10];
+    const offsetMinutes = match[11];
+    if (offsetHours !== undefined && offsetMinutes !== undefined) {
+      if (Number(offsetHours) > 23 || Number(offsetMinutes) > 59) {
+        throw invalid(`Filter "${id}" has an invalid date.`);
+      }
+    }
+    const timeBase = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}${match[6] !== undefined ? `:${match[6]}` : ''}${match[7] !== undefined ? `.${match[7]}` : ''}`;
+    if (!timezone) {
+      // Treat naive datetimes explicitly as UTC rather than host local time.
+      normalized = `${timeBase}Z`;
+    } else if (offsetSign && offsetHours && offsetMinutes) {
+      normalized = `${timeBase}${offsetSign}${offsetHours}:${offsetMinutes}`;
+    } else {
+      normalized = `${timeBase}Z`;
+    }
+  }
+
+  const parsed = new Date(normalized);
   if (Number.isNaN(parsed.getTime())) {
     throw invalid(`Filter "${id}" has an invalid date.`);
   }
@@ -526,10 +581,17 @@ function validateAndCoerceFilter(
       );
     }
     if (operator === 'between') {
+      const from = coerceNumber(filter.from ?? null, type, id);
+      const to = coerceNumber(filter.to ?? null, type, id);
+      if (from > to) {
+        throw invalid(
+          `Filter "${id}" requires from to be less than or equal to to.`,
+        );
+      }
       return {
         ...filter,
-        from: coerceNumber(filter.from ?? null, type, id),
-        to: coerceNumber(filter.to ?? null, type, id),
+        from,
+        to,
       };
     }
     if (operator === 'in' || operator === 'notIn') {
@@ -555,8 +617,13 @@ function validateAndCoerceFilter(
       );
     }
     if (operator === 'between') {
-      parseDateValue(filter.from ?? null, id);
-      parseDateValue(filter.to ?? null, id);
+      const start = parseDateValue(filter.from ?? null, id);
+      const end = parseDateValue(filter.to ?? null, id);
+      if (start.date.getTime() > end.date.getTime()) {
+        throw invalid(
+          `Filter "${id}" requires from to be less than or equal to to.`,
+        );
+      }
       return filter;
     }
     if (operator === 'in' || operator === 'notIn') {
@@ -668,26 +735,51 @@ function buildDateCondition(
   // in / notIn
   const list = Array.isArray(value) ? value : [];
   const hasNull = list.some((item) => item === null);
-  const nonNulls = list
+  const parsedItems = list
     .filter((item): item is string | number | boolean => item !== null)
-    .map((item) => parseDateValue(item, id).date.toISOString());
+    .map((item) => parseDateValue(item, id));
+  const exactTimestamps = parsedItems
+    .filter((item) => !item.isDateOnly)
+    .map((item) => item.date.toISOString());
+  const dateOnlyRanges = parsedItems.filter((item) => item.isDateOnly);
 
   if (operator === 'in') {
-    if (nonNulls.length === 0) return sql`${column} is null`;
-    const joined = sql.join(
-      nonNulls.map((iso) => sql`${iso}::timestamptz`),
-      sql`, `,
-    );
-    const inClause = sql`${column} in (${joined})`;
-    return hasNull ? or(sql`${column} is null`, inClause)! : inClause;
+    const branches: SQL[] = [];
+    if (hasNull) {
+      branches.push(sql`${column} is null`);
+    }
+    if (exactTimestamps.length > 0) {
+      const joined = sql.join(
+        exactTimestamps.map((iso) => sql`${iso}::timestamptz`),
+        sql`, `,
+      );
+      branches.push(sql`${column} in (${joined})`);
+    }
+    for (const range of dateOnlyRanges) {
+      branches.push(
+        sql`(${column} >= ${range.date.toISOString()}::timestamptz and ${column} < ${range.nextDay.toISOString()}::timestamptz)`,
+      );
+    }
+    if (branches.length === 0) return sql`${column} is null`;
+    return branches.length === 1 ? branches[0]! : or(...branches)!;
   }
 
-  if (nonNulls.length === 0) return sql`${column} is not null`;
-  const joined = sql.join(
-    nonNulls.map((iso) => sql`${iso}::timestamptz`),
-    sql`, `,
-  );
-  const notInClause = sql`${column} not in (${joined})`;
+  const exclusions: SQL[] = [];
+  if (exactTimestamps.length > 0) {
+    const joined = sql.join(
+      exactTimestamps.map((iso) => sql`${iso}::timestamptz`),
+      sql`, `,
+    );
+    exclusions.push(sql`${column} not in (${joined})`);
+  }
+  for (const range of dateOnlyRanges) {
+    exclusions.push(
+      sql`(${column} < ${range.date.toISOString()}::timestamptz or ${column} >= ${range.nextDay.toISOString()}::timestamptz)`,
+    );
+  }
+  if (exclusions.length === 0) return sql`${column} is not null`;
+  const notInClause =
+    exclusions.length === 1 ? exclusions[0]! : and(...exclusions)!;
   if (hasNull) {
     return and(sql`${column} is not null`, notInClause)!;
   }

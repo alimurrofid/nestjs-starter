@@ -832,4 +832,94 @@ describe('DataTable regressions and typed filters', () => {
       compileFilter('name', { operator: 'equals', value: ['bad'] }),
     );
   });
+
+  it('rejects calendar date rollovers, invalid time/offset bounds, and treats naive datetimes as UTC', () => {
+    for (const invalidDate of [
+      '2026-02-31',
+      '2025-02-29',
+      '2026-04-31T10:00:00Z',
+      '2026-01-15T25:00:00Z',
+      '2026-01-15T10:60:00Z',
+      '2026-01-15T10:00:00+25:00',
+    ]) {
+      expectValidationError(() =>
+        compileFilter('created_at', { operator: 'equals', value: invalidDate }),
+      );
+    }
+
+    // Leap day is valid
+    expect(
+      compileFilter('created_at', { operator: 'equals', value: '2024-02-29' })
+        .params,
+    ).toEqual(['2024-02-29T00:00:00.000Z', '2024-03-01T00:00:00.000Z']);
+
+    // Naive datetime must always be interpreted as UTC
+    expect(
+      compileFilter('created_at', {
+        operator: 'equals',
+        value: '2026-01-15T10:30:00',
+      }).params,
+    ).toEqual(['2026-01-15T10:30:00.000Z']);
+
+    expect(
+      compileFilter('created_at', {
+        operator: 'equals',
+        value: '2026-01-15 10:30',
+      }).params,
+    ).toEqual(['2026-01-15T10:30:00.000Z']);
+  });
+
+  it('builds [start, nextDay) ranges for date-only in/notIn filters and validates between/blank bounds', () => {
+    const inDates = compileFilter('last_login_at', {
+      operator: 'in',
+      value: ['2026-01-15', '2026-01-20T12:00:00Z', null],
+    });
+    expect(inDates.sql).toContain('is null');
+    expect(inDates.sql).toContain(' in (');
+    expect(inDates.sql).toContain('>=');
+    expect(inDates.sql).toContain('<');
+    expect(inDates.params).toEqual([
+      '2026-01-20T12:00:00.000Z',
+      '2026-01-15T00:00:00.000Z',
+      '2026-01-16T00:00:00.000Z',
+    ]);
+
+    const notInDates = compileFilter('created_at', {
+      operator: 'notIn',
+      value: ['2026-01-15'],
+    });
+    expect(notInDates.sql).toContain('<');
+    expect(notInDates.sql).toContain('>=');
+    expect(notInDates.params).toEqual([
+      '2026-01-15T00:00:00.000Z',
+      '2026-01-16T00:00:00.000Z',
+    ]);
+
+    const notInNullableWithNull = compileFilter('last_login_at', {
+      operator: 'notIn',
+      value: ['2026-01-15', null],
+    });
+    expect(notInNullableWithNull.sql).toContain('is not null');
+    expect(notInNullableWithNull.params).toEqual([
+      '2026-01-15T00:00:00.000Z',
+      '2026-01-16T00:00:00.000Z',
+    ]);
+
+    expectValidationError(() =>
+      compileFilter('created_at', {
+        operator: 'between',
+        from: '2026-01-10',
+        to: '2026-01-05',
+      }),
+    );
+    expectValidationError(() =>
+      compileFilter('stock', { operator: 'between', from: 10, to: 5 }),
+    );
+    expectValidationError(() =>
+      compileFilter('name', { operator: 'blank', from: 'a' }),
+    );
+    expectValidationError(() =>
+      compileFilter('name', { operator: 'notBlank', to: 'z' }),
+    );
+  });
 });
