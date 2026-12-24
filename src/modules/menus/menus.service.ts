@@ -33,8 +33,9 @@ export class MenusService {
 
   private async findRowWithPermission(
     id: number,
+    executor: DbTransaction,
   ): Promise<{ row: MenuRow; permissionCode: string | null }> {
-    const [result] = await this.database.db
+    const [result] = await executor
       .select({
         menu: menus,
         permissionCode: permissions.code,
@@ -42,9 +43,16 @@ export class MenusService {
       .from(menus)
       .leftJoin(permissions, eq(permissions.id, menus.permissionId))
       .where(eq(menus.id, id))
-      .limit(1);
+      .limit(1)
+      .for('update', { of: menus });
     if (!result) throw BusinessException.notFound('Menu not found.');
     return { row: result.menu, permissionCode: result.permissionCode };
+  }
+
+  private async acquireHierarchyLock(tx: DbTransaction): Promise<void> {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended('m_menus:hierarchy', 0))`,
+    );
   }
 
   async tree(includeInactive: boolean): Promise<MenuNode[]> {
@@ -53,6 +61,7 @@ export class MenusService {
 
   private async assertParentValid(
     parentId: number | null | undefined,
+    executor: DbTransaction,
     selfId?: number,
   ) {
     if (parentId === undefined || parentId === null) return;
@@ -62,11 +71,12 @@ export class MenusService {
         'A menu cannot be its own parent.',
       );
     }
-    const [parent] = await this.database.db
+    const [parent] = await executor
       .select()
       .from(menus)
       .where(eq(menus.id, parentId))
-      .limit(1);
+      .limit(1)
+      .for('share');
     if (!parent) {
       throw BusinessException.validation('parent_id', 'Parent menu not found.');
     }
@@ -89,7 +99,7 @@ export class MenusService {
         }
         if (seen.has(cursor)) break;
         seen.add(cursor);
-        const [ancestor] = await this.database.db
+        const [ancestor] = await executor
           .select({ parentId: menus.parentId })
           .from(menus)
           .where(eq(menus.id, cursor))
@@ -99,8 +109,11 @@ export class MenusService {
     }
   }
 
-  private async assertPermissionValid(permissionId: number): Promise<string> {
-    const [perm] = await this.database.db
+  private async assertPermissionValid(
+    permissionId: number,
+    executor: DbTransaction,
+  ): Promise<string> {
+    const [perm] = await executor
       .select({
         id: permissions.id,
         code: permissions.code,
@@ -108,7 +121,8 @@ export class MenusService {
       })
       .from(permissions)
       .where(eq(permissions.id, permissionId))
-      .limit(1);
+      .limit(1)
+      .for('share');
     if (!perm) {
       throw BusinessException.validation(
         'permission_id',
@@ -129,24 +143,33 @@ export class MenusService {
     actor: AuthenticatedUser,
   ): Promise<MenuNode> {
     const parentId = dto.parent_id ?? null;
-    await this.assertParentValid(parentId);
-    const permissionCode = await this.assertPermissionValid(dto.permission_id);
     try {
-      const [row] = await this.database.db
-        .insert(menus)
-        .values({
-          code: dto.code,
-          name: dto.name,
-          url: trimNullable(dto.url) ?? null,
-          icon: trimNullable(dto.icon) ?? null,
-          parentId,
-          permissionId: dto.permission_id,
-          sortOrder: dto.sort_order,
-          isActive: dto.is_active ?? true,
-          createdBy: actor.id,
-          updatedBy: actor.id,
-        })
-        .returning();
+      const { row, permissionCode } = await this.database.db.transaction(
+        async (tx) => {
+          await this.acquireHierarchyLock(tx);
+          await this.assertParentValid(parentId, tx);
+          const resolvedPermissionCode = await this.assertPermissionValid(
+            dto.permission_id,
+            tx,
+          );
+          const [inserted] = await tx
+            .insert(menus)
+            .values({
+              code: dto.code,
+              name: dto.name,
+              url: trimNullable(dto.url) ?? null,
+              icon: trimNullable(dto.icon) ?? null,
+              parentId,
+              permissionId: dto.permission_id,
+              sortOrder: dto.sort_order,
+              isActive: dto.is_active ?? true,
+              createdBy: actor.id,
+              updatedBy: actor.id,
+            })
+            .returning();
+          return { row: inserted, permissionCode: resolvedPermissionCode };
+        },
+      );
       await this.audit.record({
         actorUserId: actor.id,
         action: 'menu.create',
@@ -171,41 +194,58 @@ export class MenusService {
     dto: UpdateMenuDto,
     actor: AuthenticatedUser,
   ): Promise<MenuNode> {
-    const { row: current, permissionCode: currentPermissionCode } =
-      await this.findRowWithPermission(id);
     if (!hasDefinedFields(dto)) {
       throw BusinessException.validation(
         'body',
         'At least one field must be provided.',
       );
     }
-    if (dto.parent_id !== undefined) {
-      await this.assertParentValid(dto.parent_id, id);
-    }
-    let permissionCode = currentPermissionCode;
-    if (dto.permission_id !== undefined) {
-      permissionCode = await this.assertPermissionValid(dto.permission_id);
-    }
 
-    const updates: Partial<typeof menus.$inferInsert> = { updatedBy: actor.id };
-    if (dto.code !== undefined) updates.code = dto.code;
-    if (dto.name !== undefined) updates.name = dto.name;
-    if (dto.url !== undefined) updates.url = trimNullable(dto.url) ?? null;
-    if (dto.icon !== undefined) updates.icon = trimNullable(dto.icon) ?? null;
-    if (dto.parent_id !== undefined) updates.parentId = dto.parent_id;
-    if (dto.permission_id !== undefined) {
-      updates.permissionId = dto.permission_id;
-    }
-    if (dto.sort_order !== undefined) updates.sortOrder = dto.sort_order;
-    if (dto.is_active !== undefined) updates.isActive = dto.is_active;
-
-    let row: MenuRow | undefined;
+    let result: {
+      current: MenuRow;
+      row: MenuRow;
+      permissionCode: string | null;
+    };
     try {
-      [row] = await this.database.db
-        .update(menus)
-        .set(updates)
-        .where(eq(menus.id, id))
-        .returning();
+      result = await this.database.db.transaction(async (tx) => {
+        await this.acquireHierarchyLock(tx);
+        const { row: current, permissionCode: currentPermissionCode } =
+          await this.findRowWithPermission(id, tx);
+        if (dto.parent_id !== undefined) {
+          await this.assertParentValid(dto.parent_id, tx, id);
+        }
+        let permissionCode = currentPermissionCode;
+        if (dto.permission_id !== undefined) {
+          permissionCode = await this.assertPermissionValid(
+            dto.permission_id,
+            tx,
+          );
+        }
+
+        const updates: Partial<typeof menus.$inferInsert> = {
+          updatedBy: actor.id,
+        };
+        if (dto.code !== undefined) updates.code = dto.code;
+        if (dto.name !== undefined) updates.name = dto.name;
+        if (dto.url !== undefined) updates.url = trimNullable(dto.url) ?? null;
+        if (dto.icon !== undefined) {
+          updates.icon = trimNullable(dto.icon) ?? null;
+        }
+        if (dto.parent_id !== undefined) updates.parentId = dto.parent_id;
+        if (dto.permission_id !== undefined) {
+          updates.permissionId = dto.permission_id;
+        }
+        if (dto.sort_order !== undefined) updates.sortOrder = dto.sort_order;
+        if (dto.is_active !== undefined) updates.isActive = dto.is_active;
+
+        const [row] = await tx
+          .update(menus)
+          .set(updates)
+          .where(eq(menus.id, id))
+          .returning();
+        if (!row) throw BusinessException.notFound('Menu not found.');
+        return { current, row, permissionCode };
+      });
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw BusinessException.conflict(
@@ -215,16 +255,16 @@ export class MenusService {
       }
       throw error;
     }
-    if (!row) throw BusinessException.notFound('Menu not found.');
+
     await this.audit.record({
       actorUserId: actor.id,
       action: 'menu.update',
       entityType: 'menu',
       entityId: id,
-      before: { code: current.code },
-      after: toPlain(row),
+      before: { code: result.current.code },
+      after: toPlain(result.row),
     });
-    return toMenuNode(row, permissionCode);
+    return toMenuNode(result.row, result.permissionCode);
   }
 
   private async subtreeIds(
@@ -268,6 +308,7 @@ export class MenusService {
 
   async remove(id: number, actor: AuthenticatedUser): Promise<void> {
     const deletedIds = await this.database.db.transaction(async (tx) => {
+      await this.acquireHierarchyLock(tx);
       const [existing] = await tx
         .select({ id: menus.id })
         .from(menus)
@@ -287,9 +328,10 @@ export class MenusService {
   }
 
   async bulkDelete(dto: BulkDeleteDto, actor: AuthenticatedUser) {
-    const deletedIds = await this.database.db.transaction((tx) =>
-      this.deleteSubtreesInTx(dto.ids, tx),
-    );
+    const deletedIds = await this.database.db.transaction(async (tx) => {
+      await this.acquireHierarchyLock(tx);
+      return this.deleteSubtreesInTx(dto.ids, tx);
+    });
     if (deletedIds.length > 0) {
       await this.audit.record({
         actorUserId: actor.id,
@@ -304,26 +346,32 @@ export class MenusService {
 
   async reorder(dto: ReorderMenusDto, actor: AuthenticatedUser): Promise<void> {
     const ids = dto.items.map((item) => item.id);
-    const rows = await this.database.db
-      .select({ id: menus.id, parentId: menus.parentId })
-      .from(menus)
-      .where(inArray(menus.id, ids));
-    if (rows.length !== ids.length) {
-      throw BusinessException.notFound('Menu not found.');
-    }
-    const parents = new Set(rows.map((row) => row.parentId));
-    if (parents.size > 1) {
-      throw BusinessException.validation(
-        'items',
-        'All items must share the same parent.',
-      );
-    }
     await this.database.db.transaction(async (tx) => {
+      await this.acquireHierarchyLock(tx);
+      const rows = await tx
+        .select({ id: menus.id, parentId: menus.parentId })
+        .from(menus)
+        .where(inArray(menus.id, ids))
+        .for('update');
+      if (rows.length !== ids.length) {
+        throw BusinessException.notFound('Menu not found.');
+      }
+      const parents = new Set(rows.map((row) => row.parentId));
+      if (parents.size > 1) {
+        throw BusinessException.validation(
+          'items',
+          'All items must share the same parent.',
+        );
+      }
       for (const item of dto.items) {
-        await tx
+        const [updated] = await tx
           .update(menus)
           .set({ sortOrder: item.sort_order, updatedBy: actor.id })
-          .where(eq(menus.id, item.id));
+          .where(eq(menus.id, item.id))
+          .returning({ id: menus.id });
+        if (!updated) {
+          throw BusinessException.notFound('Menu not found.');
+        }
       }
     });
     await this.audit.record({

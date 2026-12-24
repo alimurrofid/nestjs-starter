@@ -72,7 +72,7 @@ export class MenusController {
     summary: 'Update menu',
     description: 'Menu updated.',
     response: MenuNodeSchema,
-    errors: [404],
+    errors: [404, 409],
   })
   update(
     @Param('id', ParseIntPipe) id: number,

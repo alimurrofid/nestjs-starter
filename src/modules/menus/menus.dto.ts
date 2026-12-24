@@ -10,6 +10,8 @@ import {
 } from '../../common/zod/zod.helpers.js';
 
 const CODE_PATTERN = /^[a-z0-9._-]+$/;
+// Relative app path starting with a single "/" (rejects protocol-relative "//" and "/\").
+const MENU_URL_PATTERN = /^\/(?:[^/\\].*)?$/;
 
 export const MenuTreeQuerySchema = z.object({
   include_inactive: queryBoolean().meta({
@@ -27,7 +29,12 @@ export const CreateMenuSchema = z.strictObject({
     'Code may only contain lowercase letters, numbers, underscores, dots, and hyphens.',
   ),
   name: trimmedString(1, 100),
-  url: trimmedPattern(1, 255, /^\//, 'URL must start with /.').nullish(),
+  url: trimmedPattern(
+    1,
+    255,
+    MENU_URL_PATTERN,
+    'URL must be a relative path starting with a single /.',
+  ).nullish(),
   icon: trimmedString(1, 50).nullish(),
   parent_id: pgIntId().nullish(),
   permission_id: pgIntId(),
