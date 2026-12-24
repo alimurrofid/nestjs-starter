@@ -12,6 +12,7 @@ import {
   userRoles,
   users,
 } from '../schema/index.js';
+import { buildProductCodeSet } from './product-codes.js';
 
 const PERMISSION_DEFS: {
   code: string;
@@ -687,11 +688,13 @@ async function main(): Promise<void> {
       const existingProducts = await db
         .select({ code: products.code })
         .from(products);
-      const existingCodes = new Set(existingProducts.map((p) => p.code));
+      const existingCodes = buildProductCodeSet(
+        existingProducts.map((p) => p.code),
+      );
       const productRows = [];
       for (let i = 1; i <= 100; i += 1) {
         const code = `SKU-${String(i).padStart(3, '0')}`;
-        if (existingCodes.has(code)) continue;
+        if (existingCodes.has(code.toLowerCase())) continue;
         const nameIndex = (i - 1) % PRODUCT_NAMES.length;
         const brandIndex = (i - 1) % PRODUCT_BRANDS.length;
         const categoryIndex = (i - 1) % PRODUCT_CATEGORIES.length;
