@@ -122,7 +122,7 @@ export class AuditService implements OnApplicationShutdown {
       await this.removeExpiredFiles();
     }
 
-    const message = `[${entry.timestamp}] local.INFO: ${entry.handler} ${entry.action}`;
+    const message = `[${entry.timestamp}] ${env.NODE_ENV}.INFO: ${entry.handler} ${entry.action}`;
     await appendFile(
       join(this.directory, fileName),
       `${message} ${JSON.stringify(entry)}\n`,

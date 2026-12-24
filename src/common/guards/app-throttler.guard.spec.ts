@@ -56,14 +56,38 @@ describe('AppThrottlerGuard', () => {
     expect(tracker).toBe('login:127.0.0.1:super');
   });
 
-  it('uses the session family for refresh requests', async () => {
+  it('truncates long usernames in the login tracker to bound memory', async () => {
+    const { guard } = makeGuard();
+    const longUsername = `${'a'.repeat(50)}${'b'.repeat(200)}`;
+    const tracker = await guard.tracker(
+      { ip: '127.0.0.1', body: { username: `  ${longUsername}  ` } },
+      contextFor('login'),
+    );
+    expect(tracker).toBe(`login:127.0.0.1:${longUsername.slice(0, 64)}`);
+  });
+
+  it('uses the session family for refresh requests with a valid cookie format', async () => {
     const { guard, sessions } = makeGuard();
+    const validRefresh = 'a'.repeat(43);
     sessions.findFamilyIdByRefreshToken.mockResolvedValue('family-1');
     const tracker = await guard.tracker(
-      { ip: '127.0.0.1', cookies: { refresh_token: 'token' } },
+      { ip: '127.0.0.1', cookies: { refresh_token: validRefresh } },
       contextFor('refresh'),
     );
+    expect(sessions.findFamilyIdByRefreshToken).toHaveBeenCalledWith(
+      validRefresh,
+    );
     expect(tracker).toBe('session:family-1');
+  });
+
+  it('falls back to IP without querying the DB for malformed refresh cookies', async () => {
+    const { guard, sessions } = makeGuard();
+    const tracker = await guard.tracker(
+      { ip: '127.0.0.1', cookies: { refresh_token: 'not-a-real-token' } },
+      contextFor('refresh'),
+    );
+    expect(sessions.findFamilyIdByRefreshToken).not.toHaveBeenCalled();
+    expect(tracker).toBe('refresh-ip:127.0.0.1');
   });
 
   it('uses the authenticated user id for general requests', async () => {

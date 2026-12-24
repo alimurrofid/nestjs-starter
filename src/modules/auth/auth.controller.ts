@@ -66,6 +66,10 @@ export class AuthController {
       limit: 5,
       ttl: 60_000,
     },
+    login_ip: {
+      limit: 20,
+      ttl: 60_000,
+    },
   })
   @ResponseMessage('Signed in successfully.')
   @ApiEndpoint({
@@ -84,7 +88,10 @@ export class AuthController {
   @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Throttle({
+    default: { limit: 30, ttl: 60_000 },
+    refresh_ip: { limit: 60, ttl: 60_000 },
+  })
   @ResponseMessage('Token refreshed.')
   @ApiEndpoint({
     summary: 'Refresh access token',

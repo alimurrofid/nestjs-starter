@@ -14,6 +14,9 @@ import {
   verifyRequestAccessToken,
 } from '../../modules/auth/token.service.js';
 
+const MAX_TRACKED_USERNAME_LENGTH = 64;
+const REFRESH_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+
 interface TrackedRequest {
   ip?: string;
   body?: { username?: unknown };
@@ -48,13 +51,19 @@ export class AppThrottlerGuard extends ThrottlerGuard {
     if (controller === 'AuthController' && handler === 'login') {
       const rawUsername = req.body?.username;
       const username =
-        typeof rawUsername === 'string' ? rawUsername.trim().toLowerCase() : '';
+        typeof rawUsername === 'string'
+          ? rawUsername
+              .trimStart()
+              .slice(0, MAX_TRACKED_USERNAME_LENGTH)
+              .trimEnd()
+              .toLowerCase()
+          : '';
       return `login:${await super.getTracker(req)}:${username}`;
     }
 
     if (controller === 'AuthController' && handler === 'refresh') {
       const refreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE];
-      if (refreshToken) {
+      if (refreshToken && REFRESH_TOKEN_PATTERN.test(refreshToken)) {
         const familyId =
           await this.sessions.findFamilyIdByRefreshToken(refreshToken);
         if (familyId) {

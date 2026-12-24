@@ -26,7 +26,11 @@ export class CsrfService {
     if (!token) {
       return null;
     }
-    const [random, expiresAtRaw, signature] = token.split('.');
+    const parts = token.split('.');
+    if (parts.length !== 3) {
+      return null;
+    }
+    const [random, expiresAtRaw, signature] = parts;
     if (!random || !expiresAtRaw || !signature) {
       return null;
     }

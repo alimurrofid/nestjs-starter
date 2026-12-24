@@ -59,6 +59,16 @@ describe('TokenService', () => {
     });
   });
 
+  it('rejects non-numeric, zero, negative, or unsafe sub claims', async () => {
+    for (const sub of ['abc', '0', '-1', '1.5', 123, '99999999999999999999']) {
+      const token = await sign({ sub });
+      await expect(service.verifyAccessToken(token)).rejects.toMatchObject({
+        status: 401,
+        code: 'UNAUTHENTICATED',
+      });
+    }
+  });
+
   it('signs access tokens and hashes refresh tokens', async () => {
     const token = await service.signAccessToken(1, SESSION_ID);
     const claims = await service.verifyAccessToken(token);

@@ -33,6 +33,7 @@ describe('CsrfService', () => {
   it('rejects tampered, malformed, and empty tokens', () => {
     const token = service.createToken();
     expect(service.verifyToken(`${token}x`)).toBe(false);
+    expect(service.verifyToken(`${token}.extra`)).toBe(false);
     expect(service.verifyToken('nodot')).toBe(false);
     expect(service.verifyToken('')).toBe(false);
     expect(service.verifyToken(undefined)).toBe(false);

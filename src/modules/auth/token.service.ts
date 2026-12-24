@@ -73,7 +73,10 @@ export class TokenService {
       if (
         payload.typ !== 'access' ||
         payload.ver !== 1 ||
-        typeof payload.sid !== 'string'
+        typeof payload.sid !== 'string' ||
+        typeof payload.sub !== 'string' ||
+        !/^[1-9]\d*$/.test(payload.sub) ||
+        !Number.isSafeInteger(Number(payload.sub))
       ) {
         throw new Error('Invalid access token payload');
       }

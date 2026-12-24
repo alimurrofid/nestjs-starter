@@ -1,3 +1,4 @@
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from 'express';
 import type { DatabaseService } from '../../database/database.service.js';
@@ -90,7 +91,7 @@ function serviceWith(
     permissions,
     menus,
   );
-  return { service, passwords, sessions, tokens };
+  return { service, passwords, sessions, tokens, audit };
 }
 
 function request(): Request {
@@ -106,7 +107,7 @@ function response(): Response {
 }
 
 describe('AuthService login', () => {
-  it('returns generic 401 when the account is locked', async () => {
+  it('returns generic 401 and runs dummy password verify when the account is locked', async () => {
     const select = vi.fn(() =>
       chain([user({ lockedUntil: new Date(Date.now() + 60_000) })]),
     );
@@ -124,13 +125,44 @@ describe('AuthService login', () => {
       code: 'UNAUTHENTICATED',
       message: 'Invalid username or password.',
     });
+    expect(passwords.verifyDummy).toHaveBeenCalledWith('secret');
     expect(passwords.verify).not.toHaveBeenCalled();
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('returns generic 401 and increments attempts for a wrong password', async () => {
-    const select = vi.fn(() => chain([user()]));
+  it('does not log raw unknown username in audit entityId', async () => {
+    const select = vi.fn(() => chain([]));
     const update = vi.fn(() => chain([]));
+    const { service, passwords, audit } = serviceWith(select, update);
+
+    await expect(
+      service.login(
+        { username: 'maybe-my-password', password: 'x', remember: false },
+        request(),
+        response(),
+      ),
+    ).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
+
+    expect(passwords.verifyDummy).toHaveBeenCalledWith('x');
+    expect(audit.record).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'auth.login.failed',
+        entityId: expect.stringMatching(/^unknown:[0-9a-f]{16}$/),
+      }),
+    );
+  });
+
+  it('returns generic 401 and preserves active lockout in the atomic update SQL', async () => {
+    const select = vi.fn(() => chain([user()]));
+    let capturedSet: Record<string, unknown> | undefined;
+    const update = vi.fn(() => {
+      const builder = chain([]);
+      builder.set = vi.fn((payload: Record<string, unknown>) => {
+        capturedSet = payload;
+        return builder;
+      });
+      return builder;
+    });
     const { service, passwords } = serviceWith(select, update);
     passwords.verify = vi.fn().mockResolvedValue(false);
 
@@ -142,6 +174,17 @@ describe('AuthService login', () => {
       ),
     ).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
     expect(update).toHaveBeenCalled();
+    const dialect = new PgDialect();
+    const lockedUntilSql = dialect.sqlToQuery(
+      capturedSet?.lockedUntil as Parameters<typeof dialect.sqlToQuery>[0],
+    ).sql;
+    const attemptsSql = dialect.sqlToQuery(
+      capturedSet?.failedLoginAttempts as Parameters<
+        typeof dialect.sqlToQuery
+      >[0],
+    ).sql;
+    expect(lockedUntilSql).toContain('"locked_until" > now()');
+    expect(attemptsSql).toContain('"locked_until" > now()');
   });
 
   it('returns 403 for an inactive user', async () => {

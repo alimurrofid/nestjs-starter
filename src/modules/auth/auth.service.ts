@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { and, eq, ne, sql } from 'drizzle-orm';
 import type { Request, Response } from 'express';
@@ -125,16 +126,21 @@ export class AuthService {
 
     if (!user) {
       await this.passwords.verifyDummy(dto.password);
+      const usernameDigest = createHash('sha256')
+        .update(username)
+        .digest('hex')
+        .slice(0, 16);
       await this.audit.record({
         action: 'auth.login.failed',
         entityType: 'user',
-        entityId: username,
+        entityId: `unknown:${usernameDigest}`,
         request,
       });
       throw BusinessException.unauthenticated('Invalid username or password.');
     }
 
     if (user.lockedUntil && user.lockedUntil > new Date()) {
+      await this.passwords.verifyDummy(dto.password);
       await this.audit.record({
         actorUserId: user.id,
         action: 'auth.login.locked',
@@ -156,8 +162,8 @@ export class AuthService {
       await this.database.db
         .update(users)
         .set({
-          failedLoginAttempts: sql`case when ${users.failedLoginAttempts} + 1 >= ${LOCKOUT_ATTEMPTS} then 0 else ${users.failedLoginAttempts} + 1 end`,
-          lockedUntil: sql`case when ${users.failedLoginAttempts} + 1 >= ${LOCKOUT_ATTEMPTS} then ${lockUntilIso}::timestamptz else null end`,
+          failedLoginAttempts: sql`case when ${users.lockedUntil} > now() then ${users.failedLoginAttempts} when ${users.failedLoginAttempts} + 1 >= ${LOCKOUT_ATTEMPTS} then 0 else ${users.failedLoginAttempts} + 1 end`,
+          lockedUntil: sql`case when ${users.lockedUntil} > now() then ${users.lockedUntil} when ${users.failedLoginAttempts} + 1 >= ${LOCKOUT_ATTEMPTS} then ${lockUntilIso}::timestamptz else null end`,
         })
         .where(eq(users.id, user.id));
       await this.audit.record({
@@ -514,7 +520,7 @@ export class AuthService {
           passwordChangedAt: now,
           updatedBy: user.id,
         })
-        .where(eq(users.id, user.id))
+        .where(and(eq(users.id, user.id), eq(users.isActive, true)))
         .returning({ id: users.id });
       if (!updated) {
         throw BusinessException.unauthenticated(
