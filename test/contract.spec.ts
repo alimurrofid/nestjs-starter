@@ -239,7 +239,9 @@ describe('OpenAPI contract', () => {
       { refresh_token: [], csrf: [] },
     ]);
     expect(getOperation('auth.logout')?.security).toEqual([
+      { access_token: [], csrf: [] },
       { refresh_token: [], csrf: [] },
+      { csrf: [] },
     ]);
     expect(getOperation('products.list')?.security).toEqual([
       { access_token: [] },

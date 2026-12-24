@@ -213,7 +213,11 @@ function resolveSecurity(
   }
 
   if (meta?.isOptionalAuth) {
-    return [{ refresh_token: [], csrf: [] }];
+    return [
+      { access_token: [], csrf: [] },
+      { refresh_token: [], csrf: [] },
+      { csrf: [] },
+    ];
   }
   if (meta?.isPublic) {
     return isMutating ? [{ csrf: [] }] : [];
