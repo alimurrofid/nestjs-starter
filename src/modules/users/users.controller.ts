@@ -79,7 +79,8 @@ export class UsersController {
   @RequirePermissions('settings.users.update')
   @ApiEndpoint({
     summary: 'Update user',
-    description: 'User updated.',
+    description:
+      'User updated. Unchanged inactive role assignments are preserved; newly added roles must be active.',
     response: UserDetailSchema,
     errors: [404, 409],
   })

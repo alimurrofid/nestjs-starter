@@ -383,6 +383,55 @@ describe('AccessService', () => {
     expect(result.effective_permissions).toEqual(['dashboard.view']);
   });
 
+  it('preserves unchanged inactive user access assignments', async () => {
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(
+        chain([{ m_roles_id: 2, code: 'legacy', name: 'Legacy' }]),
+      );
+    const permissionService = {
+      isSuperAdminUser: vi.fn().mockResolvedValue(false),
+      getEffectivePermissions: vi.fn().mockResolvedValue([]),
+      invalidate: vi.fn(),
+    } as unknown as PermissionService;
+    const txSelect = vi
+      .fn()
+      .mockReturnValueOnce(
+        chain([
+          {
+            id: 1,
+            name: 'Admin',
+            username: 'admin',
+            email: null,
+            isActive: true,
+          },
+        ]),
+      )
+      .mockReturnValueOnce(
+        chain([{ id: 2, isActive: false, isSuperAdmin: false }]),
+      )
+      .mockReturnValueOnce(chain([{ id: 5, isActive: false }]))
+      .mockReturnValueOnce(chain([{ roleId: 2 }]))
+      .mockReturnValueOnce(chain([{ permissionId: 5 }]));
+    const service = new AccessService(
+      transactionalDatabase(select, undefined, txSelect),
+      { record: vi.fn() } as unknown as AuditService,
+      permissionService,
+    );
+
+    const result = await service.setUserAccess(
+      1,
+      { roles: [2], direct_permissions: [5] },
+      actor(),
+    );
+
+    expect(result.roles).toEqual([
+      { m_roles_id: 2, code: 'legacy', name: 'Legacy' },
+    ]);
+    expect(result.direct_permission_ids).toEqual([5]);
+    expect(permissionService.invalidate).not.toHaveBeenCalled();
+  });
+
   it('rejects non-super-admin assigning super-admin role inside transaction (403)', async () => {
     const select = vi.fn();
     const permissionService = {
@@ -484,7 +533,8 @@ describe('AccessService', () => {
     const inactivePermTxSelect = vi
       .fn()
       .mockReturnValueOnce(chain([{ id: 2, isSuperAdmin: false }]))
-      .mockReturnValueOnce(chain([{ id: 5, isActive: false }]));
+      .mockReturnValueOnce(chain([{ id: 5, isActive: false }]))
+      .mockReturnValueOnce(chain([]));
     const inactivePermService = new AccessService(
       transactionalDatabase(vi.fn(), undefined, inactivePermTxSelect),
       { record: vi.fn() } as unknown as AuditService,
@@ -493,6 +543,42 @@ describe('AccessService', () => {
     await expect(
       inactivePermService.setRolePermissions(2, { permissions: [5] }, actor()),
     ).rejects.toMatchObject({ status: 422, code: 'VALIDATION_ERROR' });
+  });
+
+  it('preserves unchanged inactive role permissions during reconciliation', async () => {
+    const role = {
+      id: 2,
+      code: 'admin',
+      name: 'Admin',
+      description: null,
+      isActive: true,
+      isSuperAdmin: false,
+      createdAt: new Date('2026-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    const select = vi.fn().mockReturnValueOnce(chain([{ count: 1 }]));
+    const txSelect = vi
+      .fn()
+      .mockReturnValueOnce(chain([role]))
+      .mockReturnValueOnce(chain([{ id: 5, isActive: false }]))
+      .mockReturnValueOnce(chain([{ permissionId: 5 }]));
+    const permissionService = {
+      invalidateUsersWithRole: vi.fn(),
+    } as unknown as PermissionService;
+    const service = new AccessService(
+      transactionalDatabase(select, undefined, txSelect),
+      { record: vi.fn() } as unknown as AuditService,
+      permissionService,
+    );
+
+    const result = await service.setRolePermissions(
+      2,
+      { permissions: [5] },
+      actor(),
+    );
+
+    expect(result.permission_ids).toEqual([5]);
+    expect(permissionService.invalidateUsersWithRole).not.toHaveBeenCalled();
   });
 
   it('rejects self-revoking or removing last active super-admin via setUserAccess (409)', async () => {

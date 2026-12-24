@@ -297,19 +297,19 @@ export class AccessService {
           'One or more permissions were not found.',
         );
       }
-      if (permRows.some((row) => !row.isActive)) {
-        throw BusinessException.validation(
-          'permissions',
-          'Inactive permissions cannot be assigned.',
-        );
-      }
-
       const existing = await tx
         .select({ permissionId: rolePermissions.permissionId })
         .from(rolePermissions)
         .where(eq(rolePermissions.roleId, roleId));
 
       const existingIds = new Set(existing.map((row) => row.permissionId));
+      if (permRows.some((row) => !row.isActive && !existingIds.has(row.id))) {
+        throw BusinessException.validation(
+          'permissions',
+          'Inactive permissions cannot be assigned.',
+        );
+      }
+
       const wantedIds = new Set(dto.permissions);
 
       addedPermissionIds = [...wantedIds].filter((id) => !existingIds.has(id));
@@ -543,22 +543,10 @@ export class AccessService {
           'One or more roles were not found.',
         );
       }
-      if (roleRows.some((row) => !row.isActive)) {
-        throw BusinessException.validation(
-          'roles',
-          'Inactive roles cannot be assigned.',
-        );
-      }
       if (permRows.length !== dto.direct_permissions.length) {
         throw BusinessException.validation(
           'direct_permissions',
           'One or more permissions were not found.',
-        );
-      }
-      if (permRows.some((row) => !row.isActive)) {
-        throw BusinessException.validation(
-          'direct_permissions',
-          'Inactive permissions cannot be assigned.',
         );
       }
 
@@ -611,6 +599,25 @@ export class AccessService {
       );
       const wantedRoleIds = new Set(dto.roles);
       const wantedDirectPermissionIds = new Set(dto.direct_permissions);
+
+      if (
+        roleRows.some((row) => !row.isActive && !existingRoleIds.has(row.id))
+      ) {
+        throw BusinessException.validation(
+          'roles',
+          'Inactive roles cannot be assigned.',
+        );
+      }
+      if (
+        permRows.some(
+          (row) => !row.isActive && !existingDirectPermissionIds.has(row.id),
+        )
+      ) {
+        throw BusinessException.validation(
+          'direct_permissions',
+          'Inactive permissions cannot be assigned.',
+        );
+      }
 
       addedRoleIds = [...wantedRoleIds].filter(
         (id) => !existingRoleIds.has(id),

@@ -48,7 +48,8 @@ export class AccessController {
   @ApiEndpoint({
     id: 'rolePermissions.update',
     summary: 'Update role permissions',
-    description: 'Replaces all permissions assigned to the role.',
+    description:
+      'Replaces all permissions assigned to the role. Unchanged inactive assignments are preserved; newly added permissions must be active.',
     response: RolePermissionDetailSchema,
     errors: [404, 409],
   })
@@ -80,7 +81,7 @@ export class AccessController {
     id: 'userAccess.update',
     summary: 'Update user access',
     description:
-      'Replaces all roles and direct permissions assigned to the user.',
+      'Replaces all roles and direct permissions assigned to the user. Unchanged inactive assignments are preserved; newly added roles and permissions must be active.',
     response: UserAccessSchema,
     errors: [404, 409],
   })

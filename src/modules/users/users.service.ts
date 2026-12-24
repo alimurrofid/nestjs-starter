@@ -191,6 +191,7 @@ export class UsersService {
     roleIds: number[],
     executor: DbExecutor = this.database.db,
     lock = false,
+    existingRoleIds: ReadonlySet<number> = new Set(),
   ): Promise<void> {
     if (roleIds.length === 0) return;
     const baseQuery = executor
@@ -204,7 +205,7 @@ export class UsersService {
         'One or more roles were not found.',
       );
     }
-    if (rows.some((row) => !row.isActive)) {
+    if (rows.some((row) => !row.isActive && !existingRoleIds.has(row.id))) {
       throw BusinessException.validation(
         'roles',
         'Inactive roles cannot be assigned.',
@@ -545,7 +546,16 @@ export class UsersService {
           }
         }
         if (dto.roles !== undefined) {
-          await this.validateRoleIds(dto.roles, tx, true);
+          const existingRoleRows = await tx
+            .select({ roleId: userRoles.roleId })
+            .from(userRoles)
+            .where(eq(userRoles.userId, id));
+          await this.validateRoleIds(
+            dto.roles,
+            tx,
+            true,
+            new Set(existingRoleRows.map((row) => row.roleId)),
+          );
           await this.assertCanAssignRoles(actor.id, dto.roles, id, tx);
         }
 
