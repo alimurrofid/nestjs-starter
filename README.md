@@ -99,27 +99,27 @@ npm run start:dev
 
 Update `.env` as needed:
 
-| Variable                           | Default (local)                                                | Description                                                |
-| ---------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
-| `NODE_ENV`                         | `development`                                                  | Application environment                                    |
-| `PORT`                             | `3000`                                                         | HTTP server port                                           |
+| Variable                           | Default (local)                                                | Description                                                            |
+| ---------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `NODE_ENV`                         | `development`                                                  | Application environment                                                |
+| `PORT`                             | `3000`                                                         | HTTP server port                                                       |
 | `CORS_ORIGINS`                     | `http://localhost:5173`                                        | Comma-separated CORS allowlist (e.g. `5173` React/Vue, `4200` Angular) |
-| `DATABASE_URL`                     | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                               |
-| `DATABASE_SSL`                     | `false`                                                        | Required `true` in production                              |
-| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true`                                                         | Verify database TLS certificate                            |
-| `DATABASE_POOL_MAX`                | `10`                                                           | Maximum pool connections                                   |
-| `DATABASE_CONNECTION_TIMEOUT_MS`   | `5000`                                                         | Connection acquisition timeout (ms)                        |
-| `DATABASE_QUERY_TIMEOUT_MS`        | `15000`                                                        | Client-side query timeout (ms)                             |
-| `DATABASE_STATEMENT_TIMEOUT_MS`    | `15000`                                                        | PostgreSQL statement timeout (ms)                          |
-| `JWT_ACCESS_SECRET`        | —                                                              | Minimum 32 bytes; generate randomly          |
-| `CSRF_SECRET`              | —                                                              | Minimum 32 bytes; generate randomly          |
-| `ACCESS_TOKEN_TTL`         | `15m`                                                          | Access token lifetime                        |
-| `REFRESH_TOKEN_TTL`        | `7d`                                                           | Refresh token lifetime                       |
-| `REFRESH_TOKEN_REMEMBER_TTL` | `30d`                                                        | Refresh lifetime for remember-me             |
-| `COOKIE_SECURE`            | `false`                                                        | Set `true` in production / HTTPS             |
-| `COOKIE_SAME_SITE`         | `lax`                                                          | Use `none` with HTTPS for cross-site cookies |
-| `AUDIT_LOG_DIR`            | `storage/logs`                                                 | Directory for daily audit logs               |
-| `AUDIT_LOG_RETENTION_DAYS` | `14`                                                           | Retention days for audit log files           |
+| `DATABASE_URL`                     | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                                           |
+| `DATABASE_SSL`                     | `false`                                                        | Required `true` in production                                          |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true`                                                         | Verify database TLS certificate                                        |
+| `DATABASE_POOL_MAX`                | `10`                                                           | Maximum pool connections                                               |
+| `DATABASE_CONNECTION_TIMEOUT_MS`   | `5000`                                                         | Connection acquisition timeout (ms)                                    |
+| `DATABASE_QUERY_TIMEOUT_MS`        | `15000`                                                        | Client-side query timeout (ms)                                         |
+| `DATABASE_STATEMENT_TIMEOUT_MS`    | `15000`                                                        | PostgreSQL statement timeout (ms)                                      |
+| `JWT_ACCESS_SECRET`                | —                                                              | Minimum 32 bytes; generate randomly                                    |
+| `CSRF_SECRET`                      | —                                                              | Minimum 32 bytes; generate randomly                                    |
+| `ACCESS_TOKEN_TTL`                 | `15m`                                                          | Access token lifetime                                                  |
+| `REFRESH_TOKEN_TTL`                | `7d`                                                           | Refresh token lifetime                                                 |
+| `REFRESH_TOKEN_REMEMBER_TTL`       | `30d`                                                          | Refresh lifetime for remember-me                                       |
+| `COOKIE_SECURE`                    | `false`                                                        | Set `true` in production / HTTPS                                       |
+| `COOKIE_SAME_SITE`                 | `lax`                                                          | Use `none` with HTTPS for cross-site cookies                           |
+| `AUDIT_LOG_DIR`                    | `storage/logs`                                                 | Directory for daily audit logs                                         |
+| `AUDIT_LOG_RETENTION_DAYS`         | `14`                                                           | Retention days for audit log files                                     |
 
 Generate random secrets:
 
@@ -143,20 +143,25 @@ deployment needs a shared throttler/cache and an external scheduler.
 
 ### App & testing scripts
 
-| Command                        | Description                                       |
-| ------------------------------ | ------------------------------------------------- |
-| `npm run start:dev`            | Start in watch mode                               |
-| `npm start`                    | Start without watch                               |
-| `npm run start:prod`           | Run production build (`dist/main`)                |
-| `npm run build`                | Build application to `dist/`                      |
-| `npm run typecheck`            | Run TypeScript type check                         |
-| `npm run lint`                 | Run Oxlint                                        |
-| `npm run format`               | Format `src/` and `test/` with Prettier           |
-| `npm test`                     | Run unit tests (Vitest)                           |
-| `npm run test:watch`           | Run unit tests in watch mode                      |
-| `npm run test:cov`             | Run tests with coverage                           |
-| `npm run test:e2e`             | Run Supertest E2E tests                           |
-| `npm run test:integration`     | Run PostgreSQL integration tests (Testcontainers) |
+| Command                    | Description                                                      |
+| -------------------------- | ---------------------------------------------------------------- |
+| `npm run start:dev`        | Start in watch mode                                              |
+| `npm start`                | Start without watch                                              |
+| `npm run start:prod`       | Run production build (`dist/main`)                               |
+| `npm run build`            | Build application to `dist/`                                     |
+| `npm run typecheck`        | Run TypeScript type check                                        |
+| `npm run lint`             | Run Oxlint                                                       |
+| `npm run format`           | Format project files with Prettier                               |
+| `npm run format:check`     | Verify Prettier formatting                                       |
+| `npm run knip`             | Detect unused files, exports, and dependencies                   |
+| `npm test`                 | Run unit and contract tests once (Vitest)                        |
+| `npm run test:unit`        | Run unit and contract tests once (alias of `test`)               |
+| `npm run test:watch`       | Run unit tests in watch mode                                     |
+| `npm run test:coverage`    | Run tests with coverage                                          |
+| `npm run test:e2e`         | Run Supertest E2E tests (requires PostgreSQL)                    |
+| `npm run test:integration` | Run PostgreSQL integration tests (Testcontainers)                |
+| `npm run check`            | Fast gate: lint, format:check, typecheck, knip, and unit tests   |
+| `npm run verify`           | Full gate (`pre-push`): check + `openapi:check` + `openapi:lint` |
 
 To run integration tests without Docker, point `TEST_DATABASE_URL` to an empty PostgreSQL database:
 
@@ -166,18 +171,19 @@ TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_i
 
 ### Database & contract scripts
 
-| Command                             | Description                                                   |
-| ----------------------------------- | ------------------------------------------------------------- |
-| `npm run db:generate`               | Generate Drizzle migration from schema changes                |
-| `npm run db:migrate`                | Run pending migrations                                        |
-| `npm run db:migrate:fresh`          | Destructive: drop `public` + `drizzle` schemas and re-migrate |
-| `npm run db:migrate:fresh:seed`     | Destructive: fresh migrate followed by seed                   |
-| `npm run db:migrate:prod`           | Run migrations from compiled `dist/scripts/migrate.js`        |
-| `npm run db:seed`                   | Seed permissions, roles, users, menus, and products           |
-| `npm run openapi:export`            | Build and export `contract/openapi.json`                      |
-| `npm run openapi:lint`              | Validate OpenAPI 3.1 artifact                                 |
-| `npm run contract:test`             | Run static contract tests against `openapi.json`              |
-| `npm run contract:schemathesis`     | Run Schemathesis against live API (requires Docker)           |
+| Command                         | Description                                                   |
+| ------------------------------- | ------------------------------------------------------------- |
+| `npm run db:generate`           | Generate Drizzle migration from schema changes                |
+| `npm run db:migrate`            | Run pending migrations                                        |
+| `npm run db:migrate:fresh`      | Destructive: drop `public` + `drizzle` schemas and re-migrate |
+| `npm run db:migrate:fresh:seed` | Destructive: fresh migrate followed by seed                   |
+| `npm run db:migrate:prod`       | Run migrations from compiled `dist/scripts/migrate.js`        |
+| `npm run db:seed`               | Seed permissions, roles, users, menus, and products           |
+| `npm run openapi:export`        | Build and export `contract/openapi.json`                      |
+| `npm run openapi:lint`          | Validate OpenAPI 3.1 artifact (via `tsx`, no rebuild)         |
+| `npm run openapi:check`         | Export OpenAPI and fail if `contract/openapi.json` has drift  |
+| `npm run contract:test`         | Run static contract tests against `openapi.json`              |
+| `npm run contract:schemathesis` | Run Schemathesis against live API (requires Docker)           |
 
 ### Docker
 
@@ -200,10 +206,7 @@ mounted at `./storage/logs` so they survive container recreation.
 Before submitting changes, run:
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
-npm run build
+npm run verify
 ```
 
 ## Project structure
@@ -243,7 +246,7 @@ npm run openapi:export
 npm run contract:test
 ```
 
-Then copy `contract/openapi.json` to each consuming frontend repository (`../shadcn-react-starter`, `../shadcn-vue-starter`, or `../shadcn-angular-starter`) and regenerate its typed API client (for example `npm run api:generate`). Do not edit `contract/openapi.json` manually.
+Then copy `contract/openapi.json` to each consuming frontend repository (`../shadcn-react-starter`, `../shadcn-vue-starter`, or `../shadcn-angular-starter`) and regenerate its typed API client (for example `pnpm api:generate`). Do not edit `contract/openapi.json` manually.
 
 ## Audit log
 

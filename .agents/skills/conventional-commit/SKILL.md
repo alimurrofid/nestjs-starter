@@ -31,20 +31,27 @@ flowchart TD
 ```
 
 ### Step 1: Audit History & Status
+
 Run audit commands:
+
 ```bash
 git status --short
 git diff --stat
 ```
+
 Understand every modified, newly created, or deleted file.
 
 ### Step 2: Group Changes Atomically
+
 Split changes into independent commits. Do not combine:
+
 - Database/backend changes with frontend styling changes.
 - New feature additions with bug fixes or tooling configuration updates.
 
 ### Step 3: Conventional Commits 1.0.0 Format
+
 Use the pattern:
+
 ```text
 <type>(<scope>): <short imperative subject in lowercase>
 
@@ -53,6 +60,7 @@ Use the pattern:
 ```
 
 **Allowed Types**:
+
 - `feat`: New feature or module (e.g. `feat(ui): add progress and combobox components`).
 - `fix`: Bug fix (e.g. `fix(auth): resolve redirect loop on expired session`).
 - `refactor`: Code restructuring without changing functionality (e.g. `refactor(controllers): simplify query builder`).
@@ -63,9 +71,12 @@ Use the pattern:
 - `perf`: Code or query performance improvements.
 
 ### Step 4: Present the Commit Plan to the User
+
 Show a clear table or list:
+
 ```markdown
 ### Commit Plan:
+
 1. **Group 1**: `feat(scope): description`
    - Files: `path/to/file1`, `path/to/file2`
    - Summary: Reason and impact of the changes.
@@ -73,14 +84,18 @@ Show a clear table or list:
    - Files: `path/to/file3`
    - Summary: Reason and impact of the changes.
 ```
-Ask: *"Do you approve the commit plan above for execution?"*
+
+Ask: _"Do you approve the commit plan above for execution?"_
 
 ### Step 5: Execute After Approval
+
 After the user confirms:
+
 ```bash
 git add <specific-files-for-group-1>
 git commit -m "type(scope): commit message"
 ```
+
 Repeat until all changes are committed separately and cleanly.
 
 ---
@@ -110,5 +125,5 @@ Example: `feat(products): add bulk delete endpoint`, `fix(menus): prevent parent
 - `contract/openapi.json` changes belong in their own commit (`chore(api)` or `feat(api)`).
 - Migrations are forward-only; schema + migration + seed changes go together in one commit.
 - Audit logs are file-based in `storage/logs`; never commit them.
-- Run `npm run lint && npm run typecheck && npm test` before proposing commits for non-trivial changes.
-- The system-level git trailer (`Generated with Devin` / `Co-Authored-By`) is only added when the user explicitly asks for it — default to clean Conventional Commits per this skill.
+- Run `npm run verify` before proposing commits for non-trivial changes.
+- Only add git attribution trailers (`Co-Authored-By` / generated-with) when the user explicitly asks for them — default to clean Conventional Commits per this skill.

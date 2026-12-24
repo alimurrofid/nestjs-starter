@@ -80,11 +80,15 @@ npm run start:prod
 npm run build
 npm run typecheck
 npm run lint
-npm test
-npm run test:watch
-npm run test:cov
-npm run test:e2e
 npm run format
+npm run format:check
+npm run knip
+npm test
+npm run test:unit
+npm run test:watch
+npm run test:coverage
+npm run test:e2e
+npm run test:integration
 ```
 
 Database and contract scripts:
@@ -96,15 +100,16 @@ npm run db:migrate:fresh
 npm run db:migrate:fresh:seed
 npm run db:seed
 npm run openapi:export
+npm run openapi:lint
+npm run openapi:check
+npm run contract:test
 ```
 
 Run at minimum before finishing a non-trivial change:
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
-npm run build
+npm run check     # fast gate: lint, format:check, typecheck, knip, test:unit
+npm run verify    # full gate (pre-push): check + openapi:check + openapi:lint
 ```
 
 ## Architecture rules
@@ -243,6 +248,6 @@ A task is done when:
 
 - Behavior matches `contract/openapi.json`.
 - Tests cover the change.
-- `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` pass.
+- `npm run verify` passes (covers `lint`, `format:check`, `typecheck`, `knip`, `test:unit`, `openapi:check`, and `openapi:lint`).
 - OpenAPI is updated if the API changed.
 - No secret or generated local file is staged.
