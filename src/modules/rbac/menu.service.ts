@@ -88,19 +88,24 @@ export class MenuService {
       childrenOf.set(row.parentId, list);
     }
 
-    const attach = (row: MenuTreeRow): MenuNode => {
+    const visited = new Set<number>();
+    const attach = (row: MenuTreeRow): MenuNode | null => {
+      if (visited.has(row.id)) return null;
+      visited.add(row.id);
       const node = byId.get(row.id)!;
       const kids = (childrenOf.get(row.id) ?? [])
         .slice()
         .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-      node.children = kids.map(attach);
+      node.children = kids
+        .map(attach)
+        .filter((child): child is MenuNode => child !== null);
       return node;
     };
 
     const roots = (childrenOf.get(null) ?? [])
       .slice()
       .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
-    return roots.map(attach);
+    return roots.map(attach).filter((node): node is MenuNode => node !== null);
   }
 
   private pruneEmptyGroups(node: MenuNode): MenuNode | null {
@@ -147,15 +152,33 @@ export class MenuService {
   private async loadActiveMenus(): Promise<MenuTreeRow[]> {
     const result = await this.database.db.execute<RawMenuTreeRow>(sql`
       with recursive active_tree as (
-        select m.*
+        select
+          m.m_menus_id,
+          m.code,
+          m.name,
+          m.url,
+          m.icon,
+          m.parent_id,
+          m.sort_order,
+          m.permission_id,
+          m.is_active
         from m_menus m
         where m.is_active and m.parent_id is null
         union all
-        select m.*
+        select
+          m.m_menus_id,
+          m.code,
+          m.name,
+          m.url,
+          m.icon,
+          m.parent_id,
+          m.sort_order,
+          m.permission_id,
+          m.is_active
         from m_menus m
         join active_tree t on m.parent_id = t.m_menus_id
         where m.is_active
-      )
+      ) cycle m_menus_id set is_cycle using path
       select
         m.m_menus_id as id,
         m.code,
@@ -170,6 +193,7 @@ export class MenuService {
         p.is_active as permission_is_active
       from active_tree m
       left join m_permissions p on p.m_permissions_id = m.permission_id
+      where not m.is_cycle
       order by m.sort_order, m.m_menus_id
     `);
     return result.rows.map(toMenuTreeRow);

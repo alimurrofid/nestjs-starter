@@ -81,9 +81,14 @@ function writeChain() {
     'set',
     'for',
     'onConflictDoNothing',
+    'orderBy',
+    'innerJoin',
+    'from',
+    'limit',
   ]) {
     builder[method] = vi.fn(() => builder);
   }
+  builder.execute = vi.fn().mockResolvedValue({ rows: [] });
   // oxlint-disable-next-line unicorn/no-thenable -- thenable mock for Drizzle query chains
   builder.then = (resolve: (value: unknown[]) => unknown) =>
     Promise.resolve([]).then(resolve);
@@ -249,7 +254,11 @@ describe('AccessService', () => {
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     };
-    const select = vi
+    const select = vi.fn().mockReturnValueOnce(chain([{ count: 3 }]));
+    const permissionService = {
+      invalidateUsersWithRole: vi.fn(),
+    } as unknown as PermissionService;
+    const txSelect = vi
       .fn()
       .mockReturnValueOnce(chain([role]))
       .mockReturnValueOnce(
@@ -258,13 +267,6 @@ describe('AccessService', () => {
           { id: 1, isActive: true },
         ]),
       )
-      .mockReturnValueOnce(chain([{ count: 3 }]));
-    const permissionService = {
-      invalidateUsersWithRole: vi.fn(),
-    } as unknown as PermissionService;
-    const txSelect = vi
-      .fn()
-      .mockReturnValueOnce(chain([]))
       .mockReturnValueOnce(chain([{ permissionId: 5 }, { permissionId: 1 }]));
     const service = new AccessService(
       transactionalDatabase(select, undefined, txSelect),
@@ -293,7 +295,8 @@ describe('AccessService', () => {
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: new Date('2026-01-01T00:00:00.000Z'),
     };
-    const select = vi
+    const select = vi.fn().mockReturnValueOnce(chain([{ count: 3 }]));
+    const txSelect = vi
       .fn()
       .mockReturnValueOnce(chain([role]))
       .mockReturnValueOnce(
@@ -302,10 +305,6 @@ describe('AccessService', () => {
           { id: 4, isActive: true },
         ]),
       )
-      .mockReturnValueOnce(chain([{ count: 3 }]));
-    const txSelect = vi
-      .fn()
-      .mockReturnValueOnce(chain([]))
       .mockReturnValueOnce(chain([{ permissionId: 1 }, { permissionId: 2 }]));
     const tx = writeChain();
     tx.select = txSelect;
@@ -342,10 +341,6 @@ describe('AccessService', () => {
     const select = vi
       .fn()
       .mockReturnValueOnce(
-        chain([{ id: 2, isActive: true, isSuperAdmin: false }]),
-      )
-      .mockReturnValueOnce(chain([{ id: 5, isActive: true }]))
-      .mockReturnValueOnce(
         chain([{ m_roles_id: 2, code: 'admin', name: 'Admin' }]),
       );
     const permissionService = {
@@ -366,6 +361,10 @@ describe('AccessService', () => {
           },
         ]),
       )
+      .mockReturnValueOnce(
+        chain([{ id: 2, isActive: true, isSuperAdmin: false }]),
+      )
+      .mockReturnValueOnce(chain([{ id: 5, isActive: true }]))
       .mockReturnValueOnce(chain([{ roleId: 2 }]))
       .mockReturnValueOnce(chain([{ permissionId: 5 }]));
     const service = new AccessService(
@@ -385,26 +384,26 @@ describe('AccessService', () => {
   });
 
   it('rejects non-super-admin assigning super-admin role inside transaction (403)', async () => {
-    const select = vi
-      .fn()
-      .mockReturnValueOnce(
-        chain([{ id: 1, isActive: true, isSuperAdmin: true }]),
-      )
-      .mockReturnValueOnce(chain([]));
+    const select = vi.fn();
     const permissionService = {
       isSuperAdminUser: vi.fn().mockResolvedValue(false),
     } as unknown as PermissionService;
-    const txSelect = vi.fn().mockReturnValueOnce(
-      chain([
-        {
-          id: 2,
-          name: 'Target',
-          username: 'target',
-          email: null,
-          isActive: true,
-        },
-      ]),
-    );
+    const txSelect = vi
+      .fn()
+      .mockReturnValueOnce(
+        chain([
+          {
+            id: 2,
+            name: 'Target',
+            username: 'target',
+            email: null,
+            isActive: true,
+          },
+        ]),
+      )
+      .mockReturnValueOnce(
+        chain([{ id: 1, isActive: true, isSuperAdmin: true }]),
+      );
     const service = new AccessService(
       transactionalDatabase(select, undefined, txSelect),
       { record: vi.fn() } as unknown as AuditService,
@@ -417,12 +416,23 @@ describe('AccessService', () => {
   });
 
   it('rejects user access when a role does not exist', async () => {
-    const select = vi
+    const select = vi.fn();
+    const txSelect = vi
       .fn()
-      .mockReturnValueOnce(chain([]))
+      .mockReturnValueOnce(
+        chain([
+          {
+            id: 1,
+            name: 'Admin',
+            username: 'admin',
+            email: null,
+            isActive: true,
+          },
+        ]),
+      )
       .mockReturnValueOnce(chain([]));
     const service = new AccessService(
-      transactionalDatabase(select),
+      transactionalDatabase(select, undefined, txSelect),
       { record: vi.fn() } as unknown as AuditService,
       { isSuperAdminUser: vi.fn() } as unknown as PermissionService,
     );
@@ -445,9 +455,12 @@ describe('AccessService', () => {
     );
     await expect(emptyService.listRolePermissions()).resolves.toEqual([]);
 
-    const missingSelect = vi.fn().mockReturnValueOnce(chain([]));
     const missingService = new AccessService(
-      fakeDatabase(missingSelect, vi.fn()),
+      transactionalDatabase(
+        vi.fn(),
+        undefined,
+        vi.fn(() => chain([])),
+      ),
       { record: vi.fn() } as unknown as AuditService,
       { invalidateUsersWithRole: vi.fn() } as unknown as PermissionService,
     );
@@ -455,11 +468,12 @@ describe('AccessService', () => {
       missingService.setRolePermissions(99, { permissions: [] }, actor()),
     ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
 
-    const superSelect = vi
-      .fn()
-      .mockReturnValueOnce(chain([{ id: 1, isSuperAdmin: true }]));
     const superService = new AccessService(
-      fakeDatabase(superSelect, vi.fn()),
+      transactionalDatabase(
+        vi.fn(),
+        undefined,
+        vi.fn(() => chain([{ id: 1, isSuperAdmin: true }])),
+      ),
       { record: vi.fn() } as unknown as AuditService,
       { invalidateUsersWithRole: vi.fn() } as unknown as PermissionService,
     );
@@ -467,12 +481,12 @@ describe('AccessService', () => {
       superService.setRolePermissions(1, { permissions: [] }, actor()),
     ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
 
-    const inactivePermSelect = vi
+    const inactivePermTxSelect = vi
       .fn()
       .mockReturnValueOnce(chain([{ id: 2, isSuperAdmin: false }]))
       .mockReturnValueOnce(chain([{ id: 5, isActive: false }]));
     const inactivePermService = new AccessService(
-      fakeDatabase(inactivePermSelect, vi.fn()),
+      transactionalDatabase(vi.fn(), undefined, inactivePermTxSelect),
       { record: vi.fn() } as unknown as AuditService,
       { invalidateUsersWithRole: vi.fn() } as unknown as PermissionService,
     );
@@ -482,10 +496,6 @@ describe('AccessService', () => {
   });
 
   it('rejects self-revoking or removing last active super-admin via setUserAccess (409)', async () => {
-    const selfSelect = vi
-      .fn()
-      .mockReturnValueOnce(chain([]))
-      .mockReturnValueOnce(chain([]));
     const selfTx = vi.fn().mockReturnValueOnce(
       chain([
         {
@@ -498,7 +508,7 @@ describe('AccessService', () => {
       ]),
     );
     const selfService = new AccessService(
-      transactionalDatabase(selfSelect, undefined, selfTx),
+      transactionalDatabase(vi.fn(), undefined, selfTx),
       { record: vi.fn() } as unknown as AuditService,
       {
         isSuperAdminUser: vi.fn().mockResolvedValue(true),
@@ -512,10 +522,6 @@ describe('AccessService', () => {
       ),
     ).rejects.toMatchObject({ status: 409, code: 'CONFLICT' });
 
-    const lastSelect = vi
-      .fn()
-      .mockReturnValueOnce(chain([]))
-      .mockReturnValueOnce(chain([]));
     const lastTx = vi
       .fn()
       .mockReturnValueOnce(
@@ -531,7 +537,7 @@ describe('AccessService', () => {
       )
       .mockReturnValueOnce(chain([]));
     const lastService = new AccessService(
-      transactionalDatabase(lastSelect, undefined, lastTx),
+      transactionalDatabase(vi.fn(), undefined, lastTx),
       { record: vi.fn() } as unknown as AuditService,
       {
         isSuperAdminUser: vi.fn().mockResolvedValue(true),

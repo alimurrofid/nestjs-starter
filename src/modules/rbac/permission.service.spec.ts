@@ -98,6 +98,42 @@ describe('PermissionService', () => {
     await expect(service.isSuperAdminUser(1)).resolves.toBe(false);
   });
 
+  it('does not overwrite cache with stale data when invalidate runs mid-flight', async () => {
+    let resolveQuery!: (value: { rows: unknown[] }) => void;
+    let markStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      markStarted = resolve;
+    });
+    const select = vi.fn(() => chain([]));
+    const execute = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<{ rows: unknown[] }>((resolve) => {
+            resolveQuery = resolve;
+            markStarted();
+          }),
+      )
+      .mockResolvedValueOnce({
+        rows: [{ permission_id: 2, permission_code: 'products.view' }],
+      });
+    const service = serviceWith(select, execute);
+
+    const inflight = service.getEffective(42);
+    await started;
+    service.invalidate(42);
+    resolveQuery({
+      rows: [{ permission_id: 1, permission_code: 'dashboard.view' }],
+    });
+    const staleResult = await inflight;
+    expect(staleResult.permissions).toEqual(['dashboard.view']);
+
+    // Next call must miss cache because invalidate incremented the epoch mid-flight
+    const fresh = await service.getEffective(42);
+    expect(fresh.permissions).toEqual(['products.view']);
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+
   it('invalidates users with a role', async () => {
     const select = vi.fn(() => chain([{ userId: 7 }]));
     const service = serviceWith(select, vi.fn());

@@ -1,6 +1,5 @@
 import { z } from 'zod';
 import type { UserRow } from '../../database/schema/index.js';
-import type { MenuNode } from '../../modules/menus/menus.mapper.js';
 import { isoDatetime } from '../zod/zod.helpers.js';
 
 export type PublicUserRow = Pick<
@@ -62,12 +61,6 @@ export type RoleBrief = z.infer<typeof RoleBriefSchema>;
 export type PermissionBrief = z.infer<typeof PermissionBriefSchema>;
 export type UserResponse = z.infer<typeof UserSchema>;
 export type UserDetail = z.infer<typeof UserDetailSchema>;
-
-export interface AuthContext {
-  user: UserResponse;
-  permissions: string[];
-  menus: MenuNode[];
-}
 
 export function toUserResponse(row: PublicUserRow): UserResponse {
   return {

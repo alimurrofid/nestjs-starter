@@ -257,4 +257,44 @@ describe('MenuService', () => {
     expect(JSON.stringify(tree)).toContain('inactive');
     expect(JSON.stringify(tree)).toContain('parent');
   });
+
+  it('terminates cleanly without recursing infinitely when rows contain a cycle', async () => {
+    const service = serviceWith(
+      [],
+      [
+        {
+          menu: menuRow({ id: 1, code: 'root', parentId: null, url: null }),
+          permissionCode: null,
+          permissionIsActive: null,
+        },
+        {
+          menu: menuRow({ id: 2, code: 'child', parentId: 1, url: null }),
+          permissionCode: null,
+          permissionIsActive: null,
+        },
+        {
+          menu: menuRow({ id: 3, code: 'cycle-a', parentId: 4, url: '/a' }),
+          permissionCode: null,
+          permissionIsActive: null,
+        },
+        {
+          menu: menuRow({ id: 4, code: 'cycle-b', parentId: 3, url: '/b' }),
+          permissionCode: null,
+          permissionIsActive: null,
+        },
+        {
+          // Duplicate row pointing back to root simulates corrupted cyclic link
+          menu: menuRow({ id: 1, code: 'root', parentId: 2, url: null }),
+          permissionCode: null,
+          permissionIsActive: null,
+        },
+      ],
+    );
+
+    const tree = await service.treeForAdmin(true);
+    expect(tree).toHaveLength(1);
+    expect(tree[0]?.code).toBe('root');
+    expect(tree[0]?.children[0]?.code).toBe('child');
+    expect(tree[0]?.children[0]?.children).toEqual([]);
+  });
 });

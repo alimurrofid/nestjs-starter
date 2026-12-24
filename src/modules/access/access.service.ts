@@ -1,9 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, ne, or, sql, type SQL } from 'drizzle-orm';
-import {
-  DatabaseService,
-  type DbTransaction,
-} from '../../database/database.service.js';
+import { and, asc, eq, inArray, or, sql, type SQL } from 'drizzle-orm';
+import { DatabaseService } from '../../database/database.service.js';
 import {
   permissions,
   rolePermissions,
@@ -24,6 +21,10 @@ import {
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
+import {
+  acquireSuperAdminLock,
+  lockAndCountOtherActiveSuperAdmins,
+} from '../rbac/super-admin-lock.js';
 import {
   toRolePermissionDetail,
   toRolePermissionSummary,
@@ -265,47 +266,43 @@ export class AccessService {
     dto: SetRolePermissionsDto,
     actor: AuthenticatedUser,
   ) {
-    const [role] = await this.database.db
-      .select()
-      .from(roles)
-      .where(eq(roles.id, roleId))
-      .limit(1);
-    if (!role) throw BusinessException.notFound('Role not found.');
-    if (role.isSuperAdmin) {
-      throw BusinessException.conflict(
-        'Permissions for the super-admin role cannot be modified.',
-      );
-    }
-
-    const permRows = dto.permissions.length
-      ? await this.database.db
-          .select({ id: permissions.id, isActive: permissions.isActive })
-          .from(permissions)
-          .where(inArray(permissions.id, dto.permissions))
-      : [];
-    if (permRows.length !== dto.permissions.length) {
-      throw BusinessException.validation(
-        'permissions',
-        'One or more permissions were not found.',
-      );
-    }
-    if (permRows.some((row) => !row.isActive)) {
-      throw BusinessException.validation(
-        'permissions',
-        'Inactive permissions cannot be assigned.',
-      );
-    }
-
     let previousPermissionIds: number[] = [];
     let addedPermissionIds: number[] = [];
     let removedPermissionIds: number[] = [];
 
-    await this.database.db.transaction(async (tx) => {
-      await tx
-        .select({ id: roles.id })
+    const role = await this.database.db.transaction(async (tx) => {
+      const [lockedRole] = await tx
+        .select()
         .from(roles)
         .where(eq(roles.id, roleId))
+        .limit(1)
         .for('update');
+      if (!lockedRole) throw BusinessException.notFound('Role not found.');
+      if (lockedRole.isSuperAdmin) {
+        throw BusinessException.conflict(
+          'Permissions for the super-admin role cannot be modified.',
+        );
+      }
+
+      const permRows = dto.permissions.length
+        ? await tx
+            .select({ id: permissions.id, isActive: permissions.isActive })
+            .from(permissions)
+            .where(inArray(permissions.id, dto.permissions))
+            .for('share')
+        : [];
+      if (permRows.length !== dto.permissions.length) {
+        throw BusinessException.validation(
+          'permissions',
+          'One or more permissions were not found.',
+        );
+      }
+      if (permRows.some((row) => !row.isActive)) {
+        throw BusinessException.validation(
+          'permissions',
+          'Inactive permissions cannot be assigned.',
+        );
+      }
 
       const existing = await tx
         .select({ permissionId: rolePermissions.permissionId })
@@ -345,6 +342,7 @@ export class AccessService {
           )
           .onConflictDoNothing();
       }
+      return lockedRole;
     });
 
     if (addedPermissionIds.length > 0 || removedPermissionIds.length > 0) {
@@ -366,12 +364,15 @@ export class AccessService {
       });
     }
 
-    const permIds = permRows.map((row) => row.id);
     const userCount = await this.database.db
       .select({ count: sql<number>`count(*)::int` })
       .from(userRoles)
       .where(eq(userRoles.roleId, roleId));
-    return toRolePermissionDetail(role, permIds, userCount[0]?.count ?? 0);
+    return toRolePermissionDetail(
+      role,
+      dto.permissions,
+      userCount[0]?.count ?? 0,
+    );
   }
 
   /**
@@ -496,52 +497,6 @@ export class AccessService {
     dto: SetUserAccessDto,
     actor: AuthenticatedUser,
   ) {
-    const [roleRows, permRows] = await Promise.all([
-      dto.roles.length
-        ? this.database.db
-            .select({
-              id: roles.id,
-              isActive: roles.isActive,
-              isSuperAdmin: roles.isSuperAdmin,
-            })
-            .from(roles)
-            .where(inArray(roles.id, dto.roles))
-        : Promise.resolve([]),
-      dto.direct_permissions.length
-        ? this.database.db
-            .select({ id: permissions.id, isActive: permissions.isActive })
-            .from(permissions)
-            .where(inArray(permissions.id, dto.direct_permissions))
-        : Promise.resolve([]),
-    ]);
-
-    if (roleRows.length !== dto.roles.length) {
-      throw BusinessException.validation(
-        'roles',
-        'One or more roles were not found.',
-      );
-    }
-    if (roleRows.some((row) => !row.isActive)) {
-      throw BusinessException.validation(
-        'roles',
-        'Inactive roles cannot be assigned.',
-      );
-    }
-    if (permRows.length !== dto.direct_permissions.length) {
-      throw BusinessException.validation(
-        'direct_permissions',
-        'One or more permissions were not found.',
-      );
-    }
-    if (permRows.some((row) => !row.isActive)) {
-      throw BusinessException.validation(
-        'direct_permissions',
-        'Inactive permissions cannot be assigned.',
-      );
-    }
-
-    const assignsSuper = roleRows.some((row) => row.isSuperAdmin);
-
     let previousRoleIds: number[] = [];
     let previousDirectPermissionIds: number[] = [];
     let addedRoleIds: number[] = [];
@@ -550,6 +505,8 @@ export class AccessService {
     let removedDirectPermissionIds: number[] = [];
 
     const user = await this.database.db.transaction(async (tx) => {
+      await acquireSuperAdminLock(tx);
+
       const [lockedUser] = await tx
         .select(USER_ACCESS_COLUMNS)
         .from(users)
@@ -558,6 +515,54 @@ export class AccessService {
       if (!lockedUser) {
         throw BusinessException.notFound('User not found.');
       }
+
+      const [roleRows, permRows] = await Promise.all([
+        dto.roles.length
+          ? tx
+              .select({
+                id: roles.id,
+                isActive: roles.isActive,
+                isSuperAdmin: roles.isSuperAdmin,
+              })
+              .from(roles)
+              .where(inArray(roles.id, dto.roles))
+              .for('share')
+          : Promise.resolve([]),
+        dto.direct_permissions.length
+          ? tx
+              .select({ id: permissions.id, isActive: permissions.isActive })
+              .from(permissions)
+              .where(inArray(permissions.id, dto.direct_permissions))
+              .for('share')
+          : Promise.resolve([]),
+      ]);
+
+      if (roleRows.length !== dto.roles.length) {
+        throw BusinessException.validation(
+          'roles',
+          'One or more roles were not found.',
+        );
+      }
+      if (roleRows.some((row) => !row.isActive)) {
+        throw BusinessException.validation(
+          'roles',
+          'Inactive roles cannot be assigned.',
+        );
+      }
+      if (permRows.length !== dto.direct_permissions.length) {
+        throw BusinessException.validation(
+          'direct_permissions',
+          'One or more permissions were not found.',
+        );
+      }
+      if (permRows.some((row) => !row.isActive)) {
+        throw BusinessException.validation(
+          'direct_permissions',
+          'Inactive permissions cannot be assigned.',
+        );
+      }
+
+      const assignsSuper = roleRows.some((row) => row.isSuperAdmin);
 
       const [targetIsSuper, actorIsSuper] = await Promise.all([
         this.permissionService.isSuperAdminUser(userId, tx),
@@ -580,8 +585,8 @@ export class AccessService {
         );
       }
       if (targetIsSuper && !assignsSuper) {
-        const remaining = await this.lockAndCountOtherActiveSuperAdmins(
-          userId,
+        const remaining = await lockAndCountOtherActiveSuperAdmins(
+          [userId],
           tx,
         );
         if (remaining === 0) {
@@ -726,26 +731,5 @@ export class AccessService {
       directPermissionIds: dto.direct_permissions,
       effectivePermissions: effective,
     });
-  }
-
-  private async lockAndCountOtherActiveSuperAdmins(
-    excludeUserId: number,
-    tx: DbTransaction,
-  ): Promise<number> {
-    const rows = await tx
-      .select({ id: users.id })
-      .from(users)
-      .innerJoin(userRoles, eq(userRoles.userId, users.id))
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(
-        and(
-          ne(users.id, excludeUserId),
-          eq(users.isActive, true),
-          eq(roles.isSuperAdmin, true),
-          eq(roles.isActive, true),
-        ),
-      )
-      .for('update', { of: users });
-    return new Set(rows.map((row) => row.id)).size;
   }
 }

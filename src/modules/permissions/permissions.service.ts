@@ -37,7 +37,9 @@ import {
 const rolesCountSql = sql`(
   select count(*)::int
   from r_role_permissions rp
+  join m_roles r on r.m_roles_id = rp.role_id
   where rp.permission_id = ${permissions.id}
+    and r.is_super_admin = false
 )`;
 
 const usersCountSql = sql`(
@@ -102,7 +104,13 @@ export class PermissionsService {
         count: sql<number>`count(*)::int`,
       })
       .from(rolePermissions)
-      .where(inArray(rolePermissions.permissionId, permissionIds))
+      .innerJoin(roles, eq(roles.id, rolePermissions.roleId))
+      .where(
+        and(
+          inArray(rolePermissions.permissionId, permissionIds),
+          eq(roles.isSuperAdmin, false),
+        ),
+      )
       .groupBy(rolePermissions.permissionId);
     const userRows = await this.database.db
       .select({
@@ -218,22 +226,11 @@ export class PermissionsService {
     }
     if (dto.is_active !== undefined) updates.isActive = dto.is_active;
 
-    let row: typeof permissions.$inferSelect | undefined;
-    try {
-      [row] = await this.database.db
-        .update(permissions)
-        .set(updates)
-        .where(eq(permissions.id, id))
-        .returning();
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw BusinessException.conflict(
-          'Permission code is already in use.',
-          'code',
-        );
-      }
-      throw error;
-    }
+    const [row] = await this.database.db
+      .update(permissions)
+      .set(updates)
+      .where(eq(permissions.id, id))
+      .returning();
     if (!row) {
       throw BusinessException.notFound('Permission not found.');
     }

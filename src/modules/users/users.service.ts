@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { and, eq, inArray, ne, notInArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne, sql } from 'drizzle-orm';
 import {
   DatabaseService,
   type DbExecutor,
@@ -34,6 +34,10 @@ import {
 } from '../../common/mappers/user.mapper.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
+import {
+  acquireSuperAdminLock,
+  lockAndCountOtherActiveSuperAdmins,
+} from '../rbac/super-admin-lock.js';
 import { PasswordService } from '../auth/password.service.js';
 import { SessionService } from '../auth/session.service.js';
 import type { CreateUserDto, UpdateUserDto } from './users.dto.js';
@@ -152,11 +156,12 @@ export class UsersService {
     username?: string | null,
     email?: string | null,
     excludeId?: number,
+    executor: DbExecutor = this.database.db,
   ) {
     if (username) {
       const conditions = [sql`lower(${users.username}) = ${username}`];
       if (excludeId) conditions.push(ne(users.id, excludeId));
-      const [dup] = await this.database.db
+      const [dup] = await executor
         .select({ id: users.id })
         .from(users)
         .where(and(...conditions))
@@ -171,7 +176,7 @@ export class UsersService {
     if (email) {
       const conditions = [sql`lower(${users.email}) = ${email}`];
       if (excludeId) conditions.push(ne(users.id, excludeId));
-      const [dup] = await this.database.db
+      const [dup] = await executor
         .select({ id: users.id })
         .from(users)
         .where(and(...conditions))
@@ -182,12 +187,17 @@ export class UsersService {
     }
   }
 
-  private async validateRoleIds(roleIds: number[]): Promise<void> {
+  private async validateRoleIds(
+    roleIds: number[],
+    executor: DbExecutor = this.database.db,
+    lock = false,
+  ): Promise<void> {
     if (roleIds.length === 0) return;
-    const rows = await this.database.db
+    const baseQuery = executor
       .select({ id: roles.id, isActive: roles.isActive })
       .from(roles)
       .where(inArray(roles.id, roleIds));
+    const rows = lock ? await baseQuery.for('share') : await baseQuery;
     if (rows.length !== roleIds.length) {
       throw BusinessException.validation(
         'roles',
@@ -266,25 +276,28 @@ export class UsersService {
     const email = dto.email?.trim().toLowerCase() || null;
     await this.assertUnique(username, email);
 
-    let roleIds: number[];
-    if (dto.roles === undefined) {
-      const [fallback] = await this.database.db
-        .select({ id: roles.id })
-        .from(roles)
-        .where(eq(roles.code, 'user'))
-        .limit(1);
-      roleIds = fallback ? [fallback.id] : [];
-    } else {
-      roleIds = dto.roles;
-    }
-    await this.validateRoleIds(roleIds);
-    await this.assertCanAssignRoles(actor.id, roleIds, null);
-
+    // Hash outside the transaction so CPU-bound Argon2id work does not hold a DB connection.
     const passwordHash = await this.passwords.hash(dto.password);
 
+    let roleIds: number[] = [];
     let row: UserRow;
     try {
       row = await this.database.db.transaction(async (tx) => {
+        await this.assertUnique(username, email, undefined, tx);
+        if (dto.roles === undefined) {
+          const [fallback] = await tx
+            .select({ id: roles.id })
+            .from(roles)
+            .where(eq(roles.code, 'user'))
+            .limit(1)
+            .for('share');
+          roleIds = fallback ? [fallback.id] : [];
+        } else {
+          roleIds = dto.roles;
+        }
+        await this.validateRoleIds(roleIds, tx, true);
+        await this.assertCanAssignRoles(actor.id, roleIds, null, tx);
+
         const [inserted] = await tx
           .insert(users)
           .values({
@@ -370,7 +383,7 @@ export class UsersService {
       );
     }
 
-    const remaining = await this.lockAndCountOtherActiveSuperAdmins(
+    const remaining = await lockAndCountOtherActiveSuperAdmins(
       [targetUserId],
       executor,
     );
@@ -382,45 +395,11 @@ export class UsersService {
     }
   }
 
-  private async lockAndCountOtherActiveSuperAdmins(
-    excludeUserIds: number[],
-    executor: DbExecutor,
-  ): Promise<number> {
-    await executor
-      .select({ id: users.id })
-      .from(users)
-      .innerJoin(userRoles, eq(userRoles.userId, users.id))
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .where(
-        and(
-          sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true`,
-          eq(users.isActive, true),
-        ),
-      )
-      .for('update', { of: users });
-
-    const [row] = await executor
-      .select({ count: sql<number>`count(distinct ${users.id})::int` })
-      .from(userRoles)
-      .innerJoin(roles, eq(roles.id, userRoles.roleId))
-      .innerJoin(users, eq(users.id, userRoles.userId))
-      .where(
-        and(
-          sql`${roles.isSuperAdmin} = true and ${roles.isActive} = true and ${users.isActive} = true`,
-          notInArray(users.id, excludeUserIds),
-        ),
-      );
-    return row?.count ?? 0;
-  }
-
   async update(
     id: number,
     dto: UpdateUserDto,
     actor: AuthenticatedUser,
   ): Promise<UserDetail> {
-    const current = await this.findRow(id);
-    const isSelf = id === actor.id;
-
     if (!hasDefinedFields(dto)) {
       throw BusinessException.validation(
         'body',
@@ -428,16 +407,19 @@ export class UsersService {
       );
     }
 
-    const targetIsSuper = await this.permissionService.isSuperAdminUser(id);
-    const actorIsSuper = await this.permissionService.isSuperAdminUser(
+    const isSelf = id === actor.id;
+    // Fast-fail before hashing a new password; re-verified under row locks inside the transaction.
+    const preflightCurrent = await this.findRow(id);
+    const preflightTargetIsSuper =
+      await this.permissionService.isSuperAdminUser(id);
+    const preflightActorIsSuper = await this.permissionService.isSuperAdminUser(
       actor.id,
     );
-    if (targetIsSuper && !actorIsSuper) {
+    if (preflightTargetIsSuper && !preflightActorIsSuper) {
       throw BusinessException.forbidden(
         'Only super-admins can update a super-admin account.',
       );
     }
-
     if (isSelf && dto.is_active === false) {
       throw BusinessException.validation(
         'is_active',
@@ -445,67 +427,17 @@ export class UsersService {
       );
     }
 
-    const updates: Partial<typeof users.$inferInsert> = {
-      updatedBy: actor.id,
-    };
-    const before: Record<string, unknown> = {};
-    const after: Record<string, unknown> = {};
-
-    if (dto.name !== undefined && dto.name !== current.name) {
-      updates.name = dto.name;
-      before.name = current.name;
-      after.name = dto.name;
-    }
-    if (dto.username !== undefined) {
-      const username = dto.username.trim().toLowerCase();
-      if (username !== current.username) {
-        await this.assertUnique(username, null, id);
-        updates.username = username;
-        before.username = current.username;
-        after.username = username;
-      }
-    }
-    if (dto.email !== undefined) {
-      const email = dto.email?.trim().toLowerCase() || null;
-      if (email !== current.email) {
-        await this.assertUnique(null, email, id);
-        updates.email = email;
-        before.email = current.email;
-        after.email = email;
-      }
-    }
-    if (dto.phone !== undefined) {
-      const phone = trimNullable(dto.phone) ?? null;
-      if (phone !== current.phone) {
-        updates.phone = phone;
-        before.phone = current.phone;
-        after.phone = phone;
-      }
-    }
-    if (dto.address !== undefined) {
-      const address = trimNullable(dto.address) ?? null;
-      if (address !== current.address) {
-        updates.address = address;
-        before.address = current.address;
-        after.address = address;
-      }
-    }
-    if (dto.is_active !== undefined && dto.is_active !== current.isActive) {
-      updates.isActive = dto.is_active;
-      before.is_active = current.isActive;
-      after.is_active = dto.is_active;
-    }
-
-    let passwordChanged = false;
+    let passwordHash: string | undefined;
+    let passwordChangedAt: Date | undefined;
+    const passwordChanged = dto.password !== undefined;
     if (dto.password !== undefined) {
-      updates.passwordHash = await this.passwords.hash(dto.password);
-      updates.passwordChangedAt = new Date();
-      passwordChanged = true;
+      passwordHash = await this.passwords.hash(dto.password);
+      passwordChangedAt = new Date();
     }
 
-    if (dto.roles !== undefined) {
-      await this.validateRoleIds(dto.roles);
-    }
+    let before: Record<string, unknown> = {};
+    let after: Record<string, unknown> = {};
+    let shouldDeactivate = false;
 
     const roleChangesRef: {
       value: {
@@ -516,14 +448,95 @@ export class UsersService {
       } | null;
     } = { value: null };
 
-    let row = current;
+    let row = preflightCurrent;
     try {
       row = await this.database.db.transaction(async (tx) => {
-        if (updates.isActive === false && targetIsSuper) {
-          const remaining = await this.lockAndCountOtherActiveSuperAdmins(
-            [id],
-            tx,
+        if (dto.is_active === false || dto.roles !== undefined) {
+          await acquireSuperAdminLock(tx);
+        }
+
+        const [current] = await tx
+          .select()
+          .from(users)
+          .where(eq(users.id, id))
+          .limit(1)
+          .for('update');
+        if (!current) {
+          throw BusinessException.notFound('User not found.');
+        }
+
+        const targetIsSuper = await this.permissionService.isSuperAdminUser(
+          id,
+          tx,
+        );
+        const actorIsSuper = await this.permissionService.isSuperAdminUser(
+          actor.id,
+          tx,
+        );
+        if (targetIsSuper && !actorIsSuper) {
+          throw BusinessException.forbidden(
+            'Only super-admins can update a super-admin account.',
           );
+        }
+
+        const updates: Partial<typeof users.$inferInsert> = {
+          updatedBy: actor.id,
+        };
+        before = {};
+        after = {};
+
+        if (dto.name !== undefined && dto.name !== current.name) {
+          updates.name = dto.name;
+          before.name = current.name;
+          after.name = dto.name;
+        }
+        if (dto.username !== undefined) {
+          const username = dto.username.trim().toLowerCase();
+          if (username !== current.username) {
+            await this.assertUnique(username, null, id, tx);
+            updates.username = username;
+            before.username = current.username;
+            after.username = username;
+          }
+        }
+        if (dto.email !== undefined) {
+          const email = dto.email?.trim().toLowerCase() || null;
+          if (email !== current.email) {
+            await this.assertUnique(null, email, id, tx);
+            updates.email = email;
+            before.email = current.email;
+            after.email = email;
+          }
+        }
+        if (dto.phone !== undefined) {
+          const phone = trimNullable(dto.phone) ?? null;
+          if (phone !== current.phone) {
+            updates.phone = phone;
+            before.phone = current.phone;
+            after.phone = phone;
+          }
+        }
+        if (dto.address !== undefined) {
+          const address = trimNullable(dto.address) ?? null;
+          if (address !== current.address) {
+            updates.address = address;
+            before.address = current.address;
+            after.address = address;
+          }
+        }
+        if (dto.is_active !== undefined && dto.is_active !== current.isActive) {
+          updates.isActive = dto.is_active;
+          before.is_active = current.isActive;
+          after.is_active = dto.is_active;
+        }
+        if (passwordHash !== undefined && passwordChangedAt !== undefined) {
+          updates.passwordHash = passwordHash;
+          updates.passwordChangedAt = passwordChangedAt;
+        }
+        shouldDeactivate = updates.isActive === false;
+
+        if (shouldDeactivate && targetIsSuper) {
+          const remaining = await lockAndCountOtherActiveSuperAdmins([id], tx);
           if (remaining === 0) {
             throw BusinessException.conflict(
               'Cannot deactivate the last active super-admin.',
@@ -532,6 +545,7 @@ export class UsersService {
           }
         }
         if (dto.roles !== undefined) {
+          await this.validateRoleIds(dto.roles, tx, true);
           await this.assertCanAssignRoles(actor.id, dto.roles, id, tx);
         }
 
@@ -554,7 +568,7 @@ export class UsersService {
             tx,
           );
         }
-        if (passwordChanged || updates.isActive === false) {
+        if (passwordChanged || shouldDeactivate) {
           await this.sessions.revokeAllForUser(id, undefined, tx);
         }
         return updated;
@@ -644,7 +658,7 @@ export class UsersService {
     );
     if (activeSuperIds.size === 0) return;
 
-    const remaining = await this.lockAndCountOtherActiveSuperAdmins(
+    const remaining = await lockAndCountOtherActiveSuperAdmins(
       [...activeSuperIds],
       executor,
     );
@@ -661,10 +675,12 @@ export class UsersService {
     actor: AuthenticatedUser,
     tx: DbTransaction,
   ): Promise<{ id: number; username: string }[]> {
+    await acquireSuperAdminLock(tx);
     const locked = await tx
       .select({ id: users.id, username: users.username })
       .from(users)
       .where(inArray(users.id, ids))
+      .orderBy(asc(users.id))
       .for('update');
     const existingIds = locked.map((row) => row.id);
     if (existingIds.length === 0) return [];

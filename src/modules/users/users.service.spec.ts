@@ -81,6 +81,7 @@ describe('UsersService security and locking', () => {
 
   it('prevents non-super-admin from deleting a super-admin account inside deleteUsersInTx (403)', async () => {
     const tx = {
+      execute: vi.fn().mockResolvedValue({ rows: [] }),
       select: vi
         .fn()
         .mockReturnValueOnce(chain([{ id: 1, username: 'superadmin' }]))
@@ -111,12 +112,12 @@ describe('UsersService security and locking', () => {
 
   it('prevents deleting the last active super-admin user (409)', async () => {
     const tx = {
+      execute: vi.fn().mockResolvedValue({ rows: [] }),
       select: vi
         .fn()
         .mockReturnValueOnce(chain([{ id: 1, username: 'superadmin' }]))
         .mockReturnValueOnce(chain([{ userId: 1, userIsActive: true }]))
-        .mockReturnValueOnce(chain([{ id: 1 }]))
-        .mockReturnValueOnce(chain([{ count: 0 }])),
+        .mockReturnValueOnce(chain([{ id: 1 }])),
       delete: vi.fn(),
     };
     const db = {

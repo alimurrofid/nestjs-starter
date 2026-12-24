@@ -234,22 +234,11 @@ export class RolesService {
       updates.isActive = dto.is_active;
     }
 
-    let row: typeof roles.$inferSelect | undefined;
-    try {
-      [row] = await this.database.db
-        .update(roles)
-        .set(updates)
-        .where(eq(roles.id, id))
-        .returning();
-    } catch (error) {
-      if (isUniqueViolation(error)) {
-        throw BusinessException.conflict(
-          'Role code is already in use.',
-          'code',
-        );
-      }
-      throw error;
-    }
+    const [row] = await this.database.db
+      .update(roles)
+      .set(updates)
+      .where(eq(roles.id, id))
+      .returning();
     if (!row) throw BusinessException.notFound('Role not found.');
 
     if (updates.isActive !== undefined) {

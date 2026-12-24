@@ -29,11 +29,19 @@ interface CacheEntry extends EffectivePermissions {
 @Injectable()
 export class PermissionService {
   private readonly cache = new Map<number, CacheEntry>();
+  private readonly epochs = new Map<number, number>();
 
   constructor(private readonly database: DatabaseService) {}
 
   invalidate(userId: number): void {
     this.cache.delete(userId);
+    if (this.epochs.size >= MAX_CACHE_ENTRIES && !this.epochs.has(userId)) {
+      const oldestKey = this.epochs.keys().next().value;
+      if (oldestKey !== undefined) {
+        this.epochs.delete(oldestKey);
+      }
+    }
+    this.epochs.set(userId, (this.epochs.get(userId) ?? 0) + 1);
   }
 
   private setCache(userId: number, entry: CacheEntry): void {
@@ -63,6 +71,8 @@ export class PermissionService {
         isSuperAdmin: cached.isSuperAdmin,
       };
     }
+
+    const startEpoch = this.epochs.get(userId) ?? 0;
 
     const [superAdminRow] = await this.database.db
       .select({ id: roles.id })
@@ -105,12 +115,14 @@ export class PermissionService {
       };
     }
 
-    this.setCache(userId, {
-      permissions: result.permissions,
-      permissionIds: result.permissionIds,
-      isSuperAdmin: result.isSuperAdmin,
-      expiresAt: Date.now() + CACHE_TTL_MS,
-    });
+    if ((this.epochs.get(userId) ?? 0) === startEpoch) {
+      this.setCache(userId, {
+        permissions: result.permissions,
+        permissionIds: result.permissionIds,
+        isSuperAdmin: result.isSuperAdmin,
+        expiresAt: Date.now() + CACHE_TTL_MS,
+      });
+    }
     return result;
   }
 
