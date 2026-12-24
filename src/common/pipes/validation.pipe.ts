@@ -35,7 +35,8 @@ export function flattenZodIssues(
       }
     }
 
-    const key = issue.path.length > 0 ? issue.path.map(String).join('.') : 'body';
+    const key =
+      issue.path.length > 0 ? issue.path.map(String).join('.') : 'body';
     addFieldError(result, key, issue.message);
   }
 
@@ -64,9 +65,7 @@ const AppZodValidationPipe = createZodValidationPipe({
       status: 422,
       code: 'VALIDATION_ERROR',
       message: 'Validation failed.',
-      errors: issues
-        ? flattenZodIssues(issues)
-        : { body: ['Invalid input.'] },
+      errors: issues ? flattenZodIssues(issues) : { body: ['Invalid input.'] },
     });
   },
 });

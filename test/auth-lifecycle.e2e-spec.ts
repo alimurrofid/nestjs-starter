@@ -214,9 +214,7 @@ describe('Auth lifecycle (e2e)', () => {
       .where(eq(users.username, 'user'));
 
     try {
-      const csrfRes = await request(server)
-        .get('/api/auth/csrf')
-        .expect(200);
+      const csrfRes = await request(server).get('/api/auth/csrf').expect(200);
       const csrfCookie = cookiePair(csrfRes, 'csrf_token');
       const csrfToken = csrfRes.body.data.token as string;
 

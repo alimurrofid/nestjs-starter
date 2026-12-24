@@ -63,13 +63,18 @@ describe('CsrfService', () => {
     );
 
     expect(result.token).toBe(token);
-    expect(result.expires_at).toBe(new Date(Number(token.split('.')[1])).toISOString());
+    expect(result.expires_at).toBe(
+      new Date(Number(token.split('.')[1])).toISOString(),
+    );
     expect(responseMock.cookie).toHaveBeenCalled();
   });
 
   it('creates a new token when the cookie is missing or invalid', () => {
     const responseMock = response();
-    const result = service.getOrCreate(requestWith({ csrf_token: 'invalid' }), responseMock);
+    const result = service.getOrCreate(
+      requestWith({ csrf_token: 'invalid' }),
+      responseMock,
+    );
 
     expect(result.token).not.toBe('invalid');
     expect(service.verifyToken(result.token)).toBe(true);

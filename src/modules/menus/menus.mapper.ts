@@ -50,7 +50,15 @@ export interface MenuTreeRow {
 export function toMenuNode(
   row: Pick<
     MenuRow,
-    'id' | 'code' | 'name' | 'url' | 'icon' | 'parentId' | 'sortOrder' | 'permissionId' | 'isActive'
+    | 'id'
+    | 'code'
+    | 'name'
+    | 'url'
+    | 'icon'
+    | 'parentId'
+    | 'sortOrder'
+    | 'permissionId'
+    | 'isActive'
   >,
   permissionCode: string | null,
   children: MenuNode[] = [],

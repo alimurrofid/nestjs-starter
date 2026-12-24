@@ -5,12 +5,10 @@ import { queryInt, queryString } from '../zod/zod.helpers.js';
 const MAX_PAGE = 1_000_000;
 
 export const DataTableQuerySchema = z.object({
-  page: queryInt(
-    z.number().int().min(1).max(MAX_PAGE).default(1),
-  ).meta({ description: 'Page number (starting at 1).' }),
-  per_page: queryInt(
-    z.literal([10, 20, 50, 100]).default(10),
-  ).meta({
+  page: queryInt(z.number().int().min(1).max(MAX_PAGE).default(1)).meta({
+    description: 'Page number (starting at 1).',
+  }),
+  per_page: queryInt(z.literal([10, 20, 50, 100]).default(10)).meta({
     type: 'integer',
     description: 'Number of rows per page.',
   }),

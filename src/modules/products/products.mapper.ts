@@ -10,7 +10,10 @@ export const ProductSchema = z
     brand: z.string().meta({ example: 'Indofood' }),
     category: z.string().meta({ example: 'Instant Food' }),
     unit: z.string().meta({ example: 'pcs' }),
-    description: z.string().nullable().meta({ example: 'Sample product SKU-001' }),
+    description: z
+      .string()
+      .nullable()
+      .meta({ example: 'Sample product SKU-001' }),
     price: z.number().meta({ example: 3500 }),
     stock: z.number().int().meta({ example: 100 }),
     is_active: z.boolean().meta({ example: true }),

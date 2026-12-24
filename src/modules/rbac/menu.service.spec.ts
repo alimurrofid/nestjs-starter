@@ -5,7 +5,14 @@ import type { PermissionService } from './permission.service.js';
 
 function chain(rows: unknown[]) {
   const builder: Record<string, unknown> = {};
-  for (const method of ['from', 'leftJoin', 'where', 'limit', 'orderBy', 'groupBy']) {
+  for (const method of [
+    'from',
+    'leftJoin',
+    'where',
+    'limit',
+    'orderBy',
+    'groupBy',
+  ]) {
     builder[method] = vi.fn(() => builder);
   }
   // oxlint-disable-next-line unicorn/no-thenable -- thenable mock for Drizzle query chains
@@ -49,7 +56,11 @@ function menuRow(overrides: Record<string, unknown> = {}) {
 function serviceWith(
   executeRows: unknown[],
   selectRows: unknown[] = [],
-  effective: { permissions: string[]; permissionIds: number[]; isSuperAdmin: boolean } = {
+  effective: {
+    permissions: string[];
+    permissionIds: number[];
+    isSuperAdmin: boolean;
+  } = {
     permissions: ['dashboard.view'],
     permissionIds: [10],
     isSuperAdmin: false,
@@ -204,7 +215,13 @@ describe('MenuService', () => {
   it('keeps empty group containers in admin tree (include_inactive=false)', async () => {
     const service = serviceWith([
       row({ id: 1, code: 'empty-group', name: 'Empty Group', url: null }),
-      row({ id: 2, code: 'child', name: 'Child', url: '/child', sort_order: 2 }),
+      row({
+        id: 2,
+        code: 'child',
+        name: 'Child',
+        url: '/child',
+        sort_order: 2,
+      }),
     ]);
 
     const tree = await service.treeForAdmin(false);
@@ -216,7 +233,11 @@ describe('MenuService', () => {
     const service = serviceWith(
       [],
       [
-        { menu: menuRow({ id: 1, code: 'parent' }), permissionCode: null, permissionIsActive: null },
+        {
+          menu: menuRow({ id: 1, code: 'parent' }),
+          permissionCode: null,
+          permissionIsActive: null,
+        },
         {
           menu: menuRow({
             id: 2,

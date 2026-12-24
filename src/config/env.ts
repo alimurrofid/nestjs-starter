@@ -123,7 +123,8 @@ const envSchema = databaseEnvSchema
       ctx.addIssue({
         code: 'custom',
         path: ['DATABASE_SSL_REJECT_UNAUTHORIZED'],
-        message: 'Database TLS certificate verification must be enabled in production.',
+        message:
+          'Database TLS certificate verification must be enabled in production.',
       });
     }
 

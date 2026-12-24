@@ -2,8 +2,14 @@ import type { ArgumentMetadata } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { BusinessException } from '../errors/business.exception.js';
 import { createValidationPipe } from './validation.pipe.js';
-import { CreateProductDto, UpdateProductDto } from '../../modules/products/products.dto.js';
-import { MenuTreeQueryDto, ReorderMenusDto } from '../../modules/menus/menus.dto.js';
+import {
+  CreateProductDto,
+  UpdateProductDto,
+} from '../../modules/products/products.dto.js';
+import {
+  MenuTreeQueryDto,
+  ReorderMenusDto,
+} from '../../modules/menus/menus.dto.js';
 
 function expectValidationException(fn: () => unknown): BusinessException {
   try {
@@ -81,7 +87,10 @@ describe('createValidationPipe (Zod)', () => {
     );
     expect(nullBrand.errors).toHaveProperty('brand');
 
-    const validNull = pipe.transform({ description: null }, updateMeta) as UpdateProductDto;
+    const validNull = pipe.transform(
+      { description: null },
+      updateMeta,
+    ) as UpdateProductDto;
     expect(validNull.description).toBeNull();
   });
 
@@ -117,8 +126,12 @@ describe('createValidationPipe (Zod)', () => {
     };
 
     expect(
-      (pipe.transform({ include_inactive: 'false' }, queryMeta) as MenuTreeQueryDto)
-        .include_inactive,
+      (
+        pipe.transform(
+          { include_inactive: 'false' },
+          queryMeta,
+        ) as MenuTreeQueryDto
+      ).include_inactive,
     ).toBe(false);
     expect(
       (pipe.transform({ include_inactive: '1' }, queryMeta) as MenuTreeQueryDto)

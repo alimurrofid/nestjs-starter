@@ -6,8 +6,16 @@ import {
 } from '../common/swagger/contract-rules.js';
 
 function main(): void {
-  const file = join(import.meta.dirname, '..', '..', 'contract', 'openapi.json');
-  const document = JSON.parse(readFileSync(file, 'utf8')) as OpenApiDocumentLike;
+  const file = join(
+    import.meta.dirname,
+    '..',
+    '..',
+    'contract',
+    'openapi.json',
+  );
+  const document = JSON.parse(
+    readFileSync(file, 'utf8'),
+  ) as OpenApiDocumentLike;
 
   const problems = collectOpenApiLintProblems(document);
 
@@ -25,7 +33,9 @@ function main(): void {
   }
   const schemaCount = Object.keys(document.components?.schemas ?? {}).length;
 
-  console.log(`OpenAPI valid: ${operationCount} operations, ${schemaCount} schemas.`);
+  console.log(
+    `OpenAPI valid: ${operationCount} operations, ${schemaCount} schemas.`,
+  );
 }
 
 main();

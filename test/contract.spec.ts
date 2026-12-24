@@ -47,7 +47,10 @@ interface DocumentShape {
   >;
   components?: {
     schemas?: Record<string, SchemaObject>;
-    securitySchemes?: Record<string, { type?: string; in?: string; name?: string }>;
+    securitySchemes?: Record<
+      string,
+      { type?: string; in?: string; name?: string }
+    >;
   };
 }
 
@@ -136,7 +139,8 @@ function operations(): {
   method: string;
   operation: OperationObject;
 }[] {
-  const result: { path: string; method: string; operation: OperationObject }[] = [];
+  const result: { path: string; method: string; operation: OperationObject }[] =
+    [];
   for (const [path, pathItem] of Object.entries(document.paths)) {
     for (const [method, value] of Object.entries(pathItem)) {
       if (!MUTATING.has(method) && method !== 'get') continue;
@@ -155,7 +159,9 @@ function getOperation(operationId: string): OperationObject | undefined {
   )?.operation;
 }
 
-function resolveRef(schema: SchemaObject | undefined): SchemaObject | undefined {
+function resolveRef(
+  schema: SchemaObject | undefined,
+): SchemaObject | undefined {
   if (!schema?.$ref) return schema;
   const name = schema.$ref.split('/').pop();
   return name ? document.components?.schemas?.[name] : undefined;
@@ -178,9 +184,7 @@ function acceptsNull(schema: SchemaObject | undefined): boolean {
   if (!schema) return false;
   if (Array.isArray(schema.type) && schema.type.includes('null')) return true;
   if (schema.type === 'null') return true;
-  return Boolean(
-    schema.anyOf?.some((item) => item.type === 'null'),
-  );
+  return Boolean(schema.anyOf?.some((item) => item.type === 'null'));
 }
 
 describe('OpenAPI contract', () => {
@@ -283,25 +287,49 @@ describe('OpenAPI contract', () => {
       9_999_999_999_999.99,
     );
     expect(schemas.CreateProductDto?.required).toEqual(
-      expect.arrayContaining(['code', 'name', 'brand', 'category', 'unit', 'price', 'stock']),
+      expect.arrayContaining([
+        'code',
+        'name',
+        'brand',
+        'category',
+        'unit',
+        'price',
+        'stock',
+      ]),
     );
-    expect(acceptsNull(schemas.CreateProductDto?.properties?.brand)).toBe(false);
-    expect(acceptsNull(schemas.CreateProductDto?.properties?.category)).toBe(false);
+    expect(acceptsNull(schemas.CreateProductDto?.properties?.brand)).toBe(
+      false,
+    );
+    expect(acceptsNull(schemas.CreateProductDto?.properties?.category)).toBe(
+      false,
+    );
     expect(acceptsNull(schemas.CreateProductDto?.properties?.unit)).toBe(false);
-    expect(acceptsNull(schemas.CreateProductDto?.properties?.description)).toBe(true);
+    expect(acceptsNull(schemas.CreateProductDto?.properties?.description)).toBe(
+      true,
+    );
 
     expect(schemas.CreatePermissionDto?.required).toEqual(
       expect.arrayContaining(['code', 'name', 'group_name']),
     );
-    expect(acceptsNull(schemas.CreatePermissionDto?.properties?.group_name)).toBe(false);
-    expect(acceptsNull(schemas.CreatePermissionDto?.properties?.description)).toBe(true);
+    expect(
+      acceptsNull(schemas.CreatePermissionDto?.properties?.group_name),
+    ).toBe(false);
+    expect(
+      acceptsNull(schemas.CreatePermissionDto?.properties?.description),
+    ).toBe(true);
 
     expect(schemas.CreateMenuDto?.required).toEqual(
       expect.arrayContaining(['code', 'name', 'permission_id', 'sort_order']),
     );
-    expect(acceptsNull(schemas.CreateMenuDto?.properties?.parent_id)).toBe(true);
-    expect(acceptsNull(schemas.CreateMenuDto?.properties?.permission_id)).toBe(false);
-    expect(acceptsNull(schemas.CreateMenuDto?.properties?.sort_order)).toBe(false);
+    expect(acceptsNull(schemas.CreateMenuDto?.properties?.parent_id)).toBe(
+      true,
+    );
+    expect(acceptsNull(schemas.CreateMenuDto?.properties?.permission_id)).toBe(
+      false,
+    );
+    expect(acceptsNull(schemas.CreateMenuDto?.properties?.sort_order)).toBe(
+      false,
+    );
 
     const reorderItems = schemas.ReorderMenusDto?.properties?.items;
     expect(reorderItems?.uniqueItems).toBe(true);
@@ -380,10 +408,9 @@ describe('OpenAPI contract', () => {
         envelope?.properties?.data?.type,
         `${operationId} data array`,
       ).toBe('array');
-      expect(
-        envelope?.properties?.meta?.$ref,
-        `${operationId} meta ref`,
-      ).toBe('#/components/schemas/PaginationMeta');
+      expect(envelope?.properties?.meta?.$ref, `${operationId} meta ref`).toBe(
+        '#/components/schemas/PaginationMeta',
+      );
     }
   });
 
@@ -402,14 +429,12 @@ describe('OpenAPI contract', () => {
 
     const dashboard = getOperation('dashboard.summary')?.responses?.['200']
       ?.content?.['application/json']?.example as
-      | { message?: string }
-      | undefined;
+      { message?: string } | undefined;
     expect(dashboard?.message).toBe('Dashboard summary.');
 
     const bulkDelete = getOperation('products.bulkDelete')?.responses?.['200']
       ?.content?.['application/json']?.example as
-      | { message?: string; data?: { deleted?: number } }
-      | undefined;
+      { message?: string; data?: { deleted?: number } } | undefined;
     expect(bulkDelete?.message).toBe('Products deleted successfully.');
     expect(bulkDelete?.data?.deleted).toBe(3);
   });

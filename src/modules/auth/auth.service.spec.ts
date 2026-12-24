@@ -44,7 +44,10 @@ function user(overrides: Partial<UserRow> = {}): UserRow {
   };
 }
 
-function serviceWith(select: ReturnType<typeof vi.fn>, update: ReturnType<typeof vi.fn>) {
+function serviceWith(
+  select: ReturnType<typeof vi.fn>,
+  update: ReturnType<typeof vi.fn>,
+) {
   const passwords = {
     verifyDummy: vi.fn().mockResolvedValue(undefined),
     verify: vi.fn(),
@@ -63,7 +66,9 @@ function serviceWith(select: ReturnType<typeof vi.fn>, update: ReturnType<typeof
     getOrCreate: vi.fn().mockReturnValue({ token: 'csrf', expires_at: '' }),
     rotate: vi.fn().mockReturnValue({ token: 'csrf-rotated', expires_at: '' }),
   } as unknown as CsrfService;
-  const audit = { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService;
+  const audit = {
+    record: vi.fn().mockResolvedValue(undefined),
+  } as unknown as AuditService;
   const permissions = {
     getEffective: vi.fn().mockResolvedValue({
       permissions: ['dashboard.view'],
@@ -71,7 +76,9 @@ function serviceWith(select: ReturnType<typeof vi.fn>, update: ReturnType<typeof
       isSuperAdmin: false,
     }),
   } as unknown as PermissionService;
-  const menus = { treeForUser: vi.fn().mockResolvedValue([]) } as unknown as MenuService;
+  const menus = {
+    treeForUser: vi.fn().mockResolvedValue([]),
+  } as unknown as MenuService;
 
   const service = new AuthService(
     { db: { select, update } } as unknown as DatabaseService,
@@ -107,7 +114,11 @@ describe('AuthService login', () => {
     const { service, passwords } = serviceWith(select, update);
 
     await expect(
-      service.login({ username: 'user', password: 'secret', remember: false }, request(), response()),
+      service.login(
+        { username: 'user', password: 'secret', remember: false },
+        request(),
+        response(),
+      ),
     ).rejects.toMatchObject({
       status: 401,
       code: 'UNAUTHENTICATED',
@@ -124,7 +135,11 @@ describe('AuthService login', () => {
     passwords.verify = vi.fn().mockResolvedValue(false);
 
     await expect(
-      service.login({ username: 'user', password: 'wrong', remember: false }, request(), response()),
+      service.login(
+        { username: 'user', password: 'wrong', remember: false },
+        request(),
+        response(),
+      ),
     ).rejects.toMatchObject({ status: 401, code: 'UNAUTHENTICATED' });
     expect(update).toHaveBeenCalled();
   });
@@ -136,7 +151,11 @@ describe('AuthService login', () => {
     passwords.verify = vi.fn().mockResolvedValue(true);
 
     await expect(
-      service.login({ username: 'user', password: 'secret', remember: false }, request(), response()),
+      service.login(
+        { username: 'user', password: 'secret', remember: false },
+        request(),
+        response(),
+      ),
     ).rejects.toMatchObject({ status: 403, code: 'FORBIDDEN' });
     expect(update).not.toHaveBeenCalled();
   });
@@ -147,7 +166,10 @@ describe('AuthService login', () => {
       .mockReturnValueOnce(chain([user()]))
       .mockReturnValueOnce(chain([user()]));
     const update = vi.fn(() => chain([]));
-    const { service, passwords, sessions, tokens } = serviceWith(select, update);
+    const { service, passwords, sessions, tokens } = serviceWith(
+      select,
+      update,
+    );
     passwords.verify = vi.fn().mockResolvedValue(true);
 
     const result = await service.login(

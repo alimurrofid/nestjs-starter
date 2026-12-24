@@ -5,10 +5,7 @@ import {
   type StartedPostgreSqlContainer,
 } from '@testcontainers/postgresql';
 import { sql } from 'drizzle-orm';
-import {
-  drizzle,
-  type NodePgDatabase,
-} from 'drizzle-orm/node-postgres';
+import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -56,7 +53,10 @@ async function insertUser(username: string): Promise<number> {
   return Number(result.rows[0]!.id);
 }
 
-async function insertPermission(code: string, groupName = 'test'): Promise<number> {
+async function insertPermission(
+  code: string,
+  groupName = 'test',
+): Promise<number> {
   const result = await db.execute<IdRow>(sql`
     insert into m_permissions (code, name, group_name)
     values (${code}, ${code}, ${groupName})
@@ -191,8 +191,7 @@ describe('PostgreSQL integration', () => {
         insert into r_user_roles (user_id, role_id)
         values (${userId}, ${roleId})
       `);
-    }
-    catch (error) {
+    } catch (error) {
       duplicateCode = pgErrorCode(error);
     }
     expect(duplicateCode).toBe('23505');
@@ -222,7 +221,9 @@ describe('PostgreSQL integration', () => {
     expect(rotated.next.sessionId).not.toBe(created.sessionId);
     expect(rotated.session.revokedAt).not.toBeNull();
 
-    await expect(sessions.rotateSession(created.refreshToken)).rejects.toMatchObject({
+    await expect(
+      sessions.rotateSession(created.refreshToken),
+    ).rejects.toMatchObject({
       status: 401,
       code: 'TOKEN_REVOKED',
     });
@@ -248,8 +249,12 @@ describe('PostgreSQL integration', () => {
 
   it('builds the menu tree with ancestors and excludes inactive subtrees', async () => {
     const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
-    const dashboardPermission = await insertPermission(`menu.dashboard.view.${suffix}`);
-    const parentPermission = await insertPermission(`menu.parent.view.${suffix}`);
+    const dashboardPermission = await insertPermission(
+      `menu.dashboard.view.${suffix}`,
+    );
+    const parentPermission = await insertPermission(
+      `menu.parent.view.${suffix}`,
+    );
     const userId = await insertUser(`menuuser-${suffix}`);
     const roleId = await insertRole(`menu-role-${suffix}`);
 

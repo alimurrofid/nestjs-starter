@@ -12,21 +12,31 @@ import { users } from './users.js';
 export const userRoles = pgTable(
   'r_user_roles',
   {
-    id: bigint('r_user_roles_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('r_user_roles_id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
     userId: bigint('user_id', { mode: 'number' })
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     roleId: bigint('role_id', { mode: 'number' })
       .notNull()
       .references(() => roles.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: bigint('created_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
-    updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    updatedBy: bigint('updated_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
   },
   (table) => [
     uniqueIndex('ux_user_roles_user_role').on(table.userId, table.roleId),
@@ -39,21 +49,31 @@ export const userRoles = pgTable(
 export const rolePermissions = pgTable(
   'r_role_permissions',
   {
-    id: bigint('r_role_permissions_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('r_role_permissions_id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
     roleId: bigint('role_id', { mode: 'number' })
       .notNull()
       .references(() => roles.id, { onDelete: 'cascade' }),
     permissionId: bigint('permission_id', { mode: 'number' })
       .notNull()
       .references(() => permissions.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: bigint('created_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
-    updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    updatedBy: bigint('updated_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
   },
   (table) => [
     uniqueIndex('ux_role_permissions_role_permission').on(
@@ -69,21 +89,31 @@ export const rolePermissions = pgTable(
 export const userPermissions = pgTable(
   'r_user_permissions',
   {
-    id: bigint('r_user_permissions_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('r_user_permissions_id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
     userId: bigint('user_id', { mode: 'number' })
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     permissionId: bigint('permission_id', { mode: 'number' })
       .notNull()
       .references(() => permissions.id, { onDelete: 'cascade' }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: bigint('created_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
-    updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    updatedBy: bigint('updated_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
   },
   (table) => [
     uniqueIndex('ux_user_permissions_user_permission').on(

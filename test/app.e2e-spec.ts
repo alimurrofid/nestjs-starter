@@ -6,8 +6,7 @@ import { configureApp } from './../src/app-setup.js';
 
 function csrfTokenFrom(response: request.Response): string | undefined {
   const cookies = response.headers['set-cookie'] as unknown as
-    | string[]
-    | undefined;
+    string[] | undefined;
   const cookie = cookies?.find((value) => value.startsWith('csrf_token='));
   return cookie?.split(';')[0]?.slice('csrf_token='.length);
 }

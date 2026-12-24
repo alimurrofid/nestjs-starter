@@ -18,8 +18,7 @@ function headers(token: string) {
 
 function csrfTokenFrom(response: request.Response): string | undefined {
   const cookies = response.headers['set-cookie'] as unknown as
-    | string[]
-    | undefined;
+    string[] | undefined;
   const cookie = cookies?.find((value) => value.startsWith('csrf_token='));
   return cookie?.split(';')[0]?.slice('csrf_token='.length);
 }
@@ -96,7 +95,10 @@ describe('API CRUD (e2e)', () => {
         })
         .expect(201);
 
-      const auditDir = join(process.cwd(), process.env.AUDIT_LOG_DIR ?? 'storage/logs');
+      const auditDir = join(
+        process.cwd(),
+        process.env.AUDIT_LOG_DIR ?? 'storage/logs',
+      );
       const auditFiles = (await readdir(auditDir))
         .filter((file) => file.endsWith('.log'))
         .sort();
@@ -115,7 +117,8 @@ describe('API CRUD (e2e)', () => {
         })
         .find(
           (entry) =>
-            entry?.action === 'product.create' && entry?.request_id === requestId,
+            entry?.action === 'product.create' &&
+            entry?.request_id === requestId,
         );
 
       expect(log).toBeDefined();
@@ -492,7 +495,8 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
       expect(
         list.body.data.some(
-          (row: { m_permissions_id: number }) => row.m_permissions_id === permissionId,
+          (row: { m_permissions_id: number }) =>
+            row.m_permissions_id === permissionId,
         ),
       ).toBe(true);
     });
@@ -595,9 +599,7 @@ describe('API CRUD (e2e)', () => {
     });
 
     it('lists user-access and sets direct permissions', async () => {
-      const all = await agent
-        .get('/api/user-access?per_page=100')
-        .expect(200);
+      const all = await agent.get('/api/user-access?per_page=100').expect(200);
       const superEntry = all.body.data.find(
         (row: { username: string }) => row.username === 'superadmin',
       );
@@ -793,7 +795,8 @@ describe('API CRUD (e2e)', () => {
         .send({
           code: `menu-anc-p-${RUN}`,
           name: `Ancestor Parent ${RUN}`,
-          permission_id: parentPermission.body.data[0].m_permissions_id as number,
+          permission_id: parentPermission.body.data[0]
+            .m_permissions_id as number,
           sort_order: 800,
         })
         .expect(201);
@@ -807,7 +810,8 @@ describe('API CRUD (e2e)', () => {
           name: `Ancestor Child ${RUN}`,
           url: `/ancestor-${RUN}`,
           parent_id: parentId,
-          permission_id: childPermission.body.data[0].m_permissions_id as number,
+          permission_id: childPermission.body.data[0]
+            .m_permissions_id as number,
           sort_order: 0,
         })
         .expect(201);
@@ -894,9 +898,7 @@ describe('API CRUD (e2e)', () => {
         .expect(201);
       const roleId = created.body.data.m_roles_id as number;
 
-      const afterCreate = await agent
-        .get('/api/dashboard/summary')
-        .expect(200);
+      const afterCreate = await agent.get('/api/dashboard/summary').expect(200);
       expect(afterCreate.body.data.roles.total).toBe(
         before.body.data.roles.total + 1,
       );
@@ -1020,7 +1022,10 @@ describe('API CRUD (e2e)', () => {
         .query({
           per_page: 100,
           filters: JSON.stringify([
-            { id: 'roles', value: { operator: 'notIn', value: ['super-admin'] } },
+            {
+              id: 'roles',
+              value: { operator: 'notIn', value: ['super-admin'] },
+            },
           ]),
         })
         .expect(200);

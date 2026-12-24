@@ -88,9 +88,17 @@ describe('buildDataTableWhere', () => {
   });
 
   it('rejects prototype keys as filter ids (allowlist bypass)', () => {
-    for (const id of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    for (const id of [
+      'constructor',
+      '__proto__',
+      'toString',
+      'hasOwnProperty',
+    ]) {
       expectValidationError(() =>
-        buildDataTableWhere(query({ filters: JSON.stringify([{ id, value: 'x' }]) }), config),
+        buildDataTableWhere(
+          query({ filters: JSON.stringify([{ id, value: 'x' }]) }),
+          config,
+        ),
       );
     }
   });
@@ -119,7 +127,9 @@ describe('buildDataTableWhere', () => {
   it('rejects filters outside the allowlist', () => {
     expectValidationError(() =>
       buildDataTableWhere(
-        query({ filters: JSON.stringify([{ id: 'password_hash', value: 'x' }]) }),
+        query({
+          filters: JSON.stringify([{ id: 'password_hash', value: 'x' }]),
+        }),
         config,
       ),
     );
@@ -143,7 +153,9 @@ describe('buildDataTableWhere', () => {
   it('supports the explicit notIn operator', () => {
     const where = buildDataTableWhere(
       query({
-        filters: JSON.stringify([{ id: 'is_active', value: { operator: 'notIn', value: [false] } }]),
+        filters: JSON.stringify([
+          { id: 'is_active', value: { operator: 'notIn', value: [false] } },
+        ]),
       }),
       config,
     );
@@ -171,7 +183,9 @@ describe('buildDataTableWhere', () => {
     expectValidationError(() =>
       buildDataTableWhere(
         query({
-          filters: JSON.stringify([{ id: 'name', value: { operator: 'regex', value: 'x' } }]),
+          filters: JSON.stringify([
+            { id: 'name', value: { operator: 'regex', value: 'x' } },
+          ]),
         }),
         config,
       ),
@@ -206,7 +220,11 @@ describe('buildDataTableWhere', () => {
   it('rejects between without from and to', () => {
     expectValidationError(() =>
       buildDataTableWhere(
-        query({ filters: JSON.stringify([{ id: 'name', value: { operator: 'between', from: 'a' } }]) }),
+        query({
+          filters: JSON.stringify([
+            { id: 'name', value: { operator: 'between', from: 'a' } },
+          ]),
+        }),
         config,
       ),
     );
@@ -220,28 +238,41 @@ describe('buildDataTableWhere', () => {
     expect(compile(blank!).sql).toContain('is null');
 
     const notBlank = buildDataTableWhere(
-      query({ filters: JSON.stringify([{ id: 'name', value: { operator: 'notBlank' } }]) }),
+      query({
+        filters: JSON.stringify([
+          { id: 'name', value: { operator: 'notBlank' } },
+        ]),
+      }),
       config,
     );
     expect(compile(notBlank!).sql).toContain('is not null');
   });
 
   it('rejects malformed JSON and non-array payloads', () => {
-    expectValidationError(() => buildDataTableWhere(query({ filters: '{' }), config));
     expectValidationError(() =>
-      buildDataTableWhere(query({ filters: JSON.stringify({ id: 'name' }) }), config),
+      buildDataTableWhere(query({ filters: '{' }), config),
+    );
+    expectValidationError(() =>
+      buildDataTableWhere(
+        query({ filters: JSON.stringify({ id: 'name' }) }),
+        config,
+      ),
     );
   });
 
   it('rejects filters larger than 8 KB', () => {
     const filters = JSON.stringify([{ id: 'name', value: 'a'.repeat(9000) }]);
-    expectValidationError(() => buildDataTableWhere(query({ filters }), config));
+    expectValidationError(() =>
+      buildDataTableWhere(query({ filters }), config),
+    );
   });
 
   it('rejects unknown keys inside a filter object', () => {
     expectValidationError(() =>
       buildDataTableWhere(
-        query({ filters: JSON.stringify([{ id: 'name', value: 'x', extra: true }]) }),
+        query({
+          filters: JSON.stringify([{ id: 'name', value: 'x', extra: true }]),
+        }),
         config,
       ),
     );
@@ -256,16 +287,23 @@ describe('buildDataTableOrder', () => {
   });
 
   it('supports an allowlisted sort', () => {
-    const order = buildDataTableOrder(query({ sort: 'name', dir: 'asc' }), config);
+    const order = buildDataTableOrder(
+      query({ sort: 'name', dir: 'asc' }),
+      config,
+    );
     expect(compile(order[0]!).sql).toContain('asc');
   });
 
   it('rejects prototype keys as sort keys', () => {
-    expectValidationError(() => buildDataTableOrder(query({ sort: 'constructor' }), config));
+    expectValidationError(() =>
+      buildDataTableOrder(query({ sort: 'constructor' }), config),
+    );
   });
 
   it('rejects sorts outside the allowlist', () => {
-    expectValidationError(() => buildDataTableOrder(query({ sort: 'password_hash' }), config));
+    expectValidationError(() =>
+      buildDataTableOrder(query({ sort: 'password_hash' }), config),
+    );
   });
 
   it('supports a custom SQL sort', () => {
@@ -276,7 +314,10 @@ describe('buildDataTableOrder', () => {
       },
     };
 
-    const order = buildDataTableOrder(query({ sort: 'roles', dir: 'desc' }), customConfig);
+    const order = buildDataTableOrder(
+      query({ sort: 'roles', dir: 'desc' }),
+      customConfig,
+    );
     expect(order).toHaveLength(2);
     const compiled = compile(order[0]!);
     expect(compiled.sql).toContain('string_agg');
@@ -292,7 +333,12 @@ describe('buildDataTableOrder', () => {
       },
     };
 
-    const compiled = compile(buildDataTableOrder(query({ sort: 'name', dir: 'asc' }), customConfig)[0]!);
+    const compiled = compile(
+      buildDataTableOrder(
+        query({ sort: 'name', dir: 'asc' }),
+        customConfig,
+      )[0]!,
+    );
     expect(compiled.sql).toContain('count(*)');
   });
 
@@ -303,8 +349,15 @@ describe('buildDataTableOrder', () => {
         roles: sql`(select string_agg(r.name, ', ') from r_user_roles ur join m_roles r on r.m_roles_id = ur.role_id where ur.user_id = ${users.id})`,
       },
     };
-    for (const sort of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
-      expectValidationError(() => buildDataTableOrder(query({ sort }), customConfig));
+    for (const sort of [
+      'constructor',
+      '__proto__',
+      'toString',
+      'hasOwnProperty',
+    ]) {
+      expectValidationError(() =>
+        buildDataTableOrder(query({ sort }), customConfig),
+      );
     }
   });
 });
@@ -320,27 +373,47 @@ describe('filter operators', () => {
   }
 
   it('supports startsWith, endsWith, and notEquals', () => {
-    expect(compile(whereFor({ operator: 'startsWith', value: 'adm' })).sql).toContain('ilike');
-    expect(compile(whereFor({ operator: 'endsWith', value: 'min' })).sql).toContain('ilike');
-    expect(compile(whereFor({ operator: 'notEquals', value: 'x' })).sql).toContain('<>');
+    expect(
+      compile(whereFor({ operator: 'startsWith', value: 'adm' })).sql,
+    ).toContain('ilike');
+    expect(
+      compile(whereFor({ operator: 'endsWith', value: 'min' })).sql,
+    ).toContain('ilike');
+    expect(
+      compile(whereFor({ operator: 'notEquals', value: 'x' })).sql,
+    ).toContain('<>');
   });
 
   it('supports gt, gte, lt, and lte', () => {
-    expect(compile(whereFor({ operator: 'gt', value: 1 }, 'stock')).sql).toContain('>');
-    expect(compile(whereFor({ operator: 'gte', value: 1 }, 'stock')).sql).toContain('>=');
-    expect(compile(whereFor({ operator: 'lt', value: 1 }, 'stock')).sql).toContain('<');
-    expect(compile(whereFor({ operator: 'lte', value: 1 }, 'stock')).sql).toContain('<=');
+    expect(
+      compile(whereFor({ operator: 'gt', value: 1 }, 'stock')).sql,
+    ).toContain('>');
+    expect(
+      compile(whereFor({ operator: 'gte', value: 1 }, 'stock')).sql,
+    ).toContain('>=');
+    expect(
+      compile(whereFor({ operator: 'lt', value: 1 }, 'stock')).sql,
+    ).toContain('<');
+    expect(
+      compile(whereFor({ operator: 'lte', value: 1 }, 'stock')).sql,
+    ).toContain('<=');
   });
 
   it('supports between with from and to', () => {
-    const compiled = compile(whereFor({ operator: 'between', from: 1, to: 5 }, 'stock'));
+    const compiled = compile(
+      whereFor({ operator: 'between', from: 1, to: 5 }, 'stock'),
+    );
     expect(compiled.sql).toContain('>=');
     expect(compiled.params).toEqual(expect.arrayContaining([1, 5]));
   });
 
   it('treats equals null as IS NULL and notEquals null as IS NOT NULL', () => {
-    expect(compile(whereFor({ operator: 'equals', value: null })).sql).toContain('is null');
-    expect(compile(whereFor({ operator: 'notEquals', value: null })).sql).toContain('is not null');
+    expect(
+      compile(whereFor({ operator: 'equals', value: null })).sql,
+    ).toContain('is null');
+    expect(
+      compile(whereFor({ operator: 'notEquals', value: null })).sql,
+    ).toContain('is not null');
   });
 
   it('escapes LIKE wildcards in search input', () => {
@@ -365,7 +438,10 @@ describe('runDataTable', () => {
     const rowsChain = buildChain([{ id: 1 }]);
     const countChain = buildChain([{ count: 3 }]);
     const db = {
-      select: vi.fn().mockReturnValueOnce(rowsChain).mockReturnValueOnce(countChain),
+      select: vi
+        .fn()
+        .mockReturnValueOnce(rowsChain)
+        .mockReturnValueOnce(countChain),
     } as unknown as Database;
 
     const result = await runDataTable<{ id: number }>({
@@ -375,16 +451,26 @@ describe('runDataTable', () => {
       config,
     });
 
-    expect(result).toEqual({ rows: [{ id: 1 }], total: 3, page: 2, perPage: 10 });
-    expect((rowsChain.offset as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(10);
-    expect((countChain.where as ReturnType<typeof vi.fn>)).toHaveBeenCalled();
+    expect(result).toEqual({
+      rows: [{ id: 1 }],
+      total: 3,
+      page: 2,
+      perPage: 10,
+    });
+    expect(rowsChain.offset as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
+      10,
+    );
+    expect(countChain.where as ReturnType<typeof vi.fn>).toHaveBeenCalled();
   });
 
   it('passes explicit column projection to select when provided', async () => {
     const rowsChain = buildChain([{ id: 1 }]);
     const countChain = buildChain([{ count: 1 }]);
     const db = {
-      select: vi.fn().mockReturnValueOnce(rowsChain).mockReturnValueOnce(countChain),
+      select: vi
+        .fn()
+        .mockReturnValueOnce(rowsChain)
+        .mockReturnValueOnce(countChain),
     } as unknown as Database;
     const columns = { id: users.id, name: users.name };
 
@@ -403,7 +489,10 @@ describe('runDataTable', () => {
     const rowsChain = buildChain([]);
     const countChain = buildChain([{ count: 0 }]);
     const db = {
-      select: vi.fn().mockReturnValueOnce(rowsChain).mockReturnValueOnce(countChain),
+      select: vi
+        .fn()
+        .mockReturnValueOnce(rowsChain)
+        .mockReturnValueOnce(countChain),
     } as unknown as Database;
 
     const result = await runDataTable({
@@ -454,8 +543,12 @@ describe('DataTable regressions and typed filters', () => {
     expectValidationError(() =>
       compileFilter('stock', { operator: 'equals', value: 1.5 }),
     );
-    expect(compileFilter('stock', { operator: 'gte', value: '42' }).params).toContain(42);
-    expect(compileFilter('price', { operator: 'lte', value: '19.95' }).params).toContain(19.95);
+    expect(
+      compileFilter('stock', { operator: 'gte', value: '42' }).params,
+    ).toContain(42);
+    expect(
+      compileFilter('price', { operator: 'lte', value: '19.95' }).params,
+    ).toContain(19.95);
 
     expectValidationError(() =>
       compileFilter('is_active', { operator: 'equals', value: 'maybe' }),
@@ -463,7 +556,9 @@ describe('DataTable regressions and typed filters', () => {
     expectValidationError(() =>
       compileFilter('is_active', { operator: 'gt', value: true }),
     );
-    expect(compileFilter('is_active', { operator: 'equals', value: 'false' }).params).toContain(false);
+    expect(
+      compileFilter('is_active', { operator: 'equals', value: 'false' }).params,
+    ).toContain(false);
 
     expectValidationError(() =>
       compileFilter('created_at', { operator: 'equals', value: 'not-a-date' }),
@@ -487,7 +582,10 @@ describe('DataTable regressions and typed filters', () => {
     expect(inWithNull.sql).toContain('is null');
     expect(inWithNull.sql).toContain('in');
 
-    const inOnlyNull = compileFilter('phone', { operator: 'in', value: [null] });
+    const inOnlyNull = compileFilter('phone', {
+      operator: 'in',
+      value: [null],
+    });
     expect(inOnlyNull.sql).toContain('is null');
 
     const notInNonNull = compileFilter('phone', {
@@ -515,17 +613,26 @@ describe('DataTable regressions and typed filters', () => {
 
   it('emits NULLS LAST only for nullable sort columns', () => {
     const nullableOrder = compile(
-      sql.join(buildDataTableOrder(query({ sort: 'phone', dir: 'asc' }), config), sql`, `),
+      sql.join(
+        buildDataTableOrder(query({ sort: 'phone', dir: 'asc' }), config),
+        sql`, `,
+      ),
     );
     expect(nullableOrder.sql.toLowerCase()).toContain('nulls last');
 
     const nonNullOrder = compile(
-      sql.join(buildDataTableOrder(query({ sort: 'name', dir: 'asc' }), config), sql`, `),
+      sql.join(
+        buildDataTableOrder(query({ sort: 'name', dir: 'asc' }), config),
+        sql`, `,
+      ),
     );
     expect(nonNullOrder.sql.toLowerCase()).not.toContain('nulls last');
 
     const nullableDesc = compile(
-      sql.join(buildDataTableOrder(query({ sort: 'phone', dir: 'desc' }), config), sql`, `),
+      sql.join(
+        buildDataTableOrder(query({ sort: 'phone', dir: 'desc' }), config),
+        sql`, `,
+      ),
     );
     expect(nullableDesc.sql.toLowerCase()).toContain('desc nulls last');
   });
@@ -542,7 +649,11 @@ describe('DataTable regressions and typed filters', () => {
         aggSort: { expression: sql`lower(${users.name})`, nullable: true },
       },
       customFilters: {
-        specInt: { expression: products.stock, type: 'integer', nullable: false },
+        specInt: {
+          expression: products.stock,
+          type: 'integer',
+          nullable: false,
+        },
         fnFilter: (f) => sql`${users.name} = ${String(f.value ?? '')}`,
       },
     };
@@ -551,7 +662,10 @@ describe('DataTable regressions and typed filters', () => {
         buildDataTableWhere(
           query({
             filters: JSON.stringify([
-              { id: 'specInt', value: { operator: 'between', from: 1, to: 10 } },
+              {
+                id: 'specInt',
+                value: { operator: 'between', from: 1, to: 10 },
+              },
               { id: 'fnFilter', value: { operator: 'equals', value: 'Ali' } },
             ]),
           }),
@@ -561,12 +675,24 @@ describe('DataTable regressions and typed filters', () => {
     ).toEqual([1, 10, 'Ali']);
     expect(
       compile(
-        sql.join(buildDataTableOrder(query({ sort: 'customSpecSort', dir: 'asc' }), specConfig), sql`, `),
+        sql.join(
+          buildDataTableOrder(
+            query({ sort: 'customSpecSort', dir: 'asc' }),
+            specConfig,
+          ),
+          sql`, `,
+        ),
       ).sql.toLowerCase(),
     ).toContain('nulls last');
     expect(
       compile(
-        sql.join(buildDataTableOrder(query({ sort: 'aggSort', dir: 'desc' }), specConfig), sql`, `),
+        sql.join(
+          buildDataTableOrder(
+            query({ sort: 'aggSort', dir: 'desc' }),
+            specConfig,
+          ),
+          sql`, `,
+        ),
       ).sql.toLowerCase(),
     ).toContain('nulls last');
 
@@ -575,16 +701,26 @@ describe('DataTable regressions and typed filters', () => {
       compileFilter('created_at', { operator: 'equals', value: null }).sql,
     ).toContain('is null');
     expect(
-      compileFilter('created_at', { operator: 'equals', value: '2026-01-15T10:00:00.000Z' }).sql,
+      compileFilter('created_at', {
+        operator: 'equals',
+        value: '2026-01-15T10:00:00.000Z',
+      }).sql,
     ).toContain('::timestamptz');
     expect(
-      compileFilter('last_login_at', { operator: 'notEquals', value: null }).sql,
+      compileFilter('last_login_at', { operator: 'notEquals', value: null })
+        .sql,
     ).toContain('is not null');
     expect(
-      compileFilter('last_login_at', { operator: 'notEquals', value: '2026-01-15' }).sql,
+      compileFilter('last_login_at', {
+        operator: 'notEquals',
+        value: '2026-01-15',
+      }).sql,
     ).toContain('is null');
     expect(
-      compileFilter('created_at', { operator: 'notEquals', value: '2026-01-15T10:00:00.000Z' }).sql,
+      compileFilter('created_at', {
+        operator: 'notEquals',
+        value: '2026-01-15T10:00:00.000Z',
+      }).sql,
     ).toContain('<>');
     expect(
       compileFilter('last_login_at', {
@@ -597,7 +733,10 @@ describe('DataTable regressions and typed filters', () => {
       compileFilter('created_at', { operator: 'gt', value: '2026-01-01' }).sql,
     ).toContain('>=');
     expect(
-      compileFilter('created_at', { operator: 'gte', value: '2026-01-01T00:00:00Z' }).sql,
+      compileFilter('created_at', {
+        operator: 'gte',
+        value: '2026-01-01T00:00:00Z',
+      }).sql,
     ).toContain('>=');
     expect(
       compileFilter('created_at', { operator: 'lt', value: '2026-01-02' }).sql,
@@ -634,9 +773,10 @@ describe('DataTable regressions and typed filters', () => {
     );
 
     // Bigint & integer/numeric bounds + null lists
-    expect(compileFilter('id', { operator: 'equals', value: '9007199254740991' }).params).toContain(
-      9007199254740991,
-    );
+    expect(
+      compileFilter('id', { operator: 'equals', value: '9007199254740991' })
+        .params,
+    ).toContain(9007199254740991);
     expectValidationError(() =>
       compileFilter('id', { operator: 'equals', value: '9007199254740992' }),
     );
@@ -687,9 +827,7 @@ describe('DataTable regressions and typed filters', () => {
     expectValidationError(() =>
       compileFilter('name', { operator: 'contains', value: 123 }),
     );
-    expectValidationError(() =>
-      compileFilter('stock', { operator: 'gt' }),
-    );
+    expectValidationError(() => compileFilter('stock', { operator: 'gt' }));
     expectValidationError(() =>
       compileFilter('name', { operator: 'equals', value: ['bad'] }),
     );

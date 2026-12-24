@@ -233,10 +233,7 @@ export class UsersService {
       await executor
         .delete(userRoles)
         .where(
-          and(
-            eq(userRoles.userId, userId),
-            inArray(userRoles.roleId, removed),
-          ),
+          and(eq(userRoles.userId, userId), inArray(userRoles.roleId, removed)),
         );
     }
     if (added.length > 0) {
@@ -574,7 +571,7 @@ export class UsersService {
     const roleChanges = roleChangesRef.value;
     const rolesChanged = Boolean(
       roleChanges &&
-        (roleChanges.added.length > 0 || roleChanges.removed.length > 0),
+      (roleChanges.added.length > 0 || roleChanges.removed.length > 0),
     );
 
     if (Object.keys(before).length > 0 || rolesChanged || passwordChanged) {

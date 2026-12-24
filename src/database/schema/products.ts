@@ -17,7 +17,9 @@ import { users } from './users.js';
 export const products = pgTable(
   'm_products',
   {
-    id: bigint('m_products_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('m_products_id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
     code: varchar('code', { length: 50 }).notNull(),
     name: varchar('name', { length: 150 }).notNull(),
     brand: varchar('brand', { length: 100 }).notNull(),
@@ -27,14 +29,22 @@ export const products = pgTable(
     price: numeric('price', { precision: 15, scale: 2 }).notNull().default('0'),
     stock: integer('stock').notNull().default(0),
     isActive: boolean('is_active').notNull().default(true),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: bigint('created_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
-    updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    updatedBy: bigint('updated_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
   },
   (table) => [
     uniqueIndex('ux_products_code').on(table.code),

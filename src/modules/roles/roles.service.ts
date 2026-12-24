@@ -25,7 +25,11 @@ import { hasDefinedFields, trimNullable } from '../../common/utils/dto.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PermissionService } from '../rbac/permission.service.js';
 import type { CreateRoleDto, UpdateRoleDto } from './roles.dto.js';
-import { toRoleResponse, type RoleDetail, type RoleResponse } from './roles.mapper.js';
+import {
+  toRoleResponse,
+  type RoleDetail,
+  type RoleResponse,
+} from './roles.mapper.js';
 
 const permissionsCountSql = sql`(
   select count(*)::int
@@ -90,7 +94,10 @@ export class RolesService {
     const userCounts = new Map<number, number>();
     if (roleIds.length === 0) return { permCounts, userCounts };
     const permRows = await this.database.db
-      .select({ roleId: rolePermissions.roleId, count: sql<number>`count(*)::int` })
+      .select({
+        roleId: rolePermissions.roleId,
+        count: sql<number>`count(*)::int`,
+      })
       .from(rolePermissions)
       .where(inArray(rolePermissions.roleId, roleIds))
       .groupBy(rolePermissions.roleId);
@@ -158,7 +165,10 @@ export class RolesService {
     };
   }
 
-  async create(dto: CreateRoleDto, actor: AuthenticatedUser): Promise<RoleResponse> {
+  async create(
+    dto: CreateRoleDto,
+    actor: AuthenticatedUser,
+  ): Promise<RoleResponse> {
     try {
       const [row] = await this.database.db
         .insert(roles)
@@ -182,13 +192,20 @@ export class RolesService {
       return this.toResponse(row);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Role code is already in use.', 'code');
+        throw BusinessException.conflict(
+          'Role code is already in use.',
+          'code',
+        );
       }
       throw error;
     }
   }
 
-  async update(id: number, dto: UpdateRoleDto, actor: AuthenticatedUser): Promise<RoleResponse> {
+  async update(
+    id: number,
+    dto: UpdateRoleDto,
+    actor: AuthenticatedUser,
+  ): Promise<RoleResponse> {
     const [current] = await this.database.db
       .select()
       .from(roles)
@@ -197,7 +214,10 @@ export class RolesService {
     if (!current) throw BusinessException.notFound('Role not found.');
 
     if (!hasDefinedFields(dto)) {
-      throw BusinessException.validation('body', 'At least one field must be provided.');
+      throw BusinessException.validation(
+        'body',
+        'At least one field must be provided.',
+      );
     }
 
     const updates: Partial<typeof roles.$inferInsert> = { updatedBy: actor.id };
@@ -207,7 +227,9 @@ export class RolesService {
     }
     if (dto.is_active !== undefined) {
       if (current.isSuperAdmin && !dto.is_active) {
-        throw BusinessException.conflict('The super-admin role cannot be deactivated.');
+        throw BusinessException.conflict(
+          'The super-admin role cannot be deactivated.',
+        );
       }
       updates.isActive = dto.is_active;
     }
@@ -221,7 +243,10 @@ export class RolesService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Role code is already in use.', 'code');
+        throw BusinessException.conflict(
+          'Role code is already in use.',
+          'code',
+        );
       }
       throw error;
     }
@@ -246,7 +271,9 @@ export class RolesService {
     executor: DbExecutor,
   ): Promise<void> {
     if (lockedRows.some((row) => row.isSuperAdmin)) {
-      throw BusinessException.conflict('The super-admin role cannot be deleted.');
+      throw BusinessException.conflict(
+        'The super-admin role cannot be deleted.',
+      );
     }
     const ids = lockedRows.map((row) => row.id);
     const usage = await executor
@@ -266,7 +293,11 @@ export class RolesService {
     tx: DbTransaction,
   ): Promise<{ id: number; code: string }[]> {
     const locked = await tx
-      .select({ id: roles.id, code: roles.code, isSuperAdmin: roles.isSuperAdmin })
+      .select({
+        id: roles.id,
+        code: roles.code,
+        isSuperAdmin: roles.isSuperAdmin,
+      })
       .from(roles)
       .where(inArray(roles.id, ids))
       .for('update');
@@ -275,7 +306,12 @@ export class RolesService {
     await this.assertDeletable(locked, tx);
     return tx
       .delete(roles)
-      .where(inArray(roles.id, locked.map((row) => row.id)))
+      .where(
+        inArray(
+          roles.id,
+          locked.map((row) => row.id),
+        ),
+      )
       .returning({ id: roles.id, code: roles.code });
   }
 

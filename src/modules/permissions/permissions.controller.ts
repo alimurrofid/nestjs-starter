@@ -22,10 +22,7 @@ import {
 } from '../../common/dto/bulk-delete.dto.js';
 import { DataTableQueryDto } from '../../common/dto/data-table-query.dto.js';
 import { ApiEndpoint } from '../../common/swagger/api-endpoint.decorator.js';
-import {
-  CreatePermissionDto,
-  UpdatePermissionDto,
-} from './permissions.dto.js';
+import { CreatePermissionDto, UpdatePermissionDto } from './permissions.dto.js';
 import {
   PermissionSchema,
   type PermissionResponse,

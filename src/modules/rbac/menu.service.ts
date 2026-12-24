@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { eq, sql } from 'drizzle-orm';
 import { DatabaseService } from '../../database/database.service.js';
-import { menus, permissions, type MenuRow } from '../../database/schema/index.js';
+import {
+  menus,
+  permissions,
+  type MenuRow,
+} from '../../database/schema/index.js';
 import {
   toMenuNode,
   type MenuNode,

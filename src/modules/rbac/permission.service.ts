@@ -188,10 +188,7 @@ export class PermissionService {
     const viaRoles = await this.database.db
       .select({ userId: userRoles.userId })
       .from(userRoles)
-      .innerJoin(
-        rolePermissions,
-        eq(rolePermissions.roleId, userRoles.roleId),
-      )
+      .innerJoin(rolePermissions, eq(rolePermissions.roleId, userRoles.roleId))
       .where(eq(rolePermissions.permissionId, permissionId));
     const direct = await this.database.db
       .select({ userId: userPermissions.userId })

@@ -1,10 +1,6 @@
 import { appendFile, mkdir, readdir, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import {
-  Injectable,
-  Logger,
-  type OnApplicationShutdown,
-} from '@nestjs/common';
+import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import type { Request } from 'express';
 import { env } from '../../config/env.js';
 import { requestContext } from '../../common/request-context/request-context.js';
@@ -82,13 +78,13 @@ export class AuditService implements OnApplicationShutdown {
 
   async record(event: AuditEvent): Promise<void> {
     const request = (event.request ?? requestContext.getStore()) as
-      | RequestWithAuditContext
-      | undefined;
+      RequestWithAuditContext | undefined;
 
     const entry: AuditLogEntry = {
       timestamp: new Date().toISOString(),
       level: 'info',
-      handler: event.handler ?? request?.auditHandler ?? `System@${event.action}`,
+      handler:
+        event.handler ?? request?.auditHandler ?? `System@${event.action}`,
       action: event.action,
       actor_user_id: event.actorUserId ?? null,
       entity_type: event.entityType,

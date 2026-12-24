@@ -224,9 +224,7 @@ export class AuthService {
   async refresh(request: Request, response: Response): Promise<AuthContext> {
     const refreshToken = request.cookies?.[REFRESH_TOKEN_COOKIE];
     if (!refreshToken) {
-      throw BusinessException.unauthenticated(
-        'Refresh token not found.',
-      );
+      throw BusinessException.unauthenticated('Refresh token not found.');
     }
 
     let rotated: Awaited<ReturnType<SessionService['rotateSession']>>;
@@ -396,14 +394,14 @@ export class AuthService {
             .select({ id: users.id })
             .from(users)
             .where(
-              and(
-                sql`lower(${users.email}) = ${email}`,
-                ne(users.id, user.id),
-              ),
+              and(sql`lower(${users.email}) = ${email}`, ne(users.id, user.id)),
             )
             .limit(1);
           if (duplicate) {
-            throw BusinessException.conflict('Email is already in use.', 'email');
+            throw BusinessException.conflict(
+              'Email is already in use.',
+              'email',
+            );
           }
         }
         updates.email = email;

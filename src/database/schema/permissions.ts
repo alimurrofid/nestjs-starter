@@ -13,20 +13,30 @@ import { users } from './users.js';
 export const permissions = pgTable(
   'm_permissions',
   {
-    id: bigint('m_permissions_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('m_permissions_id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
     code: varchar('code', { length: 100 }).notNull(),
     name: varchar('name', { length: 150 }).notNull(),
     groupName: varchar('group_name', { length: 100 }).notNull(),
     description: text('description'),
     isActive: boolean('is_active').notNull().default(true),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
-    createdBy: bigint('created_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    createdBy: bigint('created_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
     updatedAt: timestamp('updated_at', { withTimezone: true }),
-    updatedBy: bigint('updated_by', { mode: 'number' }).references(() => users.id, {
-      onDelete: 'set null',
-    }),
+    updatedBy: bigint('updated_by', { mode: 'number' }).references(
+      () => users.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
   },
   (table) => [
     uniqueIndex('ux_permissions_code').on(table.code),

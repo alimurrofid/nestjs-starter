@@ -45,7 +45,10 @@ export class DashboardService {
     const row = result.rows[0] ?? {};
     const value = (key: string) => Number(row[key] ?? 0);
     return {
-      products: { total: value('products_total'), active: value('products_active') },
+      products: {
+        total: value('products_total'),
+        active: value('products_active'),
+      },
       users: { total: value('users_total'), active: value('users_active') },
       roles: { total: value('roles_total') },
       permissions: { total: value('permissions_total') },

@@ -16,12 +16,7 @@ import { DataTableQueryDto } from '../dto/data-table-query.dto.js';
 export { DataTableQueryDto };
 
 export type FilterColumnType =
-  | 'string'
-  | 'number'
-  | 'integer'
-  | 'bigint'
-  | 'boolean'
-  | 'date';
+  'string' | 'number' | 'integer' | 'bigint' | 'boolean' | 'date';
 
 export const FILTER_OPERATORS = [
   'contains',
@@ -218,7 +213,8 @@ const filterObjectSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['from'],
-          message: 'Operator between requires numeric, date, or string from and to values.',
+          message:
+            'Operator between requires numeric, date, or string from and to values.',
         });
       }
       if (value.value !== undefined) {
@@ -367,11 +363,7 @@ function resolveFilterSpec(
 }
 
 function isSortColumnSpec(value: unknown): value is SortColumnSpec {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'expression' in value
-  );
+  return typeof value === 'object' && value !== null && 'expression' in value;
 }
 
 function resolveSortSpec(
@@ -444,9 +436,7 @@ function coerceNumber(
   }
   if (type === 'integer') {
     if (!Number.isInteger(num) || num < INT4_MIN || num > INT4_MAX) {
-      throw invalid(
-        `Filter "${id}" requires a valid 32-bit integer.`,
-      );
+      throw invalid(`Filter "${id}" requires a valid 32-bit integer.`);
     }
   } else if (type === 'bigint') {
     if (!Number.isSafeInteger(num)) {
@@ -488,9 +478,7 @@ function parseDateValue(
     throw invalid(`Filter "${id}" has an invalid date format.`);
   }
   const isDateOnly = DATE_ONLY_RE.test(trimmed);
-  const parsed = new Date(
-    isDateOnly ? `${trimmed}T00:00:00.000Z` : trimmed,
-  );
+  const parsed = new Date(isDateOnly ? `${trimmed}T00:00:00.000Z` : trimmed);
   if (Number.isNaN(parsed.getTime())) {
     throw invalid(`Filter "${id}" has an invalid date.`);
   }
@@ -525,7 +513,10 @@ function validateAndCoerceFilter(
       };
     }
     if (filter.value === null) return filter;
-    return { ...filter, value: coerceBoolean(expectScalar(filter.value, id), id) };
+    return {
+      ...filter,
+      value: coerceBoolean(expectScalar(filter.value, id), id),
+    };
   }
 
   if (type === 'number' || type === 'integer' || type === 'bigint') {
@@ -583,8 +574,15 @@ function validateAndCoerceFilter(
 
   if (type === 'string') {
     if (operator === 'between') {
-      if (typeof filter.from === 'boolean' || filter.from === null || typeof filter.to === 'boolean' || filter.to === null) {
-        throw invalid(`Filter "${id}" requires string or numeric from and to values.`);
+      if (
+        typeof filter.from === 'boolean' ||
+        filter.from === null ||
+        typeof filter.to === 'boolean' ||
+        filter.to === null
+      ) {
+        throw invalid(
+          `Filter "${id}" requires string or numeric from and to values.`,
+        );
       }
       return { ...filter, from: String(filter.from), to: String(filter.to) };
     }
@@ -917,9 +915,14 @@ export async function runDataTable<T>(options: {
   const perPage = query.per_page ?? 10;
   const offset = (page - 1) * perPage;
 
-  const base = columns ? db.select(columns).from(table) : db.select().from(table);
+  const base = columns
+    ? db.select(columns).from(table)
+    : db.select().from(table);
   const filtered = where ? base.where(where) : base;
-  const rowsPromise = filtered.orderBy(...orderBy).limit(perPage).offset(offset);
+  const rowsPromise = filtered
+    .orderBy(...orderBy)
+    .limit(perPage)
+    .offset(offset);
 
   const countBase = db
     .select({ count: sql<number>`count(*)::int` })

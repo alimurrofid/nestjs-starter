@@ -19,7 +19,9 @@ export type RequestWithAuditHandler = Request & {
 export class AuditContextInterceptor implements NestInterceptor {
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
     if (context.getType() === 'http') {
-      const request = context.switchToHttp().getRequest<RequestWithAuditHandler>();
+      const request = context
+        .switchToHttp()
+        .getRequest<RequestWithAuditHandler>();
       const controller = context.getClass()?.name ?? 'Controller';
       const handler = context.getHandler()?.name ?? 'handler';
       request.auditHandler = `${controller}@${handler}`;

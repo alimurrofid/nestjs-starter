@@ -6,4 +6,5 @@ import type { Request } from 'express';
  * directly (for example AuditService). The middleware runs every request inside
  * this storage so audit logs can include request_id, IP, and user agent.
  */
-export const requestContext: AsyncLocalStorage<Request> = new AsyncLocalStorage();
+export const requestContext: AsyncLocalStorage<Request> =
+  new AsyncLocalStorage();

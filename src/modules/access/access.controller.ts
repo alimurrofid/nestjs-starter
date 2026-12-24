@@ -79,7 +79,8 @@ export class AccessController {
   @ApiEndpoint({
     id: 'userAccess.update',
     summary: 'Update user access',
-    description: 'Replaces all roles and direct permissions assigned to the user.',
+    description:
+      'Replaces all roles and direct permissions assigned to the user.',
     response: UserAccessSchema,
     errors: [404, 409],
   })

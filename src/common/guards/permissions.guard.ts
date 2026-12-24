@@ -1,8 +1,4 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { RequestWithContext } from '../auth/auth-user.js';
 import {
@@ -35,9 +31,7 @@ export class PermissionsGuard implements CanActivate {
       return true;
     }
 
-    const request = context
-      .switchToHttp()
-      .getRequest<RequestWithContext>();
+    const request = context.switchToHttp().getRequest<RequestWithContext>();
     const user = request.user;
     if (!user) {
       throw new BusinessException({

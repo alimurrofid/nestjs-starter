@@ -29,7 +29,8 @@ const MUTATING_METHOD_SET = new Set<string>(MUTATING_HTTP_METHODS);
 const ERROR_DESCRIPTIONS: Record<string, string> = {
   '400': 'Malformed request (invalid JSON).',
   '401': 'Unauthenticated or invalid session/token.',
-  '403': 'Missing permission, invalid CSRF token, or rejected by business rule.',
+  '403':
+    'Missing permission, invalid CSRF token, or rejected by business rule.',
   '404': 'Resource not found.',
   '409': 'Duplicate resource or conflicting state.',
   '413': 'Request payload exceeds the allowed limit.',
@@ -206,7 +207,9 @@ function resolveSecurity(
     case 'refresh':
       return [{ refresh_token: [], csrf: [] }];
     case 'access':
-      return isMutating ? [{ access_token: [], csrf: [] }] : [{ access_token: [] }];
+      return isMutating
+        ? [{ access_token: [], csrf: [] }]
+        : [{ access_token: [] }];
   }
 
   if (meta?.isOptionalAuth) {
@@ -367,7 +370,8 @@ function applySuccessExample(
       const record = example as Record<string, unknown>;
       if ('success' in record) {
         record.message =
-          meta?.responseMessage ?? defaultRuntimeMessage(Number(status), method);
+          meta?.responseMessage ??
+          defaultRuntimeMessage(Number(status), method);
       }
       jsonContent.example = record;
     }
@@ -437,7 +441,10 @@ export function enrichOpenApiDocument(
         for (const status of GENERIC_ERROR_STATUSES) {
           delete operation.responses[status];
         }
-        operation.responses['503'] = errorResponse('503', ERROR_DESCRIPTIONS['503']);
+        operation.responses['503'] = errorResponse(
+          '503',
+          ERROR_DESCRIPTIONS['503'],
+        );
         continue;
       }
 

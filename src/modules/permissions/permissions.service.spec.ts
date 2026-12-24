@@ -53,7 +53,9 @@ describe('PermissionsService', () => {
     const permissionService = {
       invalidateSuperAdmins: vi.fn().mockResolvedValue(undefined),
     } as unknown as PermissionService;
-    const audit = { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService;
+    const audit = {
+      record: vi.fn().mockResolvedValue(undefined),
+    } as unknown as AuditService;
 
     const service = new PermissionsService(
       { db: { insert, select } } as unknown as DatabaseService,
@@ -84,7 +86,9 @@ describe('PermissionsService', () => {
     const permissionService = {
       invalidateSuperAdmins: vi.fn().mockResolvedValue(undefined),
     } as unknown as PermissionService;
-    const audit = { record: vi.fn().mockResolvedValue(undefined) } as unknown as AuditService;
+    const audit = {
+      record: vi.fn().mockResolvedValue(undefined),
+    } as unknown as AuditService;
 
     const service = new PermissionsService(
       {

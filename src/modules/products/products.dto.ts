@@ -9,9 +9,12 @@ const priceSchema = z
   .number()
   .min(0)
   .max(MAX_PRICE)
-  .refine((value) => Number.isFinite(value) && Number(value.toFixed(2)) === value, {
-    message: 'Price may have at most 2 decimal places.',
-  });
+  .refine(
+    (value) => Number.isFinite(value) && Number(value.toFixed(2)) === value,
+    {
+      message: 'Price may have at most 2 decimal places.',
+    },
+  );
 
 export const CreateProductSchema = z.strictObject({
   code: trimmedString(1, 50),

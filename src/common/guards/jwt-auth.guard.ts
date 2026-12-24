@@ -1,15 +1,14 @@
-import {
-  CanActivate,
-  ExecutionContext,
-  Injectable,
-} from '@nestjs/common';
+import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import { eq } from 'drizzle-orm';
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator.js';
 import { OPTIONAL_AUTH_KEY } from '../decorators/optional-auth.decorator.js';
 import { ACCESS_TOKEN_COOKIE } from '../auth/cookies.js';
-import type { AuthenticatedUser, RequestWithContext } from '../auth/auth-user.js';
+import type {
+  AuthenticatedUser,
+  RequestWithContext,
+} from '../auth/auth-user.js';
 import { BusinessException } from '../errors/business.exception.js';
 import { DatabaseService } from '../../database/database.service.js';
 import { userSessions, users } from '../../database/schema/index.js';
@@ -54,7 +53,11 @@ export class JwtAuthGuard implements CanActivate {
     }
 
     try {
-      const claims = await verifyRequestAccessToken(request, token, this.tokens);
+      const claims = await verifyRequestAccessToken(
+        request,
+        token,
+        this.tokens,
+      );
 
       const [row] = await this.database.db
         .select({

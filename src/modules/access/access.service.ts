@@ -245,12 +245,16 @@ export class AccessService {
       permIdsByRole.set(link.roleId, list);
     }
     const activePermissionIds = activePermissions.map((row) => row.id);
-    const userCountByRole = new Map(userCounts.map((row) => [row.roleId, row.count]));
+    const userCountByRole = new Map(
+      userCounts.map((row) => [row.roleId, row.count]),
+    );
 
     return roleRows.map((role) =>
       toRolePermissionSummary(
         role,
-        role.isSuperAdmin ? activePermissionIds : (permIdsByRole.get(role.id) ?? []),
+        role.isSuperAdmin
+          ? activePermissionIds
+          : (permIdsByRole.get(role.id) ?? []),
         userCountByRole.get(role.id) ?? 0,
       ),
     );
@@ -268,7 +272,9 @@ export class AccessService {
       .limit(1);
     if (!role) throw BusinessException.notFound('Role not found.');
     if (role.isSuperAdmin) {
-      throw BusinessException.conflict('Permissions for the super-admin role cannot be modified.');
+      throw BusinessException.conflict(
+        'Permissions for the super-admin role cannot be modified.',
+      );
     }
 
     const permRows = dto.permissions.length
@@ -310,7 +316,9 @@ export class AccessService {
       const wantedIds = new Set(dto.permissions);
 
       addedPermissionIds = [...wantedIds].filter((id) => !existingIds.has(id));
-      removedPermissionIds = [...existingIds].filter((id) => !wantedIds.has(id));
+      removedPermissionIds = [...existingIds].filter(
+        (id) => !wantedIds.has(id),
+      );
       previousPermissionIds = [...existingIds].sort((a, b) => a - b);
 
       if (removedPermissionIds.length > 0) {
@@ -380,7 +388,8 @@ export class AccessService {
       userIds.map((id) => sql`${id}`),
       sql`, `,
     );
-    const result = await this.database.db.execute<RawEffectivePermissionRow>(sql`
+    const result = await this.database.db
+      .execute<RawEffectivePermissionRow>(sql`
       select v.user_id, v.permission_code
       from v_user_permissions v
       where v.user_id in (${idList})
@@ -448,7 +457,11 @@ export class AccessService {
     >();
     for (const link of roleLinks) {
       const list = rolesByUser.get(link.userId) ?? [];
-      list.push({ m_roles_id: link.m_roles_id, code: link.code, name: link.name });
+      list.push({
+        m_roles_id: link.m_roles_id,
+        code: link.code,
+        name: link.name,
+      });
       rolesByUser.set(link.userId, list);
     }
     const directByUser = new Map<number, number[]>();
@@ -478,7 +491,11 @@ export class AccessService {
     };
   }
 
-  async setUserAccess(userId: number, dto: SetUserAccessDto, actor: AuthenticatedUser) {
+  async setUserAccess(
+    userId: number,
+    dto: SetUserAccessDto,
+    actor: AuthenticatedUser,
+  ) {
     const [roleRows, permRows] = await Promise.all([
       dto.roles.length
         ? this.database.db
@@ -499,7 +516,10 @@ export class AccessService {
     ]);
 
     if (roleRows.length !== dto.roles.length) {
-      throw BusinessException.validation('roles', 'One or more roles were not found.');
+      throw BusinessException.validation(
+        'roles',
+        'One or more roles were not found.',
+      );
     }
     if (roleRows.some((row) => !row.isActive)) {
       throw BusinessException.validation(
@@ -560,7 +580,10 @@ export class AccessService {
         );
       }
       if (targetIsSuper && !assignsSuper) {
-        const remaining = await this.lockAndCountOtherActiveSuperAdmins(userId, tx);
+        const remaining = await this.lockAndCountOtherActiveSuperAdmins(
+          userId,
+          tx,
+        );
         if (remaining === 0) {
           throw BusinessException.conflict(
             'At least one active super-admin user must remain.',
@@ -584,8 +607,12 @@ export class AccessService {
       const wantedRoleIds = new Set(dto.roles);
       const wantedDirectPermissionIds = new Set(dto.direct_permissions);
 
-      addedRoleIds = [...wantedRoleIds].filter((id) => !existingRoleIds.has(id));
-      removedRoleIds = [...existingRoleIds].filter((id) => !wantedRoleIds.has(id));
+      addedRoleIds = [...wantedRoleIds].filter(
+        (id) => !existingRoleIds.has(id),
+      );
+      removedRoleIds = [...existingRoleIds].filter(
+        (id) => !wantedRoleIds.has(id),
+      );
       addedDirectPermissionIds = [...wantedDirectPermissionIds].filter(
         (id) => !existingDirectPermissionIds.has(id),
       );

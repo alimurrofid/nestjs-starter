@@ -15,7 +15,9 @@ import {
 export const users = pgTable(
   'm_users',
   {
-    id: bigint('m_users_id', { mode: 'number' }).primaryKey().generatedAlwaysAsIdentity(),
+    id: bigint('m_users_id', { mode: 'number' })
+      .primaryKey()
+      .generatedAlwaysAsIdentity(),
     name: varchar('name', { length: 100 }).notNull(),
     username: varchar('username', { length: 50 }).notNull(),
     email: varchar('email', { length: 150 }),
@@ -27,7 +29,9 @@ export const users = pgTable(
     passwordChangedAt: timestamp('password_changed_at', { withTimezone: true }),
     failedLoginAttempts: integer('failed_login_attempts').notNull().default(0),
     lockedUntil: timestamp('locked_until', { withTimezone: true }),
-    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .defaultNow(),
     createdBy: bigint('created_by', { mode: 'number' }).references(
       (): AnyPgColumn => users.id,
       { onDelete: 'set null' },

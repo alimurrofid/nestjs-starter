@@ -14,7 +14,10 @@ const options: ThrottlerModuleOptions = {
 };
 
 class TestGuard extends AppThrottlerGuard {
-  tracker(req: Record<string, unknown>, context: ExecutionContext): Promise<string> {
+  tracker(
+    req: Record<string, unknown>,
+    context: ExecutionContext,
+  ): Promise<string> {
     return this.getTracker(req, context);
   }
 }

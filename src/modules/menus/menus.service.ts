@@ -4,7 +4,11 @@ import {
   DatabaseService,
   type DbTransaction,
 } from '../../database/database.service.js';
-import { menus, permissions, type MenuRow } from '../../database/schema/index.js';
+import {
+  menus,
+  permissions,
+  type MenuRow,
+} from '../../database/schema/index.js';
 import { isUniqueViolation } from '../../common/errors/pg-error.js';
 import { BusinessException } from '../../common/errors/business.exception.js';
 import type { AuthenticatedUser } from '../../common/auth/auth-user.js';
@@ -64,10 +68,7 @@ export class MenusService {
       .where(eq(menus.id, parentId))
       .limit(1);
     if (!parent) {
-      throw BusinessException.validation(
-        'parent_id',
-        'Parent menu not found.',
-      );
+      throw BusinessException.validation('parent_id', 'Parent menu not found.');
     }
     if (!parent.isActive) {
       throw BusinessException.validation(
@@ -123,7 +124,10 @@ export class MenusService {
     return perm.code;
   }
 
-  async create(dto: CreateMenuDto, actor: AuthenticatedUser): Promise<MenuNode> {
+  async create(
+    dto: CreateMenuDto,
+    actor: AuthenticatedUser,
+  ): Promise<MenuNode> {
     const parentId = dto.parent_id ?? null;
     await this.assertParentValid(parentId);
     const permissionCode = await this.assertPermissionValid(dto.permission_id);
@@ -153,7 +157,10 @@ export class MenusService {
       return toMenuNode(row, permissionCode);
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Menu code is already in use.', 'code');
+        throw BusinessException.conflict(
+          'Menu code is already in use.',
+          'code',
+        );
       }
       throw error;
     }
@@ -201,7 +208,10 @@ export class MenusService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Menu code is already in use.', 'code');
+        throw BusinessException.conflict(
+          'Menu code is already in use.',
+          'code',
+        );
       }
       throw error;
     }
@@ -244,7 +254,11 @@ export class MenusService {
     if (ids.length === 0) return [];
     const subtree = await this.subtreeIds(ids, tx);
     if (subtree.length === 0) return [];
-    await tx.select({ id: menus.id }).from(menus).where(inArray(menus.id, subtree)).for('update');
+    await tx
+      .select({ id: menus.id })
+      .from(menus)
+      .where(inArray(menus.id, subtree))
+      .for('update');
     const deleted = await tx
       .delete(menus)
       .where(inArray(menus.id, subtree))

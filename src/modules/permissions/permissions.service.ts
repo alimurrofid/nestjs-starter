@@ -148,7 +148,10 @@ export class PermissionsService {
     };
   }
 
-  async create(dto: CreatePermissionDto, actor: AuthenticatedUser): Promise<PermissionResponse> {
+  async create(
+    dto: CreatePermissionDto,
+    actor: AuthenticatedUser,
+  ): Promise<PermissionResponse> {
     let row: PermissionRow;
     try {
       [row] = await this.database.db
@@ -165,7 +168,10 @@ export class PermissionsService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Permission code is already in use.', 'code');
+        throw BusinessException.conflict(
+          'Permission code is already in use.',
+          'code',
+        );
       }
       throw error;
     }
@@ -196,7 +202,10 @@ export class PermissionsService {
     }
 
     if (!hasDefinedFields(dto)) {
-      throw BusinessException.validation('body', 'At least one field must be provided.');
+      throw BusinessException.validation(
+        'body',
+        'At least one field must be provided.',
+      );
     }
 
     const updates: Partial<typeof permissions.$inferInsert> = {
@@ -218,7 +227,10 @@ export class PermissionsService {
         .returning();
     } catch (error) {
       if (isUniqueViolation(error)) {
-        throw BusinessException.conflict('Permission code is already in use.', 'code');
+        throw BusinessException.conflict(
+          'Permission code is already in use.',
+          'code',
+        );
       }
       throw error;
     }

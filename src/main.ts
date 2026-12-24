@@ -15,7 +15,9 @@ const ALL_LOG_LEVELS: LogLevel[] = [
 
 function enabledLogLevels(): LogLevel[] {
   const index = ALL_LOG_LEVELS.indexOf(env.LOG_LEVEL);
-  return index >= 0 ? ALL_LOG_LEVELS.slice(0, index + 1) : ['error', 'warn', 'log'];
+  return index >= 0
+    ? ALL_LOG_LEVELS.slice(0, index + 1)
+    : ['error', 'warn', 'log'];
 }
 
 async function bootstrap() {

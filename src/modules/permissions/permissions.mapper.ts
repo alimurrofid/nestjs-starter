@@ -8,7 +8,10 @@ export const PermissionSchema = z
     code: z.string().meta({ example: 'dashboard.view' }),
     name: z.string().meta({ example: 'View dashboard' }),
     group_name: z.string().meta({ example: 'dashboard' }),
-    description: z.string().nullable().meta({ example: 'Access the dashboard page' }),
+    description: z
+      .string()
+      .nullable()
+      .meta({ example: 'Access the dashboard page' }),
     is_active: z.boolean().meta({ example: true }),
     roles_count: z.number().int().meta({ example: 3 }),
     users_count: z.number().int().meta({ example: 0 }),

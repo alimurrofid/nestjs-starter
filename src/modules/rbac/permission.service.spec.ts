@@ -13,7 +13,10 @@ function chain(rows: unknown[]) {
   return builder;
 }
 
-function serviceWith(select: ReturnType<typeof vi.fn>, execute: ReturnType<typeof vi.fn>) {
+function serviceWith(
+  select: ReturnType<typeof vi.fn>,
+  execute: ReturnType<typeof vi.fn>,
+) {
   return new PermissionService({
     db: { select, execute },
   } as unknown as DatabaseService);
@@ -69,16 +72,16 @@ describe('PermissionService', () => {
   });
 
   it('answers hasAll hasAny and super-admin checks', async () => {
-    const select = vi
-      .fn()
-      .mockReturnValue(chain([{ id: 1, count: 2 }]));
+    const select = vi.fn().mockReturnValue(chain([{ id: 1, count: 2 }]));
     const execute = vi.fn().mockResolvedValue({
       rows: [{ permission_id: 1, permission_code: 'dashboard.view' }],
     });
     const service = serviceWith(select, execute);
 
     await expect(service.hasAll(1, ['dashboard.view'])).resolves.toBe(true);
-    await expect(service.hasAny(1, ['nope', 'dashboard.view'])).resolves.toBe(true);
+    await expect(service.hasAny(1, ['nope', 'dashboard.view'])).resolves.toBe(
+      true,
+    );
     await expect(service.isSuperAdminUser(1)).resolves.toBe(true);
     await expect(service.countActiveSuperAdminUsers()).resolves.toBe(2);
   });

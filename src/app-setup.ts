@@ -9,15 +9,17 @@ import {
   defaultOperationId,
   enrichOpenApiDocument,
 } from './common/swagger/enrich-openapi.js';
-import { ErrorResponse, PaginationMeta } from './common/swagger/openapi.models.js';
+import {
+  ErrorResponse,
+  PaginationMeta,
+} from './common/swagger/openapi.models.js';
 import { corsOrigins, env, isProduction } from './config/env.js';
 
 export function configureApp(app: INestApplication): void {
   app.setGlobalPrefix('api');
-  (app as unknown as { useBodyParser(type: string, options: object): void }).useBodyParser(
-    'json',
-    { limit: '1mb' },
-  );
+  (
+    app as unknown as { useBodyParser(type: string, options: object): void }
+  ).useBodyParser('json', { limit: '1mb' });
   app.use(cookieParser());
   app.use(helmet());
   app.use(
@@ -93,10 +95,7 @@ export function buildOpenApiDocument(app: INestApplication) {
         },
         'refresh_token',
       )
-      .addApiKey(
-        { type: 'apiKey', in: 'header', name: 'X-CSRF-Token' },
-        'csrf',
-      )
+      .addApiKey({ type: 'apiKey', in: 'header', name: 'X-CSRF-Token' }, 'csrf')
       .build(),
     {
       extraModels: [ErrorResponse, PaginationMeta],

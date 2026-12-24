@@ -96,7 +96,8 @@ export class UsersController {
   @RequirePermissions('settings.users.delete')
   @ApiEndpoint({
     summary: 'Delete user',
-    description: 'Permanently deletes the user and revokes sessions and assignments.',
+    description:
+      'Permanently deletes the user and revokes sessions and assignments.',
     status: 204,
     errors: [404, 409],
   })

@@ -66,7 +66,10 @@ describe('CsrfGuard', () => {
       guard.canActivate(
         contextFor({
           method: 'POST',
-          headers: { 'x-requested-with': 'XMLHttpRequest', 'x-csrf-token': 'one' },
+          headers: {
+            'x-requested-with': 'XMLHttpRequest',
+            'x-csrf-token': 'one',
+          },
           cookies: { csrf_token: 'two' },
         }),
       ),
@@ -79,7 +82,10 @@ describe('CsrfGuard', () => {
       guard.canActivate(
         contextFor({
           method: 'PATCH',
-          headers: { 'x-requested-with': 'XMLHttpRequest', 'x-csrf-token': 'token' },
+          headers: {
+            'x-requested-with': 'XMLHttpRequest',
+            'x-csrf-token': 'token',
+          },
           cookies: { csrf_token: 'token' },
         }),
       ),
@@ -90,7 +96,10 @@ describe('CsrfGuard', () => {
     const { guard, verifyToken } = guardWith(true);
     const request: RequestShape = {
       method: 'DELETE',
-      headers: { 'x-requested-with': 'XMLHttpRequest', 'x-csrf-token': 'token' },
+      headers: {
+        'x-requested-with': 'XMLHttpRequest',
+        'x-csrf-token': 'token',
+      },
       cookies: { csrf_token: 'token' },
     };
     expect(guard.canActivate(contextFor(request))).toBe(true);

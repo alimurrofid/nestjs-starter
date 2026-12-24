@@ -88,11 +88,7 @@ export class CsrfService {
     };
   }
 
-  setCookie(
-    response: Response,
-    token: string,
-    maxAge = CSRF_MAX_AGE_MS,
-  ): void {
+  setCookie(response: Response, token: string, maxAge = CSRF_MAX_AGE_MS): void {
     response.cookie(CSRF_COOKIE, token, {
       httpOnly: false,
       secure: env.COOKIE_SECURE,
