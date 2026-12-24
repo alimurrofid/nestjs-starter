@@ -11,17 +11,21 @@
     "npm": ">=12"
   },
   "scripts": {
+    "postinstall": "simple-git-hooks",
     "build": "nest build",
-    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "node dist/main",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src/ test/",
+    "knip": "knip",
     "test": "vitest run",
+    "test:unit": "vitest run",
     "test:watch": "vitest",
-    "test:cov": "vitest run --coverage",
+    "test:coverage": "vitest run --coverage",
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:integration": "vitest run --config ./vitest.config.integration.ts",
@@ -32,10 +36,13 @@
     "db:migrate:test": "drizzle-kit migrate",
     "db:migrate:prod": "node dist/scripts/migrate.js",
     "db:seed": "tsx src/database/seed/seed.ts",
-    "openapi:export": "nest build && node dist/scripts/export-openapi.js",
-    "openapi:lint": "nest build && node dist/scripts/validate-openapi.js",
+    "openapi:export": "npm run build && node dist/scripts/export-openapi.js",
+    "openapi:lint": "tsx src/scripts/validate-openapi.ts",
+    "openapi:check": "npm run openapi:export && git diff --exit-code contract/openapi.json",
     "contract:test": "vitest run test/contract.spec.ts",
-    "contract:schemathesis": "bash scripts/run-schemathesis.sh"
+    "contract:schemathesis": "bash scripts/run-schemathesis.sh",
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run knip && npm run test:unit",
+    "verify": "npm run check && npm run openapi:check && npm run openapi:lint"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -69,8 +76,11 @@
     "@types/supertest": "^7.2.1",
     "@vitest/coverage-v8": "^5.1.2",
     "drizzle-kit": "^0.31.11",
+    "knip": "^6.58.0",
+    "nano-staged": "^1.0.2",
     "oxlint": "^1.95.0",
     "prettier": "^3.10.1",
+    "simple-git-hooks": "^2.14.0",
     "source-map-support": "^0.5.21",
     "supertest": "^7.3.2",
     "testcontainers": "^12.2.2",
@@ -99,6 +109,20 @@
     "esbuild@0.18.20": true,
     "esbuild@0.25.12": true,
     "esbuild@0.28.2": true,
-    "@swc/core@1.16.32": true
+    "@swc/core@1.16.32": true,
+    "simple-git-hooks@2.14.0": true
+  },
+  "simple-git-hooks": {
+    "pre-commit": "./node_modules/.bin/nano-staged",
+    "pre-push": "npm run verify"
+  },
+  "nano-staged": {
+    "*.{ts,js,mjs,cjs}": [
+      "oxlint",
+      "prettier --write"
+    ],
+    "*.{json,md,yml,yaml}": [
+      "prettier --write"
+    ]
   }
 }

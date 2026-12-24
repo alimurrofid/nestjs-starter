@@ -1,0 +1,8 @@
+node_modules
+dist
+coverage
+storage
+package-lock.json
+tsconfig.build.tsbuildinfo
+contract/openapi.json
+src/database/migrations
