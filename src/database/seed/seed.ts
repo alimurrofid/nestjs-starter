@@ -1,5 +1,5 @@
 import { hash as argonHash } from 'argon2';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { databaseEnv } from '../../config/database-env.js';
@@ -381,6 +381,11 @@ async function main(): Promise<void> {
   if (!seedPassword) {
     throw new Error('SEED_PASSWORD is required when seeding in production.');
   }
+  if (databaseEnv.NODE_ENV === 'production' && seedPassword.length < 12) {
+    throw new Error(
+      'SEED_PASSWORD must be at least 12 characters when seeding in production.',
+    );
+  }
 
   const pool = new Pool({
     connectionString: databaseEnv.DATABASE_URL,
@@ -410,7 +415,7 @@ async function main(): Promise<void> {
         const [existing] = await db
           .select()
           .from(users)
-          .where(eq(users.username, def.username))
+          .where(sql`lower(${users.username}) = ${def.username.toLowerCase()}`)
           .limit(1);
         let userId: number;
         if (existing) {

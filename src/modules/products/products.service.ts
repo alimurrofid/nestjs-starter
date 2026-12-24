@@ -183,19 +183,17 @@ export class ProductsService {
   }
 
   async remove(id: number, user: AuthenticatedUser): Promise<void> {
-    const [current] = await this.database.db
-      .select()
-      .from(products)
+    const [deleted] = await this.database.db
+      .delete(products)
       .where(eq(products.id, id))
-      .limit(1);
-    if (!current) throw BusinessException.notFound('Product not found.');
-    await this.database.db.delete(products).where(eq(products.id, id));
+      .returning();
+    if (!deleted) throw BusinessException.notFound('Product not found.');
     await this.audit.record({
       actorUserId: user.id,
       action: 'product.delete',
       entityType: 'product',
       entityId: id,
-      before: toProductResponse(current),
+      before: toProductResponse(deleted),
     });
   }
 

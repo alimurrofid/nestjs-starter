@@ -47,7 +47,7 @@ export const products = pgTable(
     ),
   },
   (table) => [
-    uniqueIndex('ux_products_code').on(table.code),
+    uniqueIndex('ux_products_code').on(sql`lower(${table.code})`),
     index('ix_products_category').on(table.category),
     index('ix_products_created_by').on(table.createdBy),
     index('ix_products_updated_by').on(table.updatedBy),
