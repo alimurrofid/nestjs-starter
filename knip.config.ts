@@ -13,7 +13,6 @@ const config: KnipConfig = {
     'src/common/decorators/permissions.decorator.ts': ['exports'],
     'src/modules/menus/menus.dto.ts': ['exports'],
     'src/common/dto/bulk-delete.dto.ts': ['types'],
-    'src/common/mappers/user.mapper.ts': ['types'],
     'src/config/database-env.ts': ['types'],
     'src/config/env.ts': ['types'],
   },

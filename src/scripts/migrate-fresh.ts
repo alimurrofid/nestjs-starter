@@ -14,8 +14,11 @@ import { databaseEnv } from '../config/database-env.js';
  * ALLOW_DB_RESET=true is set.
  */
 async function main(): Promise<void> {
-  const isLocalDatabase = ['localhost', '127.0.0.1', '::1'].includes(
-    new URL(databaseEnv.DATABASE_URL).hostname,
+  const dbHostname = new URL(databaseEnv.DATABASE_URL).hostname
+    .replace(/^\[|\]$/g, '')
+    .toLowerCase();
+  const isLocalDatabase = ['localhost', '127.0.0.1', '::1', '0.0.0.0'].includes(
+    dbHostname,
   );
   if (
     (databaseEnv.NODE_ENV === 'production' || !isLocalDatabase) &&

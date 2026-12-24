@@ -42,7 +42,7 @@
     "contract:test": "vitest run test/contract.spec.ts",
     "contract:schemathesis": "bash scripts/run-schemathesis.sh",
     "check": "npm run lint && npm run format:check && npm run typecheck && npm run knip && npm run test:unit",
-    "verify": "npm run check && npm run openapi:check && npm run openapi:lint"
+    "verify": "npm run check && npm run openapi:check && npm run openapi:lint && npm run contract:test"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",

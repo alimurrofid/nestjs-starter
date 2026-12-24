@@ -23,11 +23,16 @@ function isWeakPlaceholderSecret(value: string): boolean {
   );
 }
 
+function normalizeHostname(hostname: string): string {
+  return hostname.replace(/^\[|\]$/g, '').toLowerCase();
+}
+
 function isLocalOrDefaultUrl(value: string): boolean {
   try {
     const url = new URL(value);
+    const hostname = normalizeHostname(url.hostname);
     return (
-      ['localhost', '127.0.0.1', '::1'].includes(url.hostname) ||
+      ['localhost', '127.0.0.1', '::1', '0.0.0.0'].includes(hostname) ||
       (url.username === 'postgres' && url.password === 'postgres')
     );
   } catch {
@@ -35,7 +40,7 @@ function isLocalOrDefaultUrl(value: string): boolean {
   }
 }
 
-const envSchema = databaseEnvSchema
+export const envSchema = databaseEnvSchema
   .extend({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_NAME: z.string().min(1).default('starter-api'),
@@ -54,7 +59,7 @@ const envSchema = databaseEnvSchema
     OBSERVE_APP_SECRET: z.string().optional(),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'log', 'debug', 'verbose'])
-      .default('debug'),
+      .optional(),
     AUDIT_LOG_DIR: z.string().min(1).default('storage/logs'),
     AUDIT_LOG_RETENTION_DAYS: z.coerce
       .number()
@@ -140,6 +145,25 @@ const envSchema = databaseEnvSchema
       .map((item) => item.trim())
       .filter(Boolean);
     for (const origin of origins) {
+      let parsedOrigin: URL;
+      try {
+        parsedOrigin = new URL(origin);
+      } catch {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGINS'],
+          message: 'CORS_ORIGINS must contain valid URLs.',
+        });
+        break;
+      }
+      if (parsedOrigin.protocol !== 'https:') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['CORS_ORIGINS'],
+          message: 'CORS_ORIGINS in production must use https://.',
+        });
+        break;
+      }
       if (isLocalOrDefaultUrl(origin)) {
         ctx.addIssue({
           code: 'custom',
@@ -149,7 +173,12 @@ const envSchema = databaseEnvSchema
         break;
       }
     }
-  });
+  })
+  .transform((value) => ({
+    ...value,
+    LOG_LEVEL:
+      value.LOG_LEVEL ?? (value.NODE_ENV === 'production' ? 'log' : 'debug'),
+  }));
 
 const parsed = envSchema.safeParse(process.env);
 

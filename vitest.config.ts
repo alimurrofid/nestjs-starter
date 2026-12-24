@@ -11,16 +11,22 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: [
+        'src/config/env.ts',
+        'src/common/filters/all-exceptions.filter.ts',
         'src/common/query/data-table.ts',
         'src/common/guards/csrf.guard.ts',
         'src/common/guards/app-throttler.guard.ts',
         'src/common/mappers/user.mapper.ts',
+        'src/common/request-context/request-id.ts',
         'src/modules/access/access.mapper.ts',
         'src/modules/access/access.service.ts',
+        'src/modules/auth/auth.service.ts',
         'src/modules/auth/csrf.service.ts',
         'src/modules/auth/token.service.ts',
+        'src/modules/menus/menus.dto.ts',
         'src/modules/rbac/permission.service.ts',
         'src/modules/rbac/menu.service.ts',
+        'src/modules/rbac/super-admin-lock.ts',
       ],
       thresholds: {
         'src/common/query/data-table.ts': {

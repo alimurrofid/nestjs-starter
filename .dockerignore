@@ -3,8 +3,10 @@ dist
 .env
 .env.*
 !.env.example
-git
+.git
 .github
 test
 coverage
+storage
+*.tsbuildinfo
 *.log

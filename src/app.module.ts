@@ -6,7 +6,11 @@ import {
   type ExecutionContext,
 } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { ThrottlerModule } from '@nestjs/throttler';
+import {
+  DEFAULT_IPV6_SUBNET_PREFIX,
+  normalizeIp,
+  ThrottlerModule,
+} from '@nestjs/throttler';
 import { createObserveModule } from '@nestjs/observe';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter.js';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard.js';
@@ -39,6 +43,18 @@ function isMutation(context: ExecutionContext): boolean {
   return !READ_METHODS.has((request.method ?? 'GET').toUpperCase());
 }
 
+function isAuthHandler(context: ExecutionContext, handler: string): boolean {
+  return (
+    context.getClass().name === 'AuthController' &&
+    context.getHandler().name === handler
+  );
+}
+
+function ipTracker(req: Record<string, unknown>, prefix: string): string {
+  const ip = typeof req.ip === 'string' ? req.ip : '';
+  return `${prefix}:${normalizeIp(ip, DEFAULT_IPV6_SUBNET_PREFIX)}`;
+}
+
 @Module({
   imports: [
     // Distributed tracing, auto-correlated logs, request/job metrics, error
@@ -52,6 +68,22 @@ function isMutation(context: ExecutionContext): boolean {
     }),
     ThrottlerModule.forRoot({
       throttlers: [
+        // Ordered before `default` (same 60s TTL, stable sort) so per-IP limits
+        // run before username/cookie-family buckets and refresh DB lookups.
+        {
+          name: 'login_ip',
+          ttl: 60_000,
+          limit: 20,
+          skipIf: (context) => !isAuthHandler(context, 'login'),
+          getTracker: (req) => ipTracker(req, 'login-ip'),
+        },
+        {
+          name: 'refresh_ip',
+          ttl: 60_000,
+          limit: 60,
+          skipIf: (context) => !isAuthHandler(context, 'refresh'),
+          getTracker: (req) => ipTracker(req, 'refresh-ip'),
+        },
         {
           name: 'default',
           ttl: 60_000,
