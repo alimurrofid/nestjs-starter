@@ -13,11 +13,17 @@ import { pgErrorCode } from '../../src/common/errors/pg-error.js';
 import type { DatabaseService } from '../../src/database/database.service.js';
 import * as schema from '../../src/database/schema/index.js';
 import { AuditService } from '../../src/modules/audit/audit.service.js';
+import { AuthService } from '../../src/modules/auth/auth.service.js';
+import type { CsrfService } from '../../src/modules/auth/csrf.service.js';
+import type { PasswordService } from '../../src/modules/auth/password.service.js';
 import { SessionService } from '../../src/modules/auth/session.service.js';
 import { TokenService } from '../../src/modules/auth/token.service.js';
 import { MenusService } from '../../src/modules/menus/menus.service.js';
+import { ProductsService } from '../../src/modules/products/products.service.js';
 import { MenuService } from '../../src/modules/rbac/menu.service.js';
-import type { PermissionService } from '../../src/modules/rbac/permission.service.js';
+import { PermissionService } from '../../src/modules/rbac/permission.service.js';
+import { UsersService } from '../../src/modules/users/users.service.js';
+import type { Request, Response } from 'express';
 
 interface IdRow extends Record<string, unknown> {
   id: number | string;
@@ -337,5 +343,253 @@ describe('PostgreSQL integration', () => {
       where code in ('delete-parent', 'delete-child')
     `);
     expect(Number(result.rows[0]!.count)).toBe(0);
+  });
+
+  it('enforces case-insensitive uniqueness on m_products.code', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const upperCode = `SKU-CASE-${suffix}`;
+    const lowerCode = `sku-case-${suffix}`;
+
+    await db.execute(sql`
+      insert into m_products (code, name, brand, category, unit, price, stock)
+      values (${upperCode}, 'Case Product', 'Brand', 'Category', 'pcs', 100, 1)
+    `);
+
+    let duplicateCode: string | undefined;
+    try {
+      await db.execute(sql`
+        insert into m_products (code, name, brand, category, unit, price, stock)
+        values (${lowerCode}, 'Duplicate Case Product', 'Brand', 'Category', 'pcs', 100, 1)
+      `);
+    } catch (error) {
+      duplicateCode = pgErrorCode(error);
+    }
+    expect(duplicateCode).toBe('23505');
+  });
+
+  it('preserves lockout when concurrent wrong-password logins race past attempt 5 (H-01)', async () => {
+    const username = `lockrace-${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const userId = await insertUser(username);
+    await db.execute(sql`
+      update m_users
+      set failed_login_attempts = 4, locked_until = null
+      where m_users_id = ${userId}
+    `);
+
+    let waiting = 0;
+    let releaseBarrier!: () => void;
+    const barrier = new Promise<void>((resolve) => {
+      releaseBarrier = resolve;
+    });
+    const passwords = {
+      verify: vi.fn(async () => {
+        waiting += 1;
+        if (waiting === 2) releaseBarrier();
+        await barrier;
+        return false;
+      }),
+      verifyDummy: vi.fn().mockResolvedValue(undefined),
+    } as unknown as PasswordService;
+    const authService = new AuthService(
+      fakeDatabase,
+      passwords,
+      new TokenService(new JwtService()),
+      sessions,
+      { getOrCreate: vi.fn(), rotate: vi.fn() } as unknown as CsrfService,
+      { record: vi.fn() } as unknown as AuditService,
+      new PermissionService(fakeDatabase),
+      menuService,
+    );
+    const req = {
+      ip: '127.0.0.1',
+      cookies: {},
+      get: vi.fn(),
+    } as unknown as Request;
+    const res = {
+      cookie: vi.fn(),
+      clearCookie: vi.fn(),
+    } as unknown as Response;
+
+    const results = await Promise.allSettled([
+      authService.login(
+        { username, password: 'wrong', remember: false },
+        req,
+        res,
+      ),
+      authService.login(
+        { username, password: 'wrong', remember: false },
+        req,
+        res,
+      ),
+    ]);
+    expect(results.every((r) => r.status === 'rejected')).toBe(true);
+
+    const check = await db.execute<{
+      failed_login_attempts: number;
+      is_locked: boolean;
+    }>(sql`
+      select failed_login_attempts, (locked_until is not null and locked_until > now()) as is_locked
+      from m_users
+      where m_users_id = ${userId}
+    `);
+    expect(check.rows[0]?.is_locked).toBe(true);
+    expect(Number(check.rows[0]?.failed_login_attempts)).toBe(0);
+  });
+
+  it('prevents concurrent menu moves from creating a 2-node cycle and supports CYCLE query (H-02)', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const actorId = await insertUser(`cycle-actor-${suffix}`);
+    const menuA = await insertMenu({ code: `cycle-a-${suffix}` });
+    const menuB = await insertMenu({ code: `cycle-b-${suffix}` });
+    const actor = {
+      id: actorId,
+      sessionId: '00000000-0000-4000-8000-000000000000',
+      username: `cycle-actor-${suffix}`,
+      name: 'Tester',
+    };
+
+    const results = await Promise.allSettled([
+      menusService.update(menuA, { parent_id: menuB }, actor),
+      menusService.update(menuB, { parent_id: menuA }, actor),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]?.reason).toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+    });
+
+    const rows = await db.execute<{ id: number; parent_id: number | null }>(sql`
+      select m_menus_id as id, parent_id
+      from m_menus
+      where m_menus_id in (${menuA}, ${menuB})
+    `);
+    const parentById = new Map(
+      rows.rows.map((r) => [
+        Number(r.id),
+        r.parent_id === null ? null : Number(r.parent_id),
+      ]),
+    );
+    expect(
+      parentById.get(menuA) === menuB && parentById.get(menuB) === menuA,
+    ).toBe(false);
+
+    // Verify loadActiveMenus() with PostgreSQL CYCLE clause handles corrupted cycle safely.
+    await db.execute(
+      sql`update m_menus set parent_id = ${menuB} where m_menus_id = ${menuA}`,
+    );
+    await db.execute(
+      sql`update m_menus set parent_id = ${menuA} where m_menus_id = ${menuB}`,
+    );
+    const activeTree = await menuService.treeForAdmin(false);
+    expect(Array.isArray(activeTree)).toBe(true);
+    const allTree = await menuService.treeForAdmin(true);
+    expect(Array.isArray(allTree)).toBe(true);
+    await db.execute(
+      sql`delete from m_menus where m_menus_id in (${menuA}, ${menuB})`,
+    );
+  });
+
+  it('prevents concurrent deactivation of the last two active super-admins without deadlock (M-01)', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const superRoleId = await insertRole(`sa-race-${suffix}`, true);
+    const sa1 = await insertUser(`sa1-${suffix}`);
+    const sa2 = await insertUser(`sa2-${suffix}`);
+    await db.execute(sql`
+      insert into r_user_roles (user_id, role_id)
+      values (${sa1}, ${superRoleId}), (${sa2}, ${superRoleId})
+    `);
+
+    const usersService = new UsersService(
+      fakeDatabase,
+      { record: vi.fn() } as unknown as AuditService,
+      new PermissionService(fakeDatabase),
+      { hash: vi.fn() } as unknown as PasswordService,
+      sessions,
+    );
+    const actor1 = {
+      id: sa1,
+      sessionId: '00000000-0000-4000-8000-000000000001',
+      username: `sa1-${suffix}`,
+      name: 'SA1',
+    };
+    const actor2 = {
+      id: sa2,
+      sessionId: '00000000-0000-4000-8000-000000000002',
+      username: `sa2-${suffix}`,
+      name: 'SA2',
+    };
+
+    try {
+      const results = await Promise.allSettled([
+        usersService.update(sa2, { is_active: false }, actor1),
+        usersService.update(sa1, { is_active: false }, actor2),
+      ]);
+
+      const fulfilled = results.filter((r) => r.status === 'fulfilled');
+      const rejected = results.filter((r) => r.status === 'rejected');
+      expect(fulfilled).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expect(rejected[0]?.reason).toMatchObject({
+        status: 409,
+        code: 'CONFLICT',
+      });
+
+      const activeCount = await db.execute<{ count: number }>(sql`
+        select count(distinct u.m_users_id)::int as count
+        from m_users u
+        join r_user_roles ur on ur.user_id = u.m_users_id
+        join m_roles r on r.m_roles_id = ur.role_id
+        where u.is_active = true
+          and r.is_super_admin = true
+          and r.is_active = true
+      `);
+      expect(Number(activeCount.rows[0]!.count)).toBe(1);
+    } finally {
+      await db.execute(
+        sql`delete from m_users where m_users_id in (${sa1}, ${sa2})`,
+      );
+      await db.execute(
+        sql`delete from m_roles where m_roles_id = ${superRoleId}`,
+      );
+    }
+  });
+
+  it('returns 404 and audits once on concurrent product deletes (M-03)', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const inserted = await db.execute<IdRow>(sql`
+      insert into m_products (code, name, brand, category, unit, price, stock)
+      values (${`DEL-${suffix}`}, 'Delete Race', 'Brand', 'Category', 'pcs', 10, 1)
+      returning m_products_id as id
+    `);
+    const productId = Number(inserted.rows[0]!.id);
+    const auditRecord = vi.fn().mockResolvedValue(undefined);
+    const productsService = new ProductsService(fakeDatabase, {
+      record: auditRecord,
+    } as unknown as AuditService);
+    const actor = {
+      id: 1,
+      sessionId: '00000000-0000-4000-8000-000000000000',
+      username: 'tester',
+      name: 'Tester',
+    };
+
+    const results = await Promise.allSettled([
+      productsService.remove(productId, actor),
+      productsService.remove(productId, actor),
+    ]);
+
+    const fulfilled = results.filter((r) => r.status === 'fulfilled');
+    const rejected = results.filter((r) => r.status === 'rejected');
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]?.reason).toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+    expect(auditRecord).toHaveBeenCalledTimes(1);
   });
 });
