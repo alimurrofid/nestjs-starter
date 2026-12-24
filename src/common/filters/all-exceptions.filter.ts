@@ -136,9 +136,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       const body = exception.getResponse();
       if (
         status === HttpStatus.PAYLOAD_TOO_LARGE ||
-        status === HttpStatus.BAD_REQUEST
+        status === HttpStatus.BAD_REQUEST ||
+        status === HttpStatus.TOO_MANY_REQUESTS
       ) {
-        // Body-parser messages can include raw request fragments. Never echo them.
+        // Body-parser/throttler messages can include raw request fragments or framework class names.
         message = safeHttpMessage(status);
       } else if (typeof body === 'string') {
         message = body;

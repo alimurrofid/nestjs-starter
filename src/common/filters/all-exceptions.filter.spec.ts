@@ -128,6 +128,29 @@ describe('AllExceptionsFilter', () => {
     expect(setHeader).toHaveBeenCalledWith('Retry-After', '45');
   });
 
+  it('sanitizes throttler exception messages on 429 responses', () => {
+    const { host, status, json } = createHost();
+    filter.catch(
+      new HttpException(
+        {
+          statusCode: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'ThrottlerException: Too Many Requests',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      ),
+      host,
+    );
+
+    expect(status).toHaveBeenCalledWith(HttpStatus.TOO_MANY_REQUESTS);
+    expect(json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        code: 'RATE_LIMITED',
+        message: 'Too many requests. Please try again later.',
+      }),
+    );
+  });
+
   it('never echoes body-parser messages for malformed JSON', () => {
     const { host, status, json } = createHost();
     filter.catch(
