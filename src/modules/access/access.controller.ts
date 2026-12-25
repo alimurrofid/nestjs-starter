@@ -28,6 +28,20 @@ import { AccessService } from './access.service.js';
 export class AccessController {
   constructor(private readonly access: AccessService) {}
 
+  @Get('role-permissions/list')
+  @RequirePermissions('settings.role-permissions.view')
+  @ResponseMessage('Fetched successfully.')
+  @ApiEndpoint({
+    id: 'rolePermissions.listPage',
+    summary: 'List role permissions (paginated)',
+    description:
+      'Paginated list of roles with assigned permission summaries, with server-side search, filters, and sorting.',
+    paginated: RolePermissionSummarySchema,
+  })
+  listRolePermissionsTable(@Query() query: DataTableQueryDto) {
+    return this.access.listRolePermissionsTable(query);
+  }
+
   @Get('role-permissions')
   @RequirePermissions('settings.role-permissions.view')
   @ResponseMessage('Fetched successfully.')

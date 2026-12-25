@@ -23,7 +23,7 @@ export const DataTableQuerySchema = z.object({
   }),
   filters: queryString(z.string().trim().max(8192).optional()).meta({
     description:
-      'JSON array of column filters: [{"id":"field","value":...}] (max 8 KB).',
+      'JSON array of column filters, e.g. [{"id":"field","value":"text"}] or [{"id":"field","value":{"operator":"equals","value":"text"}}]. Supported operators: contains, startsWith, endsWith, equals, notEquals, in, notIn, blank, notBlank, between (from/to), gt, gte, lt, lte (max 8 KB).',
   }),
 });
 

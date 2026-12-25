@@ -243,6 +243,70 @@ describe('AccessService', () => {
     expect(result[0]?.permission_ids).toEqual([1, 5]);
   });
 
+  it('lists paginated role permissions with server-side filters and super-admin ids', async () => {
+    runDataTableMock.mockResolvedValue({
+      rows: [
+        {
+          id: 1,
+          code: 'super_admin',
+          name: 'Super Admin',
+          isActive: true,
+          isSuperAdmin: true,
+        },
+        {
+          id: 2,
+          code: 'admin',
+          name: 'Admin',
+          isActive: true,
+          isSuperAdmin: false,
+        },
+      ],
+      total: 25,
+      page: 2,
+      perPage: 10,
+    });
+    const select = vi
+      .fn()
+      .mockReturnValueOnce(chain([{ roleId: 2, permissionId: 5 }]))
+      .mockReturnValueOnce(chain([{ id: 10 }, { id: 5 }]))
+      .mockReturnValueOnce(
+        chain([
+          { roleId: 1, count: 1 },
+          { roleId: 2, count: 2 },
+        ]),
+      );
+    const service = new AccessService(
+      fakeDatabase(select, vi.fn()),
+      { record: vi.fn() } as unknown as AuditService,
+      { getEffectivePermissions: vi.fn() } as unknown as PermissionService,
+    );
+
+    const result = await service.listRolePermissionsTable({
+      page: 2,
+      per_page: 10,
+      search: 'admin',
+    });
+
+    expect(runDataTableMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: expect.objectContaining({
+          page: 2,
+          per_page: 10,
+          search: 'admin',
+        }),
+        config: expect.objectContaining({
+          defaultSort: 'name',
+          defaultDir: 'asc',
+        }),
+      }),
+    );
+    expect(result.total).toBe(25);
+    expect(result.page).toBe(2);
+    expect(result.rows[0]?.permission_ids).toEqual([5, 10]);
+    expect(result.rows[0]?.permissions_count).toBe(2);
+    expect(result.rows[1]?.permission_ids).toEqual([5]);
+  });
+
   it('replaces role permissions in a transaction and sorts the response', async () => {
     const role = {
       id: 2,

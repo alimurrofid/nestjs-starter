@@ -52,6 +52,72 @@ const rolesAggregateSql = sql`(
   where ur.user_id = ${users.id}
 )`;
 
+const ROLES_TABLE_COLUMNS = {
+  id: roles.id,
+  code: roles.code,
+  name: roles.name,
+  isActive: roles.isActive,
+  isSuperAdmin: roles.isSuperAdmin,
+};
+
+const roleUsersCountSql = sql`(
+  select count(*)::int
+  from r_user_roles ur
+  where ur.role_id = ${roles.id}
+)`;
+
+const roleEffectivePermissionsCountSql = sql`(
+  case
+    when ${roles.isSuperAdmin} = true then (
+      select count(*)::int
+      from m_permissions p
+      where p.is_active = true
+    )
+    else (
+      select count(*)::int
+      from r_role_permissions rp
+      where rp.role_id = ${roles.id}
+    )
+  end
+)`;
+
+const ROLE_PERMISSIONS_TABLE_CONFIG: DataTableConfig = {
+  searchable: [roles.code, roles.name],
+  sortable: {
+    code: roles.code,
+    name: roles.name,
+    is_active: roles.isActive,
+    is_super_admin: roles.isSuperAdmin,
+    created_at: roles.createdAt,
+  },
+  filterable: {
+    code: roles.code,
+    name: roles.name,
+    is_active: roles.isActive,
+    is_super_admin: roles.isSuperAdmin,
+    created_at: roles.createdAt,
+  },
+  customFilters: {
+    permissions_count: {
+      expression: roleEffectivePermissionsCountSql,
+      type: 'integer',
+      nullable: false,
+    },
+    users_count: {
+      expression: roleUsersCountSql,
+      type: 'integer',
+      nullable: false,
+    },
+  },
+  customSort: {
+    permissions_count: roleEffectivePermissionsCountSql,
+    users_count: roleUsersCountSql,
+  },
+  defaultSort: 'name',
+  defaultDir: 'asc',
+  tieBreaker: roles.id,
+};
+
 const directPermissionsCountSql = sql`(
   select count(*)::int
   from r_user_permissions up
@@ -259,6 +325,86 @@ export class AccessService {
         userCountByRole.get(role.id) ?? 0,
       ),
     );
+  }
+
+  async listRolePermissionsTable(query: DataTableQueryDto) {
+    const result = await runDataTable<{
+      id: number;
+      code: string;
+      name: string;
+      isActive: boolean;
+      isSuperAdmin: boolean;
+    }>({
+      db: this.database.db,
+      table: roles,
+      columns: ROLES_TABLE_COLUMNS,
+      query,
+      config: ROLE_PERMISSIONS_TABLE_CONFIG,
+    });
+
+    const roleIds = result.rows.map((row) => row.id);
+    if (roleIds.length === 0) {
+      return {
+        rows: [],
+        total: result.total,
+        page: result.page,
+        perPage: result.perPage,
+      };
+    }
+
+    const regularRoleIds = result.rows
+      .filter((row) => !row.isSuperAdmin)
+      .map((row) => row.id);
+    const hasSuperRole = result.rows.some((row) => row.isSuperAdmin);
+
+    const [permLinks, activePermissions, userCounts] = await Promise.all([
+      regularRoleIds.length > 0
+        ? this.database.db
+            .select({
+              roleId: rolePermissions.roleId,
+              permissionId: rolePermissions.permissionId,
+            })
+            .from(rolePermissions)
+            .where(inArray(rolePermissions.roleId, regularRoleIds))
+        : Promise.resolve([]),
+      hasSuperRole
+        ? this.database.db
+            .select({ id: permissions.id })
+            .from(permissions)
+            .where(eq(permissions.isActive, true))
+        : Promise.resolve([]),
+      this.database.db
+        .select({ roleId: userRoles.roleId, count: sql<number>`count(*)::int` })
+        .from(userRoles)
+        .where(inArray(userRoles.roleId, roleIds))
+        .groupBy(userRoles.roleId),
+    ]);
+
+    const permIdsByRole = new Map<number, number[]>();
+    for (const link of permLinks) {
+      const list = permIdsByRole.get(link.roleId) ?? [];
+      list.push(link.permissionId);
+      permIdsByRole.set(link.roleId, list);
+    }
+    const activePermissionIds = activePermissions.map((row) => row.id);
+    const userCountByRole = new Map(
+      userCounts.map((row) => [row.roleId, row.count]),
+    );
+
+    return {
+      rows: result.rows.map((role) =>
+        toRolePermissionSummary(
+          role,
+          role.isSuperAdmin
+            ? activePermissionIds
+            : (permIdsByRole.get(role.id) ?? []),
+          userCountByRole.get(role.id) ?? 0,
+        ),
+      ),
+      total: result.total,
+      page: result.page,
+      perPage: result.perPage,
+    };
   }
 
   async setRolePermissions(
