@@ -64,7 +64,7 @@ Use the pattern:
 - `feat`: New feature or module (e.g. `feat(ui): add progress and combobox components`).
 - `fix`: Bug fix (e.g. `fix(auth): resolve redirect loop on expired session`).
 - `refactor`: Code restructuring without changing functionality (e.g. `refactor(controllers): simplify query builder`).
-- `chore`: Maintenance tasks, tooling config, or dependencies (e.g. `chore(deps): update npm packages`).
+- `chore`: Maintenance tasks, tooling config, or dependencies (e.g. `chore(deps): update pnpm packages`).
 - `docs`: Documentation updates or additions (e.g. `docs: update agentic workflow recipes`).
 - `test`: Unit/feature test additions or fixes (e.g. `test(auth): add pest test for invalid login`).
 - `style`: Whitespace, formatting, or semicolon adjustments without logic changes.
@@ -120,10 +120,10 @@ Example: `feat(products): add bulk delete endpoint`, `fix(menus): prevent parent
 
 ## 4. Notes for This Repository
 
-- Use **npm** only; never commit `pnpm-lock.yaml` or `yarn.lock`.
+- Use **pnpm** only; never commit `package-lock.json` or `yarn.lock`.
 - Never stage `.env`, secrets, generated credentials, `dist`, coverage, or `storage/logs`.
 - `contract/openapi.json` changes belong in their own commit (`chore(api)` or `feat(api)`).
 - Migrations are forward-only; schema + migration + seed changes go together in one commit.
 - Audit logs are file-based in `storage/logs`; never commit them.
-- Run `npm run verify` before proposing commits for non-trivial changes.
+- Run `pnpm verify` before proposing commits for non-trivial changes.
 - Only add git attribution trailers (`Co-Authored-By` / generated-with) when the user explicitly asks for them — default to clean Conventional Commits per this skill.

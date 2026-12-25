@@ -21,7 +21,7 @@ Do not assume a single frontend framework in code, configuration, comments, or d
 
 ## Non-negotiable rules
 
-- Use **npm** (v12+) only. Do not add `pnpm-lock.yaml`, `yarn.lock`, or run pnpm/yarn.
+- Use **pnpm** (v12+) exclusively. Do not add `package-lock.json`, `yarn.lock`, or run npm/yarn.
 - Keep all code, comments, error messages, documentation, and configuration in **English**.
 - The project is **ESM**. Relative imports end in `.js`; `__dirname` does not exist. Use `import.meta.dirname`.
 - Tests use **Vitest** (`vi.fn()`), not Jest.
@@ -35,7 +35,7 @@ Do not assume a single frontend framework in code, configuration, comments, or d
 
 ## Stack and runtime
 
-- NestJS 12, Node.js 26+, npm 12+, TypeScript 6, `NodeNext`.
+- NestJS 12, Node.js 26+, pnpm 12+, TypeScript 6, `NodeNext`.
 - PostgreSQL 19.
 - Drizzle ORM + Drizzle Kit.
 - `nestjs-zod` + Zod 4 for DTOs, response schemas, env, and filter JSON.
@@ -74,42 +74,42 @@ psql "postgresql://postgres:postgres@localhost:5432/nestjs_starter" -c "select 1
 ## Commands
 
 ```bash
-npm install
-npm run start:dev
-npm run start:prod
-npm run build
-npm run typecheck
-npm run lint
-npm run format
-npm run format:check
-npm run knip
-npm test
-npm run test:unit
-npm run test:watch
-npm run test:coverage
-npm run test:e2e
-npm run test:integration
+pnpm install
+pnpm start:dev
+pnpm start:prod
+pnpm build
+pnpm typecheck
+pnpm lint
+pnpm format
+pnpm format:check
+pnpm knip
+pnpm test
+pnpm test:unit
+pnpm test:watch
+pnpm test:coverage
+pnpm test:e2e
+pnpm test:integration
 ```
 
 Database and contract scripts:
 
 ```bash
-npm run db:generate
-npm run db:migrate
-npm run db:migrate:fresh
-npm run db:migrate:fresh:seed
-npm run db:seed
-npm run openapi:export
-npm run openapi:lint
-npm run openapi:check
-npm run contract:test
+pnpm db:generate
+pnpm db:migrate
+pnpm db:migrate:fresh
+pnpm db:migrate:fresh:seed
+pnpm db:seed
+pnpm openapi:export
+pnpm openapi:lint
+pnpm openapi:check
+pnpm contract:test
 ```
 
 Run at minimum before finishing a non-trivial change:
 
 ```bash
-npm run check     # fast gate: lint, format:check, typecheck, knip, test:unit
-npm run verify    # full gate (pre-push): check + openapi:check + openapi:lint
+pnpm check        # fast gate: lint, format:check, typecheck, knip, test:unit
+pnpm verify       # full gate (pre-push): check + openapi:check + openapi:lint
 ```
 
 ## Architecture rules
@@ -234,7 +234,7 @@ Schema, migration, seed, OpenAPI, and contract changes that belong to one behavi
 - Adding soft delete back in.
 - Adding endpoints without contract and tests.
 - Committing `.env` or secrets.
-- Using `pnpm`/`yarn` lockfiles.
+- Using `npm`/`yarn` lockfiles.
 
 ## Skill
 
@@ -248,6 +248,6 @@ A task is done when:
 
 - Behavior matches `contract/openapi.json`.
 - Tests cover the change.
-- `npm run verify` passes (covers `lint`, `format:check`, `typecheck`, `knip`, `test:unit`, `openapi:check`, and `openapi:lint`).
+- `pnpm verify` passes (covers `lint`, `format:check`, `typecheck`, `knip`, `test:unit`, `openapi:check`, and `openapi:lint`).
 - OpenAPI is updated if the API changed.
 - No secret or generated local file is staged.

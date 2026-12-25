@@ -51,9 +51,9 @@ Use this checklist for every new endpoint.
 
 ## Final checks
 
-- [ ] `npm run lint`
-- [ ] `npm run typecheck`
-- [ ] `npm test`
-- [ ] `npm run build`
+- [ ] `pnpm lint`
+- [ ] `pnpm typecheck`
+- [ ] `pnpm test`
+- [ ] `pnpm build`
 - [ ] `contract/openapi.json` regenerated
 - [ ] README updated if behavior changed

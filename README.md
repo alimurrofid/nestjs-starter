@@ -47,14 +47,14 @@ It provides cookie-based authentication with CSRF protection, server-enforced RB
 | Validation      | Zod 4, `nestjs-zod`                               |
 | API Docs        | `@nestjs/swagger` + `nestjs-zod` (OpenAPI 3.1)    |
 | Testing         | Vitest 5, Supertest, Testcontainers, Schemathesis |
-| Tooling         | Oxlint, Prettier, Node.js 26, npm 12              |
+| Tooling         | Oxlint, Prettier, Node.js 26, pnpm 12             |
 
 ## Getting started
 
 ### Prerequisites
 
 - Node.js `>= 26`
-- npm `>= 12`
+- pnpm `>= 12`
 - PostgreSQL `19`
 - Docker (optional, for `docker compose` and Testcontainers integration tests)
 
@@ -80,18 +80,18 @@ psql "postgresql://postgres:postgres@localhost:5432/nestjs_starter" -c "select c
 git clone https://github.com/alimurrofid/nestjs-starter.git
 cd nestjs-starter
 
-npm install
+pnpm install
 cp .env.example .env
 
-npm run db:migrate
-npm run db:seed
-npm run start:dev
+pnpm db:migrate
+pnpm db:seed
+pnpm start:dev
 ```
 
 - API base URL: `http://localhost:3000/api`
 - Swagger UI: `http://localhost:3000/api/docs`
 
-> `.npmrc` sets `legacy-peer-deps=true` because `nestjs-zod@5.6.0` has not yet widened its peer dependency range for NestJS 12 (runtime compatibility is verified). Native build scripts are scoped via npm 12 `allowScripts` (`argon2`, `esbuild`, `@swc/core`).
+> Native build scripts are scoped via `pnpm-workspace.yaml` `allowBuilds` (`argon2`, `esbuild`, `@swc/core`, `simple-git-hooks`). `nestjs-zod@5.6.0` has not yet widened its peer dependency range for NestJS 12 (runtime compatibility is verified).
 >
 > Seeded users use `password` as their initial password. Change it after the first sign-in.
 
@@ -143,47 +143,47 @@ deployment needs a shared throttler/cache and an external scheduler.
 
 ### App & testing scripts
 
-| Command                    | Description                                                      |
-| -------------------------- | ---------------------------------------------------------------- |
-| `npm run start:dev`        | Start in watch mode                                              |
-| `npm start`                | Start without watch                                              |
-| `npm run start:prod`       | Run production build (`dist/main`)                               |
-| `npm run build`            | Build application to `dist/`                                     |
-| `npm run typecheck`        | Run TypeScript type check                                        |
-| `npm run lint`             | Run Oxlint                                                       |
-| `npm run format`           | Format project files with Prettier                               |
-| `npm run format:check`     | Verify Prettier formatting                                       |
-| `npm run knip`             | Detect unused files, exports, and dependencies                   |
-| `npm test`                 | Run unit and contract tests once (Vitest)                        |
-| `npm run test:unit`        | Run unit and contract tests once (alias of `test`)               |
-| `npm run test:watch`       | Run unit tests in watch mode                                     |
-| `npm run test:coverage`    | Run tests with coverage                                          |
-| `npm run test:e2e`         | Run Supertest E2E tests (requires PostgreSQL)                    |
-| `npm run test:integration` | Run PostgreSQL integration tests (Testcontainers)                |
-| `npm run check`            | Fast gate: lint, format:check, typecheck, knip, and unit tests   |
-| `npm run verify`           | Full gate (`pre-push`): check + `openapi:check` + `openapi:lint` |
+| Command                 | Description                                                      |
+| ----------------------- | ---------------------------------------------------------------- |
+| `pnpm start:dev`        | Start in watch mode                                              |
+| `pnpm start`            | Start without watch                                              |
+| `pnpm start:prod`       | Run production build (`dist/main`)                               |
+| `pnpm build`            | Build application to `dist/`                                     |
+| `pnpm typecheck`        | Run TypeScript type check                                        |
+| `pnpm lint`             | Run Oxlint                                                       |
+| `pnpm format`           | Format project files with Prettier                               |
+| `pnpm format:check`     | Verify Prettier formatting                                       |
+| `pnpm knip`             | Detect unused files, exports, and dependencies                   |
+| `pnpm test`             | Run unit and contract tests once (Vitest)                        |
+| `pnpm test:unit`        | Run unit and contract tests once (alias of `test`)               |
+| `pnpm test:watch`       | Run unit tests in watch mode                                     |
+| `pnpm test:coverage`    | Run tests with coverage                                          |
+| `pnpm test:e2e`         | Run Supertest E2E tests (requires PostgreSQL)                    |
+| `pnpm test:integration` | Run PostgreSQL integration tests (Testcontainers)                |
+| `pnpm check`            | Fast gate: lint, format:check, typecheck, knip, and unit tests   |
+| `pnpm verify`           | Full gate (`pre-push`): check + `openapi:check` + `openapi:lint` |
 
 To run integration tests without Docker, point `TEST_DATABASE_URL` to an empty PostgreSQL database:
 
 ```bash
-TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_integration npm run test:integration
+TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/nestjs_starter_integration pnpm test:integration
 ```
 
 ### Database & contract scripts
 
-| Command                         | Description                                                   |
-| ------------------------------- | ------------------------------------------------------------- |
-| `npm run db:generate`           | Generate Drizzle migration from schema changes                |
-| `npm run db:migrate`            | Run pending migrations                                        |
-| `npm run db:migrate:fresh`      | Destructive: drop `public` + `drizzle` schemas and re-migrate |
-| `npm run db:migrate:fresh:seed` | Destructive: fresh migrate followed by seed                   |
-| `npm run db:migrate:prod`       | Run migrations from compiled `dist/scripts/migrate.js`        |
-| `npm run db:seed`               | Seed permissions, roles, users, menus, and products           |
-| `npm run openapi:export`        | Build and export `contract/openapi.json`                      |
-| `npm run openapi:lint`          | Validate OpenAPI 3.1 artifact (via `tsx`, no rebuild)         |
-| `npm run openapi:check`         | Export OpenAPI and fail if `contract/openapi.json` has drift  |
-| `npm run contract:test`         | Run static contract tests against `openapi.json`              |
-| `npm run contract:schemathesis` | Run Schemathesis against live API (requires Docker)           |
+| Command                      | Description                                                   |
+| ---------------------------- | ------------------------------------------------------------- |
+| `pnpm db:generate`           | Generate Drizzle migration from schema changes                |
+| `pnpm db:migrate`            | Run pending migrations                                        |
+| `pnpm db:migrate:fresh`      | Destructive: drop `public` + `drizzle` schemas and re-migrate |
+| `pnpm db:migrate:fresh:seed` | Destructive: fresh migrate followed by seed                   |
+| `pnpm db:migrate:prod`       | Run migrations from compiled `dist/scripts/migrate.js`        |
+| `pnpm db:seed`               | Seed permissions, roles, users, menus, and products           |
+| `pnpm openapi:export`        | Build and export `contract/openapi.json`                      |
+| `pnpm openapi:lint`          | Validate OpenAPI 3.1 artifact (via `tsx`, no rebuild)         |
+| `pnpm openapi:check`         | Export OpenAPI and fail if `contract/openapi.json` has drift  |
+| `pnpm contract:test`         | Run static contract tests against `openapi.json`              |
+| `pnpm contract:schemathesis` | Run Schemathesis against live API (requires Docker)           |
 
 ### Docker
 
@@ -206,7 +206,7 @@ mounted at `./storage/logs` so they survive container recreation.
 Before submitting changes, run:
 
 ```bash
-npm run verify
+pnpm verify
 ```
 
 ## Project structure
@@ -242,8 +242,8 @@ The backend owns `contract/openapi.json` and is framework-agnostic on the client
 When endpoints or DTOs change:
 
 ```bash
-npm run openapi:export
-npm run contract:test
+pnpm openapi:export
+pnpm contract:test
 ```
 
 Then copy `contract/openapi.json` to each consuming frontend repository (`../shadcn-react-starter`, `../shadcn-vue-starter`, or `../shadcn-angular-starter`) and regenerate its typed API client (for example `pnpm api:generate`). Do not edit `contract/openapi.json` manually.
