@@ -21,7 +21,21 @@ export function configureApp(app: INestApplication): void {
     app as unknown as { useBodyParser(type: string, options: object): void }
   ).useBodyParser('json', { limit: '1mb' });
   app.use(cookieParser());
-  app.use(helmet());
+  app.use(
+    helmet(
+      isProduction
+        ? undefined
+        : {
+            contentSecurityPolicy: {
+              directives: {
+                ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+                'upgrade-insecure-requests': null,
+              },
+            },
+            hsts: false,
+          },
+    ),
+  );
   app.use(
     '/api/auth',
     (_request: Request, response: Response, next: NextFunction) => {
