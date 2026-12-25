@@ -3,18 +3,22 @@
 FROM node:26-alpine AS build
 WORKDIR /app
 
-COPY package.json package-lock.json .npmrc ./
-RUN npm ci
+RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN npm run build
+RUN pnpm build
 
 FROM node:26-alpine AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 
-COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev
+RUN corepack enable && corepack prepare pnpm@12.23.0 --activate
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm install --prod --frozen-lockfile
 
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/src/database/migrations ./dist/database/migrations
