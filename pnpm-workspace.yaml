@@ -1,0 +1,9 @@
+allowBuilds:
+  argon2: true
+  esbuild: true
+  '@swc/core': true
+  simple-git-hooks: true
+  '@scarf/scarf': false
+  cpu-features: false
+  protobufjs: false
+  ssh2: false

@@ -5,10 +5,10 @@
   "private": true,
   "license": "MIT",
   "type": "module",
-  "packageManager": "npm@12.2.3",
+  "packageManager": "pnpm@12.23.0",
   "engines": {
     "node": ">=26",
-    "npm": ">=12"
+    "pnpm": ">=12"
   },
   "scripts": {
     "postinstall": "simple-git-hooks",
@@ -32,17 +32,17 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
     "db:migrate:fresh": "tsx src/scripts/migrate-fresh.ts",
-    "db:migrate:fresh:seed": "npm run db:migrate:fresh && npm run db:seed",
+    "db:migrate:fresh:seed": "pnpm db:migrate:fresh && pnpm db:seed",
     "db:migrate:test": "drizzle-kit migrate",
     "db:migrate:prod": "node dist/scripts/migrate.js",
     "db:seed": "tsx src/database/seed/seed.ts",
-    "openapi:export": "npm run build && node dist/scripts/export-openapi.js",
+    "openapi:export": "pnpm build && node dist/scripts/export-openapi.js",
     "openapi:lint": "tsx src/scripts/validate-openapi.ts",
-    "openapi:check": "npm run openapi:export && git diff --exit-code contract/openapi.json",
+    "openapi:check": "pnpm openapi:export && git diff --exit-code contract/openapi.json",
     "contract:test": "vitest run test/contract.spec.ts",
     "contract:schemathesis": "bash scripts/run-schemathesis.sh",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run knip && npm run test:unit",
-    "verify": "npm run check && npm run openapi:check && npm run openapi:lint && npm run contract:test"
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm knip && pnpm test:unit",
+    "verify": "pnpm check && pnpm openapi:check && pnpm openapi:lint && pnpm contract:test"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",
@@ -104,17 +104,9 @@
   "bugs": {
     "url": "https://github.com/alimurrofid/nestjs-starter/issues"
   },
-  "allowScripts": {
-    "argon2@0.45.3": true,
-    "esbuild@0.18.20": true,
-    "esbuild@0.25.12": true,
-    "esbuild@0.28.2": true,
-    "@swc/core@1.16.32": true,
-    "simple-git-hooks@2.14.0": true
-  },
   "simple-git-hooks": {
     "pre-commit": "./node_modules/.bin/nano-staged",
-    "pre-push": "npm run verify"
+    "pre-push": "pnpm verify"
   },
   "nano-staged": {
     "*.{ts,js,mjs,cjs}": [
