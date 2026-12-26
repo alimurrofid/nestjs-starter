@@ -5,6 +5,7 @@ import {
   databaseEnvSchema,
   DEV_DATABASE_URL,
 } from './database-env.js';
+import { isValidTimeZone } from '../common/utils/time-zone.js';
 
 const DEV_JWT_SECRET = 'dev-only-access-secret-change-me-000000';
 const DEV_CSRF_SECRET = 'dev-only-csrf-secret-change-me-00000000';
@@ -44,6 +45,10 @@ export const envSchema = databaseEnvSchema
   .extend({
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     APP_NAME: z.string().min(1).default('starter-api'),
+    APP_TIME_ZONE: z.string().min(1).default('UTC').refine(isValidTimeZone, {
+      message:
+        'APP_TIME_ZONE must be a valid IANA time zone (e.g. UTC, Asia/Jakarta).',
+    }),
     CORS_ORIGINS: z.string().default('http://localhost:5173'),
     TRUST_PROXY: booleanFromEnv,
 

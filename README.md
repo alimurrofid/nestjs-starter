@@ -99,27 +99,28 @@ pnpm start:dev
 
 Update `.env` as needed:
 
-| Variable                           | Default (local)                                                | Description                                                            |
-| ---------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `NODE_ENV`                         | `development`                                                  | Application environment                                                |
-| `PORT`                             | `3000`                                                         | HTTP server port                                                       |
-| `CORS_ORIGINS`                     | `http://localhost:5173`                                        | Comma-separated CORS allowlist (e.g. `5173` React/Vue, `4200` Angular) |
-| `DATABASE_URL`                     | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                                           |
-| `DATABASE_SSL`                     | `false`                                                        | Required `true` in production                                          |
-| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true`                                                         | Verify database TLS certificate                                        |
-| `DATABASE_POOL_MAX`                | `10`                                                           | Maximum pool connections                                               |
-| `DATABASE_CONNECTION_TIMEOUT_MS`   | `5000`                                                         | Connection acquisition timeout (ms)                                    |
-| `DATABASE_QUERY_TIMEOUT_MS`        | `15000`                                                        | Client-side query timeout (ms)                                         |
-| `DATABASE_STATEMENT_TIMEOUT_MS`    | `15000`                                                        | PostgreSQL statement timeout (ms)                                      |
-| `JWT_ACCESS_SECRET`                | —                                                              | Minimum 32 bytes; generate randomly                                    |
-| `CSRF_SECRET`                      | —                                                              | Minimum 32 bytes; generate randomly                                    |
-| `ACCESS_TOKEN_TTL`                 | `15m`                                                          | Access token lifetime                                                  |
-| `REFRESH_TOKEN_TTL`                | `7d`                                                           | Refresh token lifetime                                                 |
-| `REFRESH_TOKEN_REMEMBER_TTL`       | `30d`                                                          | Refresh lifetime for remember-me                                       |
-| `COOKIE_SECURE`                    | `false`                                                        | Set `true` in production / HTTPS                                       |
-| `COOKIE_SAME_SITE`                 | `lax`                                                          | Use `none` with HTTPS for cross-site cookies                           |
-| `AUDIT_LOG_DIR`                    | `storage/logs`                                                 | Directory for daily audit logs                                         |
-| `AUDIT_LOG_RETENTION_DAYS`         | `14`                                                           | Retention days for audit log files                                     |
+| Variable                           | Default (local)                                                | Description                                                             |
+| ---------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `NODE_ENV`                         | `development`                                                  | Application environment                                                 |
+| `PORT`                             | `3000`                                                         | HTTP server port                                                        |
+| `APP_TIME_ZONE`                    | `UTC` (`.env.example`: `Asia/Jakarta`)                         | Business time zone for audit rotation & date-only filters; DB stays UTC |
+| `CORS_ORIGINS`                     | `http://localhost:5173`                                        | Comma-separated CORS allowlist (e.g. `5173` React/Vue, `4200` Angular)  |
+| `DATABASE_URL`                     | `postgresql://postgres:postgres@localhost:5432/nestjs_starter` | PostgreSQL connection string                                            |
+| `DATABASE_SSL`                     | `false`                                                        | Required `true` in production                                           |
+| `DATABASE_SSL_REJECT_UNAUTHORIZED` | `true`                                                         | Verify database TLS certificate                                         |
+| `DATABASE_POOL_MAX`                | `10`                                                           | Maximum pool connections                                                |
+| `DATABASE_CONNECTION_TIMEOUT_MS`   | `5000`                                                         | Connection acquisition timeout (ms)                                     |
+| `DATABASE_QUERY_TIMEOUT_MS`        | `15000`                                                        | Client-side query timeout (ms)                                          |
+| `DATABASE_STATEMENT_TIMEOUT_MS`    | `15000`                                                        | PostgreSQL statement timeout (ms)                                       |
+| `JWT_ACCESS_SECRET`                | —                                                              | Minimum 32 bytes; generate randomly                                     |
+| `CSRF_SECRET`                      | —                                                              | Minimum 32 bytes; generate randomly                                     |
+| `ACCESS_TOKEN_TTL`                 | `15m`                                                          | Access token lifetime                                                   |
+| `REFRESH_TOKEN_TTL`                | `7d`                                                           | Refresh token lifetime                                                  |
+| `REFRESH_TOKEN_REMEMBER_TTL`       | `30d`                                                          | Refresh lifetime for remember-me                                        |
+| `COOKIE_SECURE`                    | `false`                                                        | Set `true` in production / HTTPS                                        |
+| `COOKIE_SAME_SITE`                 | `lax`                                                          | Use `none` with HTTPS for cross-site cookies                            |
+| `AUDIT_LOG_DIR`                    | `storage/logs`                                                 | Directory for daily audit logs                                          |
+| `AUDIT_LOG_RETENTION_DAYS`         | `14`                                                           | Retention days for audit log files                                      |
 
 Generate random secrets:
 

@@ -53,6 +53,7 @@ services:
     environment:
       NODE_ENV: ${NODE_ENV:-development}
       PORT: 3000
+      APP_TIME_ZONE: ${APP_TIME_ZONE:-UTC}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-nestjs_starter}
       DATABASE_SSL: ${DATABASE_SSL:-false}

@@ -4,6 +4,7 @@ import { Injectable, Logger, type OnApplicationShutdown } from '@nestjs/common';
 import type { Request } from 'express';
 import { env } from '../../config/env.js';
 import { requestContext } from '../../common/request-context/request-context.js';
+import { formatDateInTimeZone } from '../../common/utils/time-zone.js';
 
 export interface AuditEvent {
   actorUserId?: number | null;
@@ -115,7 +116,7 @@ export class AuditService implements OnApplicationShutdown {
 
   private async write(entry: AuditLogEntry): Promise<void> {
     await mkdir(this.directory, { recursive: true });
-    const fileName = `audit-${entry.timestamp.slice(0, 10)}.log`;
+    const fileName = `audit-${formatDateInTimeZone(new Date(entry.timestamp), env.APP_TIME_ZONE)}.log`;
 
     if (this.currentFileName !== fileName) {
       this.currentFileName = fileName;
@@ -131,7 +132,10 @@ export class AuditService implements OnApplicationShutdown {
   }
 
   private async removeExpiredFiles(): Promise<void> {
-    const cutoff = Date.now() - this.retentionDays * 24 * 60 * 60 * 1000;
+    const cutoffDate = formatDateInTimeZone(
+      new Date(Date.now() - this.retentionDays * 24 * 60 * 60 * 1000),
+      env.APP_TIME_ZONE,
+    );
     const files = await readdir(this.directory).catch(() => [] as string[]);
 
     await Promise.all(
@@ -139,8 +143,7 @@ export class AuditService implements OnApplicationShutdown {
         .filter((file) => /^audit-\d{4}-\d{2}-\d{2}\.log$/.test(file))
         .map(async (file) => {
           const datePart = file.slice('audit-'.length, 'audit-'.length + 10);
-          const fileTime = Date.parse(`${datePart}T00:00:00.000Z`);
-          if (!Number.isNaN(fileTime) && fileTime < cutoff) {
+          if (datePart < cutoffDate) {
             await unlink(join(this.directory, file)).catch(() => undefined);
           }
         }),

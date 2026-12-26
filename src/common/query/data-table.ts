@@ -10,6 +10,11 @@ import {
 import type { PgColumn, PgTable, SelectedFields } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { BusinessException } from '../errors/business.exception.js';
+import { env } from '../../config/env.js';
+import {
+  startOfNextDayInTimeZone,
+  zonedDateTimeToUtc,
+} from '../utils/time-zone.js';
 import type { Database } from '../../database/database.service.js';
 import { DataTableQueryDto } from '../dto/data-table-query.dto.js';
 
@@ -503,35 +508,51 @@ function parseDateValue(
   }
 
   const isDateOnly = DATE_ONLY_RE.test(trimmed);
-  let normalized: string;
+  const timeZone = env.APP_TIME_ZONE;
   if (isDateOnly) {
-    normalized = `${trimmed}T00:00:00.000Z`;
-  } else {
-    const hour = Number(match[4]);
-    const minute = Number(match[5]);
-    const second = match[6] === undefined ? 0 : Number(match[6]);
-    if (hour > 23 || minute > 59 || second > 59) {
+    const date = zonedDateTimeToUtc(
+      { year, month, day, hour: 0, minute: 0, second: 0 },
+      timeZone,
+    );
+    const nextDay = startOfNextDayInTimeZone(year, month, day, timeZone);
+    return { date, isDateOnly, nextDay };
+  }
+
+  const hour = Number(match[4]);
+  const minute = Number(match[5]);
+  const second = match[6] === undefined ? 0 : Number(match[6]);
+  if (hour > 23 || minute > 59 || second > 59) {
+    throw invalid(`Filter "${id}" has an invalid date.`);
+  }
+  const timezoneToken = match[8];
+  const offsetSign = match[9];
+  const offsetHours = match[10];
+  const offsetMinutes = match[11];
+  if (offsetHours !== undefined && offsetMinutes !== undefined) {
+    if (Number(offsetHours) > 23 || Number(offsetMinutes) > 59) {
       throw invalid(`Filter "${id}" has an invalid date.`);
     }
-    const timezone = match[8];
-    const offsetSign = match[9];
-    const offsetHours = match[10];
-    const offsetMinutes = match[11];
-    if (offsetHours !== undefined && offsetMinutes !== undefined) {
-      if (Number(offsetHours) > 23 || Number(offsetMinutes) > 59) {
-        throw invalid(`Filter "${id}" has an invalid date.`);
-      }
-    }
-    const timeBase = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}${match[6] !== undefined ? `:${match[6]}` : ''}${match[7] !== undefined ? `.${match[7]}` : ''}`;
-    if (!timezone) {
-      // Treat naive datetimes explicitly as UTC rather than host local time.
-      normalized = `${timeBase}Z`;
-    } else if (offsetSign && offsetHours && offsetMinutes) {
-      normalized = `${timeBase}${offsetSign}${offsetHours}:${offsetMinutes}`;
-    } else {
-      normalized = `${timeBase}Z`;
-    }
   }
+  if (!timezoneToken) {
+    // Treat naive datetimes explicitly in APP_TIME_ZONE (default UTC) rather than host local time.
+    const millisecond = match[7]
+      ? Number(match[7].slice(0, 3).padEnd(3, '0'))
+      : 0;
+    const parsed = zonedDateTimeToUtc(
+      { year, month, day, hour, minute, second, millisecond },
+      timeZone,
+    );
+    return {
+      date: parsed,
+      isDateOnly,
+      nextDay: new Date(parsed.getTime() + 24 * 60 * 60 * 1000),
+    };
+  }
+  const timeBase = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}${match[6] !== undefined ? `:${match[6]}` : ''}${match[7] !== undefined ? `.${match[7]}` : ''}`;
+  const normalized =
+    offsetSign && offsetHours && offsetMinutes
+      ? `${timeBase}${offsetSign}${offsetHours}:${offsetMinutes}`
+      : `${timeBase}Z`;
 
   const parsed = new Date(normalized);
   if (Number.isNaN(parsed.getTime())) {

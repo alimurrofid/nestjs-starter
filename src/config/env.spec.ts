@@ -20,6 +20,22 @@ describe('envSchema', () => {
 
     const dev = envSchema.parse({ NODE_ENV: 'development' });
     expect(dev.LOG_LEVEL).toBe('debug');
+    expect(dev.APP_TIME_ZONE).toBe('UTC');
+  });
+
+  it('accepts valid IANA APP_TIME_ZONE values and rejects invalid ones', () => {
+    expect(
+      envSchema.parse({
+        NODE_ENV: 'development',
+        APP_TIME_ZONE: 'Asia/Jakarta',
+      }).APP_TIME_ZONE,
+    ).toBe('Asia/Jakarta');
+    expect(
+      envSchema.safeParse({
+        NODE_ENV: 'development',
+        APP_TIME_ZONE: 'Invalid/Zone',
+      }).success,
+    ).toBe(false);
   });
 
   it('rejects IPv6 loopback and 0.0.0.0 database URLs in production', () => {
