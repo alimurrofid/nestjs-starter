@@ -1,8 +1,8 @@
 import { JwtService } from '@nestjs/jwt';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BusinessException } from '../../common/errors/business.exception.js';
 import { env } from '../../config/env.js';
-import { TokenService } from './token.service.js';
+import { TokenService, verifyRequestAccessToken } from './token.service.js';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
 const jwt = new JwtService();
@@ -86,5 +86,82 @@ describe('TokenService', () => {
       service.hashRefreshToken('abc'),
     );
     expect(service.hashRefreshToken('abc')).not.toBe('abc');
+  });
+
+  it('rejects tokens with a wrong type or non-string sid', async () => {
+    for (const overrides of [{ typ: 'refresh' }, { sid: 123 }]) {
+      const token = await sign(overrides);
+      await expect(service.verifyAccessToken(token)).rejects.toMatchObject({
+        status: 401,
+        code: 'UNAUTHENTICATED',
+      });
+    }
+  });
+
+  it('rejects tokens signed with a different secret', async () => {
+    const token = await jwt.signAsync(
+      { sub: '1', sid: SESSION_ID, typ: 'access', ver: 1 },
+      {
+        secret: 'another-secret-that-is-at-least-32-characters-long',
+        expiresIn: 60,
+        issuer: env.APP_NAME,
+        audience: 'starter-frontend',
+      },
+    );
+    await expect(service.verifyAccessToken(token)).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHENTICATED',
+    });
+  });
+
+  it('memoizes request token verification per request object and token value', async () => {
+    const claims = {
+      sub: '1',
+      sid: SESSION_ID,
+      typ: 'access' as const,
+      ver: 1,
+      iat: 1,
+      exp: 2,
+      iss: env.APP_NAME,
+      aud: 'starter-frontend',
+    };
+    const verifyAccessToken = vi.fn().mockResolvedValue(claims);
+    const request = {};
+
+    const first = verifyRequestAccessToken(request, 'token-1', {
+      verifyAccessToken,
+    });
+    const second = verifyRequestAccessToken(request, 'token-1', {
+      verifyAccessToken,
+    });
+    expect(second).toBe(first);
+    await expect(first).resolves.toEqual(claims);
+    expect(verifyAccessToken).toHaveBeenCalledTimes(1);
+
+    await verifyRequestAccessToken(request, 'token-2', { verifyAccessToken });
+    expect(verifyAccessToken).toHaveBeenCalledTimes(2);
+    expect(verifyAccessToken).toHaveBeenNthCalledWith(2, 'token-2');
+  });
+
+  it('memoizes rejected verification promises without unhandled rejections', async () => {
+    const verifyAccessToken = vi
+      .fn()
+      .mockRejectedValueOnce(
+        BusinessException.unauthenticated('Invalid session.'),
+      );
+    const request = {};
+
+    const first = verifyRequestAccessToken(request, 'token-1', {
+      verifyAccessToken,
+    });
+    await expect(first).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHENTICATED',
+    });
+    const second = verifyRequestAccessToken(request, 'token-1', {
+      verifyAccessToken,
+    });
+    await expect(second).rejects.toMatchObject({ status: 401 });
+    expect(verifyAccessToken).toHaveBeenCalledTimes(1);
   });
 });
