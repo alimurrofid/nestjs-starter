@@ -184,6 +184,7 @@ describe('Auth lifecycle (e2e)', () => {
     const username = `ratelimit-${RUN}`;
     const statuses: number[] = [];
     let retryAfter: string | undefined;
+    let limitedBody: { code?: string } | undefined;
     for (let attempt = 0; attempt < 7; attempt += 1) {
       const variant = attempt % 2 === 0 ? username : username.toUpperCase();
       const res = await request(server)
@@ -195,6 +196,7 @@ describe('Auth lifecycle (e2e)', () => {
       statuses.push(res.status);
       if (res.status === 429 && retryAfter === undefined) {
         retryAfter = res.headers['retry-after'] as string | undefined;
+        limitedBody = res.body as { code?: string };
       }
     }
 
@@ -202,6 +204,7 @@ describe('Auth lifecycle (e2e)', () => {
     expect(statuses[5]).toBe(429);
     expect(statuses[6]).toBe(429);
     expect(retryAfter).toBeDefined();
+    expect(limitedBody?.code).toBe('RATE_LIMITED');
   });
 
   it('returns generic 401 while an account is temporarily locked', async () => {
@@ -431,5 +434,6 @@ describe('Auth lifecycle (e2e)', () => {
       .set(csrfHeaders(user.csrfToken))
       .expect(429);
     expect(limited.headers['retry-after']).toBeDefined();
+    expect(limited.body.code).toBe('RATE_LIMITED');
   }, 30_000);
 });
