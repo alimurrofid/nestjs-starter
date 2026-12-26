@@ -412,6 +412,32 @@ describe('PostgreSQL integration', () => {
     expect(JSON.stringify(allAdminTree)).toContain('menu-inactive-child');
   });
 
+  it('rejects deactivating a menu that still has active child menus', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const parentId = await insertMenu({ code: `deact-parent-${suffix}` });
+    await insertMenu({
+      code: `deact-child-${suffix}`,
+      parentId,
+      url: `/deact-child-${suffix}`,
+    });
+
+    await expect(
+      menusService.update(
+        parentId,
+        { is_active: false },
+        {
+          id: 1,
+          sessionId: '00000000-0000-4000-8000-000000000000',
+          username: 'tester',
+          name: 'Tester',
+        },
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'CONFLICT',
+    });
+  });
+
   it('deletes a menu subtree in one transaction', async () => {
     const parentId = await insertMenu({ code: 'delete-parent' });
     await insertMenu({

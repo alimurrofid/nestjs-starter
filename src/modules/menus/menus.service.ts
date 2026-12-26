@@ -221,6 +221,19 @@ export class MenusService {
             tx,
           );
         }
+        if (dto.is_active === false) {
+          const childResult = await tx.execute<{ count: number }>(sql`
+            select count(*)::int as count
+            from m_menus
+            where parent_id = ${id} and is_active = true
+          `);
+          if (Number(childResult.rows[0]?.count ?? 0) > 0) {
+            throw BusinessException.conflict(
+              'Menu cannot be deactivated while it still has active child menus.',
+              'is_active',
+            );
+          }
+        }
 
         const updates: Partial<typeof menus.$inferInsert> = {
           updatedBy: actor.id,
