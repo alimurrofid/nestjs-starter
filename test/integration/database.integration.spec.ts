@@ -9,9 +9,13 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { pgErrorCode } from '../../src/common/errors/pg-error.js';
+import {
+  pgErrorCode,
+  pgErrorConstraint,
+} from '../../src/common/errors/pg-error.js';
 import type { DatabaseService } from '../../src/database/database.service.js';
 import * as schema from '../../src/database/schema/index.js';
+import { AccessService } from '../../src/modules/access/access.service.js';
 import { AuditService } from '../../src/modules/audit/audit.service.js';
 import { AuthService } from '../../src/modules/auth/auth.service.js';
 import type { CsrfService } from '../../src/modules/auth/csrf.service.js';
@@ -707,5 +711,974 @@ describe('PostgreSQL integration', () => {
       code: 'NOT_FOUND',
     });
     expect(auditRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('enforces case-insensitive, partial, and expression unique indexes', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const userIds: number[] = [];
+    const extraRoleIds: number[] = [];
+    const extraPermissionIds: number[] = [];
+    const extraMenuIds: number[] = [];
+    try {
+      // Case-insensitive email uniqueness and multiple NULL emails allowed.
+      const first = await db.execute<IdRow>(sql`
+        insert into m_users (name, username, email, password_hash)
+        values ('Email One', ${`email-one-${suffix}`}, ${`CaseEmail-${suffix}@Example.com`}, 'x')
+        returning m_users_id as id
+      `);
+      const firstId = Number(first.rows[0]!.id);
+      userIds.push(firstId);
+
+      let duplicateEmail: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into m_users (name, username, email, password_hash)
+          values ('Email Two', ${`email-two-${suffix}`}, ${`caseemail-${suffix}@example.com`}, 'x')
+        `);
+      } catch (error) {
+        duplicateEmail = pgErrorCode(error);
+      }
+      expect(duplicateEmail).toBe('23505');
+
+      for (const username of [
+        `null-email-a-${suffix}`,
+        `null-email-b-${suffix}`,
+      ]) {
+        const nullEmail = await db.execute<IdRow>(sql`
+          insert into m_users (name, username, email, password_hash)
+          values ('No Email', ${username}, null, 'x')
+          returning m_users_id as id
+        `);
+        userIds.push(Number(nullEmail.rows[0]!.id));
+      }
+
+      // Single super-admin partial unique index.
+      const existingSuper = await db.execute<IdRow>(sql`
+        select m_roles_id as id from m_roles where is_super_admin = true limit 1
+      `);
+      if (existingSuper.rows.length === 0) {
+        const superRole = await db.execute<IdRow>(sql`
+          insert into m_roles (code, name, is_super_admin)
+          values (${`sa-unique-${suffix}`}, 'Super Unique', true)
+          returning m_roles_id as id
+        `);
+        extraRoleIds.push(Number(superRole.rows[0]!.id));
+      }
+      let secondSuperCode: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into m_roles (code, name, is_super_admin)
+          values (${`sa-second-${suffix}`}, 'Second Super', true)
+        `);
+      } catch (error) {
+        secondSuperCode = pgErrorCode(error);
+      }
+      expect(secondSuperCode).toBe('23505');
+
+      // Role, permission, and menu code unique indexes.
+      const role = await db.execute<IdRow>(sql`
+        insert into m_roles (code, name) values (${`role-uniq-${suffix}`}, 'Role')
+        returning m_roles_id as id
+      `);
+      const roleId = Number(role.rows[0]!.id);
+      extraRoleIds.push(roleId);
+      let duplicateRole: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into m_roles (code, name) values (${`role-uniq-${suffix}`}, 'Duplicate')
+        `);
+      } catch (error) {
+        duplicateRole = pgErrorCode(error);
+      }
+      expect(duplicateRole).toBe('23505');
+
+      const permission = await db.execute<IdRow>(sql`
+        insert into m_permissions (code, name, group_name)
+        values (${`perm-uniq-${suffix}`}, 'Permission', 'test')
+        returning m_permissions_id as id
+      `);
+      const permissionId = Number(permission.rows[0]!.id);
+      extraPermissionIds.push(permissionId);
+      let duplicatePermission: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into m_permissions (code, name, group_name)
+          values (${`perm-uniq-${suffix}`}, 'Duplicate', 'test')
+        `);
+      } catch (error) {
+        duplicatePermission = pgErrorCode(error);
+      }
+      expect(duplicatePermission).toBe('23505');
+
+      const menu = await db.execute<IdRow>(sql`
+        insert into m_menus (code, name, permission_id)
+        values (${`menu-uniq-${suffix}`}, 'Menu', ${permissionId})
+        returning m_menus_id as id
+      `);
+      const menuId = Number(menu.rows[0]!.id);
+      extraMenuIds.push(menuId);
+      let duplicateMenu: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into m_menus (code, name, permission_id)
+          values (${`menu-uniq-${suffix}`}, 'Duplicate', ${permissionId})
+        `);
+      } catch (error) {
+        duplicateMenu = pgErrorCode(error);
+      }
+      expect(duplicateMenu).toBe('23505');
+
+      // Pivot composite unique indexes for role_permissions/user_permissions.
+      await db.execute(sql`
+        insert into r_role_permissions (role_id, permission_id)
+        values (${roleId}, ${permissionId})
+      `);
+      let duplicateRolePermission: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into r_role_permissions (role_id, permission_id)
+          values (${roleId}, ${permissionId})
+        `);
+      } catch (error) {
+        duplicateRolePermission = pgErrorCode(error);
+      }
+      expect(duplicateRolePermission).toBe('23505');
+
+      const pivotUser = userIds[0]!;
+      await db.execute(sql`
+        insert into r_user_permissions (user_id, permission_id)
+        values (${pivotUser}, ${permissionId})
+      `);
+      let duplicateUserPermission: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into r_user_permissions (user_id, permission_id)
+          values (${pivotUser}, ${permissionId})
+        `);
+      } catch (error) {
+        duplicateUserPermission = pgErrorCode(error);
+      }
+      expect(duplicateUserPermission).toBe('23505');
+
+      // Session refresh hash unique index.
+      const sessionHash = `hash-${suffix}`;
+      await db.execute(sql`
+        insert into m_user_sessions (user_id, refresh_token_hash, expires_at)
+        values (${pivotUser}, ${sessionHash}, now() + interval '1 day')
+      `);
+      let duplicateSessionHash: string | undefined;
+      try {
+        await db.execute(sql`
+          insert into m_user_sessions (user_id, refresh_token_hash, expires_at)
+          values (${pivotUser}, ${sessionHash}, now() + interval '1 day')
+        `);
+      } catch (error) {
+        duplicateSessionHash = pgErrorCode(error);
+      }
+      expect(duplicateSessionHash).toBe('23505');
+    } finally {
+      for (const menuId of extraMenuIds) {
+        await db.execute(sql`delete from m_menus where m_menus_id = ${menuId}`);
+      }
+      for (const userId of userIds) {
+        await db.execute(sql`delete from m_users where m_users_id = ${userId}`);
+      }
+      for (const roleId of extraRoleIds) {
+        await db.execute(sql`delete from m_roles where m_roles_id = ${roleId}`);
+      }
+      for (const permissionId of extraPermissionIds) {
+        await db.execute(sql`
+          delete from m_permissions where m_permissions_id = ${permissionId}
+        `);
+      }
+    }
+  });
+
+  it('enforces product price/stock and menu URL/self-parent check constraints', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const permissionId = await insertPermission(`check.perm.${suffix}`);
+    const menuIds: number[] = [];
+    let productId: number | undefined;
+    try {
+      const priceError = await db
+        .execute(
+          sql`
+          insert into m_products (code, name, brand, category, unit, price, stock)
+          values (${`neg-price-${suffix}`}, 'Negative Price', 'B', 'C', 'pcs', -1, 1)
+        `,
+        )
+        .catch((error: unknown) => error);
+      expect(pgErrorCode(priceError)).toBe('23514');
+      expect(pgErrorConstraint(priceError)).toBe('ck_products_price');
+
+      const stockError = await db
+        .execute(
+          sql`
+          insert into m_products (code, name, brand, category, unit, price, stock)
+          values (${`neg-stock-${suffix}`}, 'Negative Stock', 'B', 'C', 'pcs', 0, -1)
+        `,
+        )
+        .catch((error: unknown) => error);
+      expect(pgErrorCode(stockError)).toBe('23514');
+      expect(pgErrorConstraint(stockError)).toBe('ck_products_stock');
+
+      const product = await db.execute<IdRow>(sql`
+        insert into m_products (code, name, brand, category, unit, price, stock)
+        values (${`check-product-${suffix}`}, 'Valid', 'B', 'C', 'pcs', 10, 1)
+        returning m_products_id as id
+      `);
+      productId = Number(product.rows[0]!.id);
+      const updateStockError = await db
+        .execute(
+          sql`
+          update m_products set stock = -1 where m_products_id = ${productId}
+        `,
+        )
+        .catch((error: unknown) => error);
+      expect(pgErrorCode(updateStockError)).toBe('23514');
+
+      const invalidUrl = await db
+        .execute(
+          sql`
+          insert into m_menus (code, name, url, permission_id)
+          values (${`bad-url-${suffix}`}, 'Bad URL', 'dashboard', ${permissionId})
+        `,
+        )
+        .catch((error: unknown) => error);
+      expect(pgErrorCode(invalidUrl)).toBe('23514');
+      expect(pgErrorConstraint(invalidUrl)).toBe('ck_menus_url');
+
+      const menu = await db.execute<IdRow>(sql`
+        insert into m_menus (code, name, url, permission_id)
+        values (${`check-menu-${suffix}`}, 'Valid Menu', '/ok', ${permissionId})
+        returning m_menus_id as id
+      `);
+      const menuId = Number(menu.rows[0]!.id);
+      menuIds.push(menuId);
+      const selfParent = await db
+        .execute(
+          sql`
+          update m_menus set parent_id = ${menuId} where m_menus_id = ${menuId}
+        `,
+        )
+        .catch((error: unknown) => error);
+      expect(pgErrorCode(selfParent)).toBe('23514');
+      expect(pgErrorConstraint(selfParent)).toBe('ck_menus_not_self_parent');
+    } finally {
+      if (productId !== undefined) {
+        await db.execute(
+          sql`delete from m_products where m_products_id = ${productId}`,
+        );
+      }
+      for (const menuId of menuIds) {
+        await db.execute(sql`delete from m_menus where m_menus_id = ${menuId}`);
+      }
+      await db.execute(
+        sql`delete from m_permissions where m_permissions_id = ${permissionId}`,
+      );
+    }
+  });
+
+  it('enforces foreign-key cascade, set-null audit columns, and menu restrict rules', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const actorId = await insertUser(`fk-actor-${suffix}`);
+    const targetId = await insertUser(`fk-target-${suffix}`);
+    const roleId = await insertRole(`fk-role-${suffix}`);
+    const permissionId = await insertPermission(`fk.perm.${suffix}`);
+    const menuIds: number[] = [];
+    let productId: number | undefined;
+    try {
+      const menu = await db.execute<IdRow>(sql`
+        insert into m_menus (code, name, permission_id, created_by, updated_by)
+        values (${`fk-menu-${suffix}`}, 'FK Menu', ${permissionId}, ${actorId}, ${actorId})
+        returning m_menus_id as id
+      `);
+      const menuId = Number(menu.rows[0]!.id);
+      menuIds.push(menuId);
+
+      const product = await db.execute<IdRow>(sql`
+        insert into m_products (code, name, brand, category, unit, price, stock, created_by, updated_by)
+        values (${`FK-${suffix}`}, 'FK Product', 'B', 'C', 'pcs', 10, 1, ${actorId}, ${actorId})
+        returning m_products_id as id
+      `);
+      productId = Number(product.rows[0]!.id);
+
+      const roleCreated = await db.execute<IdRow>(sql`
+        update m_roles
+        set created_by = ${actorId}, updated_by = ${actorId}
+        where m_roles_id = ${roleId}
+        returning m_roles_id as id
+      `);
+      expect(roleCreated.rows[0]?.id).toBeDefined();
+
+      await db.execute(sql`
+        insert into r_user_roles (user_id, role_id) values (${targetId}, ${roleId})
+      `);
+      await db.execute(sql`
+        insert into r_role_permissions (role_id, permission_id)
+        values (${roleId}, ${permissionId})
+      `);
+      await db.execute(sql`
+        insert into r_user_permissions (user_id, permission_id)
+        values (${targetId}, ${permissionId})
+      `);
+      await sessions.createSession(targetId, false);
+
+      // Deleting the target user cascades pivots and sessions.
+      await db.execute(sql`delete from m_users where m_users_id = ${targetId}`);
+      const cascaded = await db.execute<{ count: number }>(sql`
+        select
+          (select count(*)::int from r_user_roles where user_id = ${targetId}) as user_roles,
+          (select count(*)::int from r_user_permissions where user_id = ${targetId}) as user_permissions,
+          (select count(*)::int from m_user_sessions where user_id = ${targetId}) as sessions
+      `);
+      expect(cascaded.rows[0]).toMatchObject({
+        user_roles: 0,
+        user_permissions: 0,
+        sessions: 0,
+      });
+      const rolePerm = await db.execute<{ count: number }>(sql`
+        select count(*)::int as count
+        from r_role_permissions
+        where role_id = ${roleId} and permission_id = ${permissionId}
+      `);
+      expect(Number(rolePerm.rows[0]!.count)).toBe(1);
+
+      // Deleting the actor nulls audit columns on remaining entities.
+      await db.execute(sql`delete from m_users where m_users_id = ${actorId}`);
+      const auditNulls = await db.execute<{
+        menu_created_by: number | null;
+        menu_updated_by: number | null;
+        product_created_by: number | null;
+        product_updated_by: number | null;
+        role_created_by: number | null;
+        role_updated_by: number | null;
+      }>(sql`
+        select
+          (select created_by from m_menus where m_menus_id = ${menuId}) as menu_created_by,
+          (select updated_by from m_menus where m_menus_id = ${menuId}) as menu_updated_by,
+          (select created_by from m_products where m_products_id = ${productId}) as product_created_by,
+          (select updated_by from m_products where m_products_id = ${productId}) as product_updated_by,
+          (select created_by from m_roles where m_roles_id = ${roleId}) as role_created_by,
+          (select updated_by from m_roles where m_roles_id = ${roleId}) as role_updated_by
+      `);
+      expect(auditNulls.rows[0]).toEqual({
+        menu_created_by: null,
+        menu_updated_by: null,
+        product_created_by: null,
+        product_updated_by: null,
+        role_created_by: null,
+        role_updated_by: null,
+      });
+
+      // Menu permission/parent foreign keys restrict deletion.
+      const child = await db.execute<IdRow>(sql`
+        insert into m_menus (code, name, parent_id, permission_id)
+        values (${`fk-child-${suffix}`}, 'FK Child', ${menuId}, ${permissionId})
+        returning m_menus_id as id
+      `);
+      const childId = Number(child.rows[0]!.id);
+      menuIds.push(childId);
+
+      const permissionDelete = await db
+        .execute(
+          sql`
+          delete from m_permissions where m_permissions_id = ${permissionId}
+        `,
+        )
+        .catch((error: unknown) => error);
+      expect(pgErrorCode(permissionDelete)).toBe('23001');
+
+      const parentDelete = await db
+        .execute(sql`delete from m_menus where m_menus_id = ${menuId}`)
+        .catch((error: unknown) => error);
+      expect(pgErrorCode(parentDelete)).toBe('23001');
+
+      await db.execute(sql`delete from m_menus where m_menus_id = ${childId}`);
+      await db.execute(sql`delete from m_menus where m_menus_id = ${menuId}`);
+      menuIds.length = 0;
+      await db.execute(
+        sql`delete from m_permissions where m_permissions_id = ${permissionId}`,
+      );
+    } finally {
+      for (const menuId of [...menuIds].reverse()) {
+        await db.execute(sql`delete from m_menus where m_menus_id = ${menuId}`);
+      }
+      if (productId !== undefined) {
+        await db.execute(
+          sql`delete from m_products where m_products_id = ${productId}`,
+        );
+      }
+      await db.execute(sql`delete from m_roles where m_roles_id = ${roleId}`);
+      await db.execute(sql`
+        delete from m_permissions where m_permissions_id = ${permissionId}
+      `);
+      await db.execute(
+        sql`delete from m_users where m_users_id in (${actorId}, ${targetId})`,
+      );
+    }
+  });
+
+  it('maintains updated_at through database triggers on all entity and pivot tables', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const userId = await insertUser(`trg-user-${suffix}`);
+    const roleId = await insertRole(`trg-role-${suffix}`);
+    const permissionId = await insertPermission(`trg.perm.${suffix}`);
+    const menuId = await insertMenu({
+      code: `trg-menu-${suffix}`,
+      permissionId,
+      url: `/trg-${suffix}`,
+    });
+    const product = await db.execute<IdRow>(sql`
+      insert into m_products (code, name, brand, category, unit, price, stock)
+      values (${`TRG-${suffix}`}, 'Trigger Product', 'B', 'C', 'pcs', 10, 1)
+      returning m_products_id as id
+    `);
+    const productId = Number(product.rows[0]!.id);
+    try {
+      await db.execute(sql`
+        insert into r_user_roles (user_id, role_id) values (${userId}, ${roleId})
+      `);
+      await db.execute(sql`
+        insert into r_role_permissions (role_id, permission_id)
+        values (${roleId}, ${permissionId})
+      `);
+      await db.execute(sql`
+        insert into r_user_permissions (user_id, permission_id)
+        values (${userId}, ${permissionId})
+      `);
+
+      const updates: [string, string, number][] = [
+        ['m_users', 'm_users_id', userId],
+        ['m_roles', 'm_roles_id', roleId],
+        ['m_permissions', 'm_permissions_id', permissionId],
+        ['m_menus', 'm_menus_id', menuId],
+        ['m_products', 'm_products_id', productId],
+      ];
+      for (const [table, idColumn, id] of updates) {
+        const result = await db.execute<{
+          updated_at: Date | string | null;
+        }>(sql`
+          update ${sql.identifier(table)} set updated_at = updated_at
+          where ${sql.identifier(idColumn)} = ${id}
+          returning updated_at
+        `);
+        expect(result.rows[0]?.updated_at, `${table} trigger`).not.toBeNull();
+      }
+      const pivots: [string, string, string, number, number][] = [
+        ['r_user_roles', 'r_user_roles_id', 'updated_by', userId, roleId],
+        [
+          'r_role_permissions',
+          'r_role_permissions_id',
+          'role_id',
+          roleId,
+          permissionId,
+        ],
+        [
+          'r_user_permissions',
+          'r_user_permissions_id',
+          'user_id',
+          userId,
+          permissionId,
+        ],
+      ];
+      for (const [table, idColumn, column, firstId, secondId] of pivots) {
+        const columnName =
+          table === 'r_user_roles'
+            ? 'r_user_roles_id'
+            : table === 'r_role_permissions'
+              ? 'r_role_permissions_id'
+              : 'r_user_permissions_id';
+        const filter =
+          table === 'r_user_roles'
+            ? sql`user_id = ${firstId} and role_id = ${secondId}`
+            : table === 'r_role_permissions'
+              ? sql`role_id = ${firstId} and permission_id = ${secondId}`
+              : sql`user_id = ${firstId} and permission_id = ${secondId}`;
+        const result = await db.execute<{
+          updated_at: Date | string | null;
+        }>(sql`
+          update ${sql.identifier(table)} set ${sql.identifier(column)} = ${sql.identifier(column)}
+          where ${filter}
+          returning updated_at
+        `);
+        expect(result.rows[0]?.updated_at, `${table} trigger`).not.toBeNull();
+        expect(idColumn).toBeTruthy();
+        expect(columnName).toBeTruthy();
+      }
+    } finally {
+      await db.execute(sql`delete from m_menus where m_menus_id = ${menuId}`);
+      await db.execute(sql`delete from m_users where m_users_id = ${userId}`);
+      await db.execute(sql`delete from m_roles where m_roles_id = ${roleId}`);
+      await db.execute(
+        sql`delete from m_products where m_products_id = ${productId}`,
+      );
+      await db.execute(
+        sql`delete from m_permissions where m_permissions_id = ${permissionId}`,
+      );
+    }
+  });
+
+  it('evaluates v_user_permissions semantics for active roles, direct grants, and inactive entities', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const activeUserId = await insertUser(`view-active-${suffix}`);
+    const inactiveUserId = await insertUser(`view-inactive-${suffix}`);
+    const activeRoleId = await insertRole(`view-active-role-${suffix}`);
+    const inactiveRoleId = await insertRole(`view-inactive-role-${suffix}`);
+    const directPermissionId = await insertPermission(`view.direct.${suffix}`);
+    const bothPermissionId = await insertPermission(`view.both.${suffix}`);
+    const rolePermissionId = await insertPermission(`view.role.${suffix}`);
+    const inactiveRolePermissionId = await insertPermission(
+      `view.inactive.role.${suffix}`,
+    );
+    const inactivePermissionId = await insertPermission(
+      `view.inactive.perm.${suffix}`,
+    );
+    try {
+      await db.execute(sql`
+        update m_users set is_active = false where m_users_id = ${inactiveUserId}
+      `);
+      await db.execute(sql`
+        update m_roles set is_active = false where m_roles_id = ${inactiveRoleId}
+      `);
+      await db.execute(sql`
+        update m_permissions set is_active = false where m_permissions_id = ${inactivePermissionId}
+      `);
+
+      await db.execute(sql`
+        insert into r_user_roles (user_id, role_id)
+        values (${activeUserId}, ${activeRoleId}),
+               (${activeUserId}, ${inactiveRoleId}),
+               (${inactiveUserId}, ${activeRoleId})
+      `);
+      await db.execute(sql`
+        insert into r_role_permissions (role_id, permission_id)
+        values (${activeRoleId}, ${rolePermissionId}),
+               (${activeRoleId}, ${bothPermissionId}),
+               (${activeRoleId}, ${inactivePermissionId}),
+               (${inactiveRoleId}, ${inactiveRolePermissionId})
+      `);
+      await db.execute(sql`
+        insert into r_user_permissions (user_id, permission_id)
+        values (${activeUserId}, ${directPermissionId}),
+               (${activeUserId}, ${bothPermissionId}),
+               (${inactiveUserId}, ${directPermissionId})
+      `);
+
+      const rows = await db.execute<{
+        permission_code: string;
+        permission_source: string;
+      }>(sql`
+        select permission_code, permission_source
+        from v_user_permissions
+        where user_id = ${activeUserId}
+        order by permission_code
+      `);
+      expect(rows.rows).toEqual([
+        {
+          permission_code: `view.both.${suffix}`,
+          permission_source: 'USER_LEVEL',
+        },
+        {
+          permission_code: `view.direct.${suffix}`,
+          permission_source: 'USER_LEVEL',
+        },
+        {
+          permission_code: `view.role.${suffix}`,
+          permission_source: 'ROLE_LEVEL',
+        },
+      ]);
+
+      const counts = await db.execute<{ count: number }>(sql`
+        select count(*)::int as count
+        from v_user_permissions
+        where user_id = ${activeUserId} and permission_code = ${`view.both.${suffix}`}
+      `);
+      expect(Number(counts.rows[0]!.count)).toBe(1);
+
+      const inactiveRows = await db.execute(sql`
+        select permission_code from v_user_permissions where user_id = ${inactiveUserId}
+      `);
+      expect(inactiveRows.rows).toHaveLength(0);
+    } finally {
+      await db.execute(
+        sql`delete from m_users where m_users_id in (${activeUserId}, ${inactiveUserId})`,
+      );
+      await db.execute(
+        sql`delete from m_roles where m_roles_id in (${activeRoleId}, ${inactiveRoleId})`,
+      );
+      const permissionIds = [
+        directPermissionId,
+        bothPermissionId,
+        rolePermissionId,
+        inactiveRolePermissionId,
+        inactivePermissionId,
+      ];
+      for (const id of permissionIds) {
+        await db.execute(
+          sql`delete from m_permissions where m_permissions_id = ${id}`,
+        );
+      }
+    }
+  });
+
+  it('evaluates v_user_menu_access semantics for direct, role, denied, and inactive entities', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const activeUserId = await insertUser(`menuview-active-${suffix}`);
+    const inactiveUserId = await insertUser(`menuview-inactive-${suffix}`);
+    const roleId = await insertRole(`menuview-role-${suffix}`);
+    const directPerm = await insertPermission(`menuview.direct.${suffix}`);
+    const rolePerm = await insertPermission(`menuview.role.${suffix}`);
+    const bothPerm = await insertPermission(`menuview.both.${suffix}`);
+    const deniedPerm = await insertPermission(`menuview.denied.${suffix}`);
+    const inactivePerm = await insertPermission(`menuview.inactive.${suffix}`);
+    const menuIds: number[] = [];
+    try {
+      await db.execute(sql`
+        update m_users set is_active = false where m_users_id = ${inactiveUserId}
+      `);
+      await db.execute(sql`
+        update m_permissions set is_active = false where m_permissions_id = ${inactivePerm}
+      `);
+      await db.execute(sql`
+        insert into r_user_roles (user_id, role_id)
+        values (${activeUserId}, ${roleId}), (${inactiveUserId}, ${roleId})
+      `);
+      await db.execute(sql`
+        insert into r_role_permissions (role_id, permission_id)
+        values (${roleId}, ${rolePerm}), (${roleId}, ${bothPerm})
+      `);
+      await db.execute(sql`
+        insert into r_user_permissions (user_id, permission_id)
+        values (${activeUserId}, ${directPerm}), (${activeUserId}, ${bothPerm})
+      `);
+
+      const menuDefs: {
+        code: string;
+        permissionId: number;
+        isActive?: boolean;
+      }[] = [
+        { code: `mv-direct-${suffix}`, permissionId: directPerm },
+        { code: `mv-role-${suffix}`, permissionId: rolePerm },
+        { code: `mv-both-${suffix}`, permissionId: bothPerm },
+        { code: `mv-denied-${suffix}`, permissionId: deniedPerm },
+        { code: `mv-inactive-perm-${suffix}`, permissionId: inactivePerm },
+        {
+          code: `mv-inactive-menu-${suffix}`,
+          permissionId: rolePerm,
+          isActive: false,
+        },
+      ];
+      const menuIdByCode = new Map<string, number>();
+      for (const def of menuDefs) {
+        const inserted = await db.execute<IdRow>(sql`
+          insert into m_menus (code, name, permission_id, is_active)
+          values (${def.code}, ${def.code}, ${def.permissionId}, ${def.isActive ?? true})
+          returning m_menus_id as id
+        `);
+        const id = Number(inserted.rows[0]!.id);
+        menuIds.push(id);
+        menuIdByCode.set(def.code, id);
+      }
+
+      const rows = await db.execute<{
+        menu_code: string;
+        is_allowed: boolean;
+        permission_source: string | null;
+      }>(sql`
+        select menu_code, is_allowed, permission_source
+        from v_user_menu_access
+        where user_id = ${activeUserId}
+      `);
+      const byCode = new Map(rows.rows.map((row) => [row.menu_code, row]));
+      expect(byCode.get(`mv-direct-${suffix}`)).toMatchObject({
+        is_allowed: true,
+        permission_source: 'USER_LEVEL',
+      });
+      expect(byCode.get(`mv-role-${suffix}`)).toMatchObject({
+        is_allowed: true,
+        permission_source: 'ROLE_LEVEL',
+      });
+      expect(byCode.get(`mv-both-${suffix}`)).toMatchObject({
+        is_allowed: true,
+        permission_source: 'USER_LEVEL',
+      });
+      expect(byCode.get(`mv-denied-${suffix}`)).toMatchObject({
+        is_allowed: false,
+        permission_source: null,
+      });
+      expect(byCode.get(`mv-inactive-perm-${suffix}`)).toMatchObject({
+        is_allowed: false,
+        permission_source: null,
+      });
+      expect(byCode.has(`mv-inactive-menu-${suffix}`)).toBe(false);
+
+      const inactiveRows = await db.execute(sql`
+        select menu_code from v_user_menu_access where user_id = ${inactiveUserId}
+      `);
+      expect(inactiveRows.rows).toHaveLength(0);
+    } finally {
+      for (const menuId of menuIds) {
+        await db.execute(sql`delete from m_menus where m_menus_id = ${menuId}`);
+      }
+      await db.execute(
+        sql`delete from m_users where m_users_id in (${activeUserId}, ${inactiveUserId})`,
+      );
+      await db.execute(sql`delete from m_roles where m_roles_id = ${roleId}`);
+      for (const permissionId of [
+        directPerm,
+        rolePerm,
+        bothPerm,
+        deniedPerm,
+        inactivePerm,
+      ]) {
+        await db.execute(sql`
+          delete from m_permissions where m_permissions_id = ${permissionId}
+        `);
+      }
+    }
+  });
+
+  it('preserves created_at and created_by for unchanged pivot rows during reconciliation', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const actorOneId = await insertUser(`reconcile-a1-${suffix}`);
+    const actorTwoId = await insertUser(`reconcile-a2-${suffix}`);
+    const targetUserId = await insertUser(`reconcile-target-${suffix}`);
+    const roleOneId = await insertRole(`reconcile-role1-${suffix}`);
+    const roleTwoId = await insertRole(`reconcile-role2-${suffix}`);
+    const permOneId = await insertPermission(`reconcile.perm1.${suffix}`);
+    const permTwoId = await insertPermission(`reconcile.perm2.${suffix}`);
+    const actorOne = {
+      id: actorOneId,
+      sessionId: '00000000-0000-4000-8000-000000000001',
+      username: `a1-${suffix}`,
+      name: 'Actor One',
+    };
+    const actorTwo = {
+      id: actorTwoId,
+      sessionId: '00000000-0000-4000-8000-000000000002',
+      username: `a2-${suffix}`,
+      name: 'Actor Two',
+    };
+    const permissionService = {
+      isSuperAdminUser: vi.fn().mockResolvedValue(false),
+      getEffectivePermissions: vi.fn().mockResolvedValue([]),
+      invalidate: vi.fn(),
+      invalidateUsersWithRole: vi.fn(),
+    };
+    try {
+      const accessService = new AccessService(
+        fakeDatabase,
+        { record: vi.fn() } as unknown as AuditService,
+        permissionService as unknown as PermissionService,
+      );
+
+      await accessService.setRolePermissions(
+        roleOneId,
+        { permissions: [permOneId] },
+        actorOne,
+      );
+      const roleBefore = await db.execute<{
+        created_at: Date | string;
+        created_by: number;
+      }>(sql`
+        select created_at, created_by
+        from r_role_permissions
+        where role_id = ${roleOneId} and permission_id = ${permOneId}
+      `);
+      const originalRolePerm = roleBefore.rows[0]!;
+
+      await accessService.setRolePermissions(
+        roleOneId,
+        { permissions: [permOneId, permTwoId] },
+        actorTwo,
+      );
+      const roleAfter = await db.execute<{
+        permission_id: number;
+        created_at: Date | string;
+        created_by: number | string;
+      }>(sql`
+        select permission_id, created_at, created_by
+        from r_role_permissions
+        where role_id = ${roleOneId}
+        order by permission_id
+      `);
+      const unchangedRolePerm = roleAfter.rows.find(
+        (row) => Number(row.permission_id) === permOneId,
+      )!;
+      const addedRolePerm = roleAfter.rows.find(
+        (row) => Number(row.permission_id) === permTwoId,
+      )!;
+      expect(Number(unchangedRolePerm.created_by)).toBe(actorOneId);
+      expect(String(unchangedRolePerm.created_at)).toBe(
+        String(originalRolePerm.created_at),
+      );
+      expect(Number(addedRolePerm.created_by)).toBe(actorTwoId);
+
+      await accessService.setUserAccess(
+        targetUserId,
+        { roles: [roleOneId], direct_permissions: [permOneId] },
+        actorOne,
+      );
+      const userRoleBefore = await db.execute<{
+        created_at: Date | string;
+        created_by: number;
+      }>(sql`
+        select created_at, created_by
+        from r_user_roles
+        where user_id = ${targetUserId} and role_id = ${roleOneId}
+      `);
+      const userPermBefore = await db.execute<{
+        created_at: Date | string;
+        created_by: number;
+      }>(sql`
+        select created_at, created_by
+        from r_user_permissions
+        where user_id = ${targetUserId} and permission_id = ${permOneId}
+      `);
+
+      await accessService.setUserAccess(
+        targetUserId,
+        {
+          roles: [roleOneId, roleTwoId],
+          direct_permissions: [permOneId, permTwoId],
+        },
+        actorTwo,
+      );
+      const userRolesAfter = await db.execute<{
+        role_id: number;
+        created_at: Date | string;
+        created_by: number | string;
+      }>(sql`
+        select role_id, created_at, created_by
+        from r_user_roles
+        where user_id = ${targetUserId}
+        order by role_id
+      `);
+      const userPermsAfter = await db.execute<{
+        permission_id: number;
+        created_at: Date | string;
+        created_by: number | string;
+      }>(sql`
+        select permission_id, created_at, created_by
+        from r_user_permissions
+        where user_id = ${targetUserId}
+        order by permission_id
+      `);
+      const unchangedUserRole = userRolesAfter.rows.find(
+        (row) => Number(row.role_id) === roleOneId,
+      )!;
+      const addedUserRole = userRolesAfter.rows.find(
+        (row) => Number(row.role_id) === roleTwoId,
+      )!;
+      const unchangedUserPerm = userPermsAfter.rows.find(
+        (row) => Number(row.permission_id) === permOneId,
+      )!;
+      const addedUserPerm = userPermsAfter.rows.find(
+        (row) => Number(row.permission_id) === permTwoId,
+      )!;
+
+      expect(Number(unchangedUserRole.created_by)).toBe(actorOneId);
+      expect(String(unchangedUserRole.created_at)).toBe(
+        String(userRoleBefore.rows[0]!.created_at),
+      );
+      expect(Number(addedUserRole.created_by)).toBe(actorTwoId);
+      expect(Number(unchangedUserPerm.created_by)).toBe(actorOneId);
+      expect(String(unchangedUserPerm.created_at)).toBe(
+        String(userPermBefore.rows[0]!.created_at),
+      );
+      expect(Number(addedUserPerm.created_by)).toBe(actorTwoId);
+    } finally {
+      await db.execute(
+        sql`delete from m_users where m_users_id = ${targetUserId}`,
+      );
+      await db.execute(
+        sql`delete from m_roles where m_roles_id in (${roleOneId}, ${roleTwoId})`,
+      );
+      await db.execute(
+        sql`delete from m_permissions where m_permissions_id in (${permOneId}, ${permTwoId})`,
+      );
+      await db.execute(
+        sql`delete from m_users where m_users_id in (${actorOneId}, ${actorTwoId})`,
+      );
+    }
+  });
+
+  it('keeps recent revoked sessions while deleting expired and old revoked sessions', async () => {
+    const suffix = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
+    const userId = await insertUser(`cleanup-edge-${suffix}`);
+    try {
+      const active = await sessions.createSession(userId, false);
+      const expired = await sessions.createSession(userId, false);
+      const recentRevoked = await sessions.createSession(userId, false);
+      const oldRevoked = await sessions.createSession(userId, false);
+
+      await db.execute(sql`
+        update m_user_sessions
+        set expires_at = now() - interval '1 hour'
+        where m_user_sessions_id = ${expired.sessionId}
+      `);
+      await db.execute(sql`
+        update m_user_sessions
+        set revoked_at = now()
+        where m_user_sessions_id = ${recentRevoked.sessionId}
+      `);
+      await db.execute(sql`
+        update m_user_sessions
+        set revoked_at = now() - interval '31 days'
+        where m_user_sessions_id = ${oldRevoked.sessionId}
+      `);
+
+      const deleted = await sessions.deleteExpiredSessions();
+      expect(deleted).toBeGreaterThanOrEqual(2);
+      await expect(sessions.findById(active.sessionId)).resolves.toBeDefined();
+      await expect(
+        sessions.findById(recentRevoked.sessionId),
+      ).resolves.toBeDefined();
+      await expect(
+        sessions.findById(expired.sessionId),
+      ).resolves.toBeUndefined();
+      await expect(
+        sessions.findById(oldRevoked.sessionId),
+      ).resolves.toBeUndefined();
+
+      const expiredRefresh = await sessions.createSession(userId, false);
+      await db.execute(sql`
+        update m_user_sessions
+        set expires_at = now() - interval '1 hour'
+        where m_user_sessions_id = ${expiredRefresh.sessionId}
+      `);
+      await expect(
+        sessions.rotateSession(expiredRefresh.refreshToken),
+      ).rejects.toMatchObject({ status: 401, code: 'TOKEN_EXPIRED' });
+    } finally {
+      await db.execute(sql`delete from m_users where m_users_id = ${userId}`);
+    }
+  });
+
+  it('freshly applied migrations install pg_trgm and required expression/partial/trgm indexes', async () => {
+    const extension = await db.execute<{ extname: string }>(sql`
+      select extname from pg_extension where extname = 'pg_trgm'
+    `);
+    expect(extension.rows.map((row) => row.extname)).toEqual(['pg_trgm']);
+
+    const indexes = await db.execute<{ indexname: string }>(sql`
+      select indexname from pg_indexes where schemaname = 'public'
+    `);
+    const names = new Set(indexes.rows.map((row) => row.indexname));
+    for (const expected of [
+      'ux_users_username',
+      'ux_users_email',
+      'ux_roles_single_super_admin',
+      'ux_products_code',
+      'ux_role_permissions_role_permission',
+      'ux_user_permissions_user_permission',
+      'ux_user_roles_user_role',
+      'ux_sessions_refresh_hash',
+      'ix_products_name_trgm',
+      'ix_users_username_trgm',
+    ]) {
+      expect(names.has(expected), expected).toBe(true);
+    }
   });
 });
