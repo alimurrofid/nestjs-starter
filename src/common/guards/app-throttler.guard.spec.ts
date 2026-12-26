@@ -22,10 +22,13 @@ class TestGuard extends AppThrottlerGuard {
   }
 }
 
-function contextFor(handler: string): ExecutionContext {
+function contextFor(
+  handler: string,
+  controller = 'AuthController',
+): ExecutionContext {
   return {
     getHandler: () => ({ name: handler }),
-    getClass: () => ({ name: 'AuthController' }),
+    getClass: () => ({ name: controller }),
   } as unknown as ExecutionContext;
 }
 
@@ -108,5 +111,74 @@ describe('AppThrottlerGuard', () => {
       contextFor('list'),
     );
     expect(tracker).toBe('ip:127.0.0.1');
+  });
+
+  it('handles missing or non-string login usernames and trims truncated usernames', async () => {
+    const { guard } = makeGuard();
+    expect(
+      await guard.tracker({ ip: '127.0.0.1', body: {} }, contextFor('login')),
+    ).toBe('login:127.0.0.1:');
+    expect(
+      await guard.tracker(
+        { ip: '127.0.0.1', body: { username: 123 } },
+        contextFor('login'),
+      ),
+    ).toBe('login:127.0.0.1:');
+    const truncatedWithSpaces = `${'a'.repeat(63)}   ${'b'.repeat(10)}`;
+    expect(
+      await guard.tracker(
+        { ip: '127.0.0.1', body: { username: truncatedWithSpaces } },
+        contextFor('login'),
+      ),
+    ).toBe(`login:127.0.0.1:${'a'.repeat(63)}`);
+  });
+
+  it('falls back to refresh IP when the refresh token has no family or is missing', async () => {
+    const { guard, sessions } = makeGuard();
+    sessions.findFamilyIdByRefreshToken.mockResolvedValue(undefined);
+    const validRefresh = 'b'.repeat(43);
+    expect(
+      await guard.tracker(
+        { ip: '127.0.0.1', cookies: { refresh_token: validRefresh } },
+        contextFor('refresh'),
+      ),
+    ).toBe('refresh-ip:127.0.0.1');
+    expect(sessions.findFamilyIdByRefreshToken).toHaveBeenCalledWith(
+      validRefresh,
+    );
+
+    sessions.findFamilyIdByRefreshToken.mockClear();
+    expect(
+      await guard.tracker(
+        { ip: '127.0.0.1', cookies: {} },
+        contextFor('refresh'),
+      ),
+    ).toBe('refresh-ip:127.0.0.1');
+    expect(sessions.findFamilyIdByRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('uses IP tracking without a cookie and does not special-case login handlers on other controllers', async () => {
+    const { guard, tokens, sessions } = makeGuard();
+    expect(await guard.tracker({ ip: '127.0.0.1' }, contextFor('list'))).toBe(
+      'ip:127.0.0.1',
+    );
+
+    const tracker = await guard.tracker(
+      { ip: '127.0.0.1', body: { username: 'admin' } },
+      contextFor('login', 'ProductsController'),
+    );
+    expect(tracker).toBe('ip:127.0.0.1');
+    expect(tokens.verifyAccessToken).not.toHaveBeenCalled();
+    expect(sessions.findFamilyIdByRefreshToken).not.toHaveBeenCalled();
+  });
+
+  it('uses a valid access token for authenticated non-auth controllers', async () => {
+    const { guard, tokens } = makeGuard();
+    tokens.verifyAccessToken.mockResolvedValue({ sub: '42' });
+    const tracker = await guard.tracker(
+      { ip: '127.0.0.1', cookies: { access_token: 'token' } },
+      contextFor('list', 'ProductsController'),
+    );
+    expect(tracker).toBe('user:42');
   });
 });
