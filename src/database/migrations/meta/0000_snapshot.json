@@ -1112,9 +1112,9 @@
           "name": "ux_products_code",
           "columns": [
             {
-              "expression": "code",
-              "isExpression": false,
+              "expression": "lower(\"code\")",
               "asc": true,
+              "isExpression": true,
               "nulls": "last"
             }
           ],

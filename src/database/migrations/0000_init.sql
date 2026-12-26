@@ -172,7 +172,7 @@ CREATE UNIQUE INDEX "ux_user_roles_user_role" ON "r_user_roles" USING btree ("us
 CREATE INDEX "ix_user_roles_role" ON "r_user_roles" USING btree ("role_id");--> statement-breakpoint
 CREATE INDEX "ix_user_roles_created_by" ON "r_user_roles" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "ix_user_roles_updated_by" ON "r_user_roles" USING btree ("updated_by");--> statement-breakpoint
-CREATE UNIQUE INDEX "ux_products_code" ON "m_products" USING btree ("code");--> statement-breakpoint
+CREATE UNIQUE INDEX "ux_products_code" ON "m_products" USING btree (lower("code"));--> statement-breakpoint
 CREATE INDEX "ix_products_category" ON "m_products" USING btree ("category");--> statement-breakpoint
 CREATE INDEX "ix_products_created_by" ON "m_products" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "ix_products_updated_by" ON "m_products" USING btree ("updated_by");--> statement-breakpoint
