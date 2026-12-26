@@ -3,25 +3,26 @@ import { sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { DatabaseService } from '../../database/database.service.js';
 
+export const CountActiveSchema = z
+  .object({
+    total: z.number().int().meta({ example: 100 }),
+    active: z.number().int().meta({ example: 90 }),
+  })
+  .meta({ id: 'CountActive' });
+
+export const CountOnlySchema = z
+  .object({
+    total: z.number().int().meta({ example: 3 }),
+  })
+  .meta({ id: 'CountOnly' });
+
 export const DashboardSummarySchema = z
   .object({
-    products: z.object({
-      total: z.number().int().meta({ example: 100 }),
-      active: z.number().int().meta({ example: 90 }),
-    }),
-    users: z.object({
-      total: z.number().int().meta({ example: 3 }),
-      active: z.number().int().meta({ example: 3 }),
-    }),
-    roles: z.object({
-      total: z.number().int().meta({ example: 3 }),
-    }),
-    permissions: z.object({
-      total: z.number().int().meta({ example: 25 }),
-    }),
-    menus: z.object({
-      total: z.number().int().meta({ example: 8 }),
-    }),
+    products: CountActiveSchema,
+    users: CountActiveSchema,
+    roles: CountOnlySchema,
+    permissions: CountOnlySchema,
+    menus: CountOnlySchema,
   })
   .meta({ id: 'DashboardSummary' });
 
