@@ -147,4 +147,44 @@ describe('createValidationPipe (Zod)', () => {
     );
     expect(invalidQuery.errors).toHaveProperty('include_inactive');
   });
+
+  it('reports unknown nested fields and multiple validation errors together', () => {
+    const reorderMeta: ArgumentMetadata = {
+      type: 'body',
+      metatype: ReorderMenusDto,
+    };
+    const nestedExtra = expectValidationException(() =>
+      pipe.transform(
+        {
+          items: [{ id: 1, sort_order: 0, extra: true }],
+        },
+        reorderMeta,
+      ),
+    );
+    expect(nestedExtra.errors).toHaveProperty('items.0.extra');
+
+    const productMeta: ArgumentMetadata = {
+      type: 'body',
+      metatype: UpdateProductDto,
+    };
+    const multiple = expectValidationException(() =>
+      pipe.transform(
+        { name: null, price: -1, extra_field: 'nope' },
+        productMeta,
+      ),
+    );
+    expect(multiple.errors).toHaveProperty('name');
+    expect(multiple.errors).toHaveProperty('price');
+    expect(multiple.errors).toHaveProperty('extra_field');
+  });
+
+  it('passes through values when no DTO metatype is present', () => {
+    const value = { raw: true };
+    expect(
+      pipe.transform(value, {
+        type: 'body',
+        metatype: undefined,
+      }),
+    ).toBe(value);
+  });
 });

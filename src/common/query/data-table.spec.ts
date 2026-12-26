@@ -7,11 +7,13 @@ import { BusinessException } from '../errors/business.exception.js';
 import {
   buildDataTableOrder,
   buildDataTableWhere,
+  escapeLike,
   runDataTable,
   type DataTableConfig,
   type DataTableQueryDto,
 } from './data-table.js';
 import { DataTableQuerySchema } from '../dto/data-table-query.dto.js';
+import { env } from '../../config/env.js';
 
 const dialect = new PgDialect();
 
@@ -920,6 +922,128 @@ describe('DataTable regressions and typed filters', () => {
     );
     expectValidationError(() =>
       compileFilter('name', { operator: 'notBlank', to: 'z' }),
+    );
+  });
+
+  it('escapes LIKE metacharacters for search and filter values', () => {
+    expect(escapeLike('a\\b%c_d')).toBe('a\\\\b\\%c\\_d');
+
+    const contains = compileFilter('name', {
+      operator: 'contains',
+      value: '50%_off\\',
+    });
+    expect(contains.params).toContain('%50\\%\\_off\\\\%');
+    const search = buildDataTableWhere(query({ search: 'a_b%c\\d' }), config);
+    expect(compile(search!).params).toContain('%a\\_b\\%c\\\\d%');
+  });
+
+  it('rejects in/notIn lists larger than 100 values and validates filter structure', () => {
+    const tooMany = Array.from({ length: 101 }, (_, index) => index);
+    expectValidationError(() =>
+      compileFilter('stock', { operator: 'in', value: tooMany }),
+    );
+    expectValidationError(() =>
+      compileFilter('stock', { operator: 'notIn', value: tooMany }),
+    );
+    expectValidationError(() =>
+      compileFilter('stock', {
+        operator: 'between',
+        from: [1],
+        to: 2,
+      } as unknown as { operator: 'between'; from: number; to: number }),
+    );
+  });
+
+  it('interprets date-only and naive datetimes in APP_TIME_ZONE and accepts offsets', () => {
+    const previous = env.APP_TIME_ZONE;
+    env.APP_TIME_ZONE = 'Asia/Jakarta';
+    try {
+      const dateOnly = compileFilter('created_at', {
+        operator: 'equals',
+        value: '2026-01-15',
+      });
+      expect(dateOnly.params).toEqual([
+        '2026-01-14T17:00:00.000Z',
+        '2026-01-15T17:00:00.000Z',
+      ]);
+
+      const naive = compileFilter('created_at', {
+        operator: 'equals',
+        value: '2026-01-15T10:30:00',
+      });
+      expect(naive.params).toEqual(['2026-01-15T03:30:00.000Z']);
+
+      const offset = compileFilter('created_at', {
+        operator: 'equals',
+        value: '2026-01-15T10:30:00+0700',
+      });
+      expect(offset.params).toEqual(['2026-01-15T03:30:00.000Z']);
+
+      const betweenDateOnly = compileFilter('created_at', {
+        operator: 'between',
+        from: '2026-01-15',
+        to: '2026-01-16',
+      });
+      expect(betweenDateOnly.sql).toContain('< $2::timestamptz');
+      expect(betweenDateOnly.params).toEqual([
+        '2026-01-14T17:00:00.000Z',
+        '2026-01-16T17:00:00.000Z',
+      ]);
+    } finally {
+      env.APP_TIME_ZONE = previous;
+    }
+  });
+
+  it('handles non-nullable date notEquals/exclusions and null-only date in lists', () => {
+    const notEqualsDateOnly = compileFilter('created_at', {
+      operator: 'notEquals',
+      value: '2026-01-15',
+    });
+    expect(notEqualsDateOnly.sql).not.toContain('is null');
+    expect(notEqualsDateOnly.sql).toContain('<');
+    expect(notEqualsDateOnly.sql).toContain('>=');
+
+    const notEqualsTimestamp = compileFilter('created_at', {
+      operator: 'notEquals',
+      value: '2026-01-15T10:00:00Z',
+    });
+    expect(notEqualsTimestamp.sql).toContain('<>');
+
+    const inOnlyNull = compileFilter('created_at', {
+      operator: 'in',
+      value: [null],
+    });
+    expect(inOnlyNull.sql).toContain('is null');
+
+    const notInOnlyNull = compileFilter('created_at', {
+      operator: 'notIn',
+      value: [null],
+    });
+    expect(notInOnlyNull.sql).toContain('is not null');
+
+    const multipleBranches = compileFilter('created_at', {
+      operator: 'notIn',
+      value: ['2026-01-15', '2026-01-20T12:00:00Z'],
+    });
+    expect(multipleBranches.sql).toContain('not in');
+    expect(multipleBranches.sql).toContain('or');
+  });
+
+  it('accepts string between and rejects boolean/string boundary edge cases', () => {
+    const between = compileFilter('name', {
+      operator: 'between',
+      from: 'a',
+      to: 'z',
+    });
+    expect(between.sql).toContain('>=');
+    expect(between.sql).toContain('<=');
+    expect(between.params).toEqual(['a', 'z']);
+
+    expectValidationError(() =>
+      compileFilter('name', { operator: 'between', from: null, to: 'z' }),
+    );
+    expectValidationError(() =>
+      compileFilter('name', { operator: 'between', from: 'a', to: true }),
     );
   });
 });

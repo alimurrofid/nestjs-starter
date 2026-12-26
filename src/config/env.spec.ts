@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { envSchema } from './env.js';
+import { envSchema, parseDurationToSeconds } from './env.js';
+
+function issueMessages(input: Record<string, unknown>): string[] {
+  const result = envSchema.safeParse(input);
+  expect(result.success).toBe(false);
+  if (result.success) {
+    return [];
+  }
+  return result.error.issues.map(
+    (issue) => `${issue.path.join('.')}: ${issue.message}`,
+  );
+}
 
 const VALID_PROD_ENV = {
   NODE_ENV: 'production',
@@ -63,6 +74,126 @@ describe('envSchema', () => {
         CORS_ORIGINS: origin,
       });
       expect(result.success).toBe(false);
+    }
+  });
+
+  it('accepts multiple comma-separated https CORS origins and trims whitespace', () => {
+    const parsed = envSchema.parse({
+      ...VALID_PROD_ENV,
+      CORS_ORIGINS: ' https://app.example.com , https://admin.example.com , ',
+    });
+    expect(parsed.CORS_ORIGINS).toBe(
+      ' https://app.example.com , https://admin.example.com , ',
+    );
+  });
+
+  it('requires secure cookies when SameSite is none', () => {
+    expect(
+      envSchema.safeParse({
+        NODE_ENV: 'development',
+        COOKIE_SAME_SITE: 'none',
+        COOKIE_SECURE: 'false',
+      }).success,
+    ).toBe(false);
+    expect(
+      issueMessages({
+        NODE_ENV: 'development',
+        COOKIE_SAME_SITE: 'none',
+        COOKIE_SECURE: 'false',
+      }),
+    ).toContain(
+      'COOKIE_SECURE: COOKIE_SAME_SITE=none requires COOKIE_SECURE=true.',
+    );
+
+    expect(
+      envSchema.safeParse({
+        NODE_ENV: 'development',
+        COOKIE_SAME_SITE: 'none',
+        COOKIE_SECURE: 'true',
+      }).success,
+    ).toBe(true);
+  });
+
+  it('rejects default secrets, weak placeholder secrets, and shared secrets in production', () => {
+    const defaultSecretIssues = issueMessages({
+      ...VALID_PROD_ENV,
+      JWT_ACCESS_SECRET: 'dev-only-access-secret-change-me-000000',
+      CSRF_SECRET: 'dev-only-csrf-secret-change-me-00000000',
+    });
+    expect(
+      defaultSecretIssues.some((message) =>
+        message.includes('JWT_ACCESS_SECRET is required in production'),
+      ),
+    ).toBe(true);
+    expect(
+      defaultSecretIssues.some((message) =>
+        message.includes('CSRF_SECRET is required in production'),
+      ),
+    ).toBe(true);
+
+    const weakSecret = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const weakIssues = issueMessages({
+      ...VALID_PROD_ENV,
+      JWT_ACCESS_SECRET: weakSecret,
+      CSRF_SECRET: 'B1c2D3e4F5g6H7i8J9k0L1m2N3o4P5q6R7s8T9u0',
+    });
+    expect(
+      weakIssues.some((message) =>
+        message.includes('placeholder value or has insufficient entropy'),
+      ),
+    ).toBe(true);
+
+    const sharedIssues = issueMessages({
+      ...VALID_PROD_ENV,
+      JWT_ACCESS_SECRET: 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0',
+      CSRF_SECRET: 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8S9t0',
+    });
+    expect(sharedIssues).toContain(
+      'CSRF_SECRET: CSRF_SECRET must be different from JWT_ACCESS_SECRET.',
+    );
+  });
+
+  it('requires SSL, certificate verification, and secure cookies in production', () => {
+    expect(
+      issueMessages({ ...VALID_PROD_ENV, DATABASE_SSL: 'false' }),
+    ).toContain('DATABASE_SSL: DATABASE_SSL must be true in production.');
+    expect(
+      issueMessages({
+        ...VALID_PROD_ENV,
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'false',
+      }),
+    ).toContain(
+      'DATABASE_SSL_REJECT_UNAUTHORIZED: Database TLS certificate verification must be enabled in production.',
+    );
+    expect(
+      issueMessages({ ...VALID_PROD_ENV, COOKIE_SECURE: 'false' }),
+    ).toContain('COOKIE_SECURE: COOKIE_SECURE must be true in production.');
+  });
+
+  it('rejects local, default-credential, and malformed database URLs in production', () => {
+    for (const url of [
+      'postgresql://postgres:postgres@localhost:5432/app',
+      'postgresql://postgres:postgres@db.example.com:5432/app',
+      'postgresql://app:secret@127.0.0.1:5432/app',
+      'not-a-url',
+    ]) {
+      expect(
+        envSchema.safeParse({ ...VALID_PROD_ENV, DATABASE_URL: url }).success,
+      ).toBe(false);
+    }
+  });
+
+  it('parses valid duration units and rejects invalid durations', () => {
+    expect(parseDurationToSeconds('45')).toBe(45);
+    expect(parseDurationToSeconds('45s')).toBe(45);
+    expect(parseDurationToSeconds(' 2M ')).toBe(120);
+    expect(parseDurationToSeconds('3h')).toBe(10_800);
+    expect(parseDurationToSeconds('7d')).toBe(604_800);
+
+    for (const invalid of ['0', '00m', 'abc', '10x', '-5s', '1.5h']) {
+      expect(() => parseDurationToSeconds(invalid)).toThrow(
+        /Invalid duration|Duration must be greater than zero/,
+      );
     }
   });
 });
