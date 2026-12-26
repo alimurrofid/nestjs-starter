@@ -56,6 +56,8 @@ export const menus = pgTable(
     index('ix_menus_permission').on(table.permissionId),
     index('ix_menus_created_by').on(table.createdBy),
     index('ix_menus_updated_by').on(table.updatedBy),
+    index('ix_menus_code_trgm').using('gin', sql`${table.code} gin_trgm_ops`),
+    index('ix_menus_name_trgm').using('gin', sql`${table.name} gin_trgm_ops`),
     check('ck_menus_url', sql`${table.url} is null or ${table.url} like '/%'`),
     check(
       'ck_menus_not_self_parent',

@@ -47,6 +47,8 @@ export const roles = pgTable(
     index('ix_roles_active').on(table.isActive),
     index('ix_roles_created_by').on(table.createdBy),
     index('ix_roles_updated_by').on(table.updatedBy),
+    index('ix_roles_code_trgm').using('gin', sql`${table.code} gin_trgm_ops`),
+    index('ix_roles_name_trgm').using('gin', sql`${table.name} gin_trgm_ops`),
   ],
 );
 

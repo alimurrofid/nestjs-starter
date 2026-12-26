@@ -50,6 +50,13 @@ export const users = pgTable(
     index('ix_users_active').on(table.isActive),
     index('ix_users_created_by').on(table.createdBy),
     index('ix_users_updated_by').on(table.updatedBy),
+    index('ix_users_name_trgm').using('gin', sql`${table.name} gin_trgm_ops`),
+    index('ix_users_username_trgm').using(
+      'gin',
+      sql`${table.username} gin_trgm_ops`,
+    ),
+    index('ix_users_email_trgm').using('gin', sql`${table.email} gin_trgm_ops`),
+    index('ix_users_phone_trgm').using('gin', sql`${table.phone} gin_trgm_ops`),
   ],
 );
 

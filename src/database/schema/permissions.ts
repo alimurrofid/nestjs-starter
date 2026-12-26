@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
@@ -44,6 +45,18 @@ export const permissions = pgTable(
     index('ix_permissions_active').on(table.isActive),
     index('ix_permissions_created_by').on(table.createdBy),
     index('ix_permissions_updated_by').on(table.updatedBy),
+    index('ix_permissions_code_trgm').using(
+      'gin',
+      sql`${table.code} gin_trgm_ops`,
+    ),
+    index('ix_permissions_name_trgm').using(
+      'gin',
+      sql`${table.name} gin_trgm_ops`,
+    ),
+    index('ix_permissions_group_trgm').using(
+      'gin',
+      sql`${table.groupName} gin_trgm_ops`,
+    ),
   ],
 );
 

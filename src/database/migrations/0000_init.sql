@@ -1,3 +1,6 @@
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+--> statement-breakpoint
+
 CREATE TABLE "m_menus" (
 	"m_menus_id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "m_menus_m_menus_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
 	"code" varchar(50) NOT NULL,
@@ -155,11 +158,16 @@ CREATE INDEX "ix_menus_parent_sort" ON "m_menus" USING btree ("parent_id","sort_
 CREATE INDEX "ix_menus_permission" ON "m_menus" USING btree ("permission_id");--> statement-breakpoint
 CREATE INDEX "ix_menus_created_by" ON "m_menus" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "ix_menus_updated_by" ON "m_menus" USING btree ("updated_by");--> statement-breakpoint
+CREATE INDEX "ix_menus_code_trgm" ON "m_menus" USING gin ("code" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_menus_name_trgm" ON "m_menus" USING gin ("name" gin_trgm_ops);--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_permissions_code" ON "m_permissions" USING btree ("code");--> statement-breakpoint
 CREATE INDEX "ix_permissions_group" ON "m_permissions" USING btree ("group_name");--> statement-breakpoint
 CREATE INDEX "ix_permissions_active" ON "m_permissions" USING btree ("is_active");--> statement-breakpoint
 CREATE INDEX "ix_permissions_created_by" ON "m_permissions" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "ix_permissions_updated_by" ON "m_permissions" USING btree ("updated_by");--> statement-breakpoint
+CREATE INDEX "ix_permissions_code_trgm" ON "m_permissions" USING gin ("code" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_permissions_name_trgm" ON "m_permissions" USING gin ("name" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_permissions_group_trgm" ON "m_permissions" USING gin ("group_name" gin_trgm_ops);--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_role_permissions_role_permission" ON "r_role_permissions" USING btree ("role_id","permission_id");--> statement-breakpoint
 CREATE INDEX "ix_role_permissions_permission" ON "r_role_permissions" USING btree ("permission_id");--> statement-breakpoint
 CREATE INDEX "ix_role_permissions_created_by" ON "r_role_permissions" USING btree ("created_by");--> statement-breakpoint
@@ -176,11 +184,17 @@ CREATE UNIQUE INDEX "ux_products_code" ON "m_products" USING btree (lower("code"
 CREATE INDEX "ix_products_category" ON "m_products" USING btree ("category");--> statement-breakpoint
 CREATE INDEX "ix_products_created_by" ON "m_products" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "ix_products_updated_by" ON "m_products" USING btree ("updated_by");--> statement-breakpoint
+CREATE INDEX "ix_products_code_trgm" ON "m_products" USING gin ("code" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_products_name_trgm" ON "m_products" USING gin ("name" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_products_brand_trgm" ON "m_products" USING gin ("brand" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_products_category_trgm" ON "m_products" USING gin ("category" gin_trgm_ops);--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_roles_code" ON "m_roles" USING btree ("code");--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_roles_single_super_admin" ON "m_roles" USING btree ("is_super_admin") WHERE "m_roles"."is_super_admin" = true;--> statement-breakpoint
 CREATE INDEX "ix_roles_active" ON "m_roles" USING btree ("is_active");--> statement-breakpoint
 CREATE INDEX "ix_roles_created_by" ON "m_roles" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "ix_roles_updated_by" ON "m_roles" USING btree ("updated_by");--> statement-breakpoint
+CREATE INDEX "ix_roles_code_trgm" ON "m_roles" USING gin ("code" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_roles_name_trgm" ON "m_roles" USING gin ("name" gin_trgm_ops);--> statement-breakpoint
 CREATE UNIQUE INDEX "ux_sessions_refresh_hash" ON "m_user_sessions" USING btree ("refresh_token_hash");--> statement-breakpoint
 CREATE INDEX "ix_sessions_user" ON "m_user_sessions" USING btree ("user_id") WHERE "m_user_sessions"."revoked_at" is null;--> statement-breakpoint
 CREATE INDEX "ix_sessions_family" ON "m_user_sessions" USING btree ("family_id");--> statement-breakpoint
@@ -190,6 +204,11 @@ CREATE UNIQUE INDEX "ux_users_email" ON "m_users" USING btree (lower("email")) W
 CREATE INDEX "ix_users_active" ON "m_users" USING btree ("is_active");--> statement-breakpoint
 CREATE INDEX "ix_users_created_by" ON "m_users" USING btree ("created_by");--> statement-breakpoint
 CREATE INDEX "ix_users_updated_by" ON "m_users" USING btree ("updated_by");
+
+CREATE INDEX "ix_users_name_trgm" ON "m_users" USING gin ("name" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_users_username_trgm" ON "m_users" USING gin ("username" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_users_email_trgm" ON "m_users" USING gin ("email" gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "ix_users_phone_trgm" ON "m_users" USING gin ("phone" gin_trgm_ops);
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION "fn_set_updated_at"()
 RETURNS trigger AS $$

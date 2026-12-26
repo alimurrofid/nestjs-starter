@@ -51,6 +51,22 @@ export const products = pgTable(
     index('ix_products_category').on(table.category),
     index('ix_products_created_by').on(table.createdBy),
     index('ix_products_updated_by').on(table.updatedBy),
+    index('ix_products_code_trgm').using(
+      'gin',
+      sql`${table.code} gin_trgm_ops`,
+    ),
+    index('ix_products_name_trgm').using(
+      'gin',
+      sql`${table.name} gin_trgm_ops`,
+    ),
+    index('ix_products_brand_trgm').using(
+      'gin',
+      sql`${table.brand} gin_trgm_ops`,
+    ),
+    index('ix_products_category_trgm').using(
+      'gin',
+      sql`${table.category} gin_trgm_ops`,
+    ),
     check('ck_products_price', sql`${table.price} >= 0`),
     check('ck_products_stock', sql`${table.stock} >= 0`),
   ],
