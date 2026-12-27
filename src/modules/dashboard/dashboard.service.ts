@@ -10,19 +10,13 @@ export const CountActiveSchema = z
   })
   .meta({ id: 'CountActive' });
 
-export const CountOnlySchema = z
-  .object({
-    total: z.number().int().meta({ example: 3 }),
-  })
-  .meta({ id: 'CountOnly' });
-
 export const DashboardSummarySchema = z
   .object({
     products: CountActiveSchema,
     users: CountActiveSchema,
-    roles: CountOnlySchema,
-    permissions: CountOnlySchema,
-    menus: CountOnlySchema,
+    roles: CountActiveSchema,
+    permissions: CountActiveSchema,
+    menus: CountActiveSchema,
   })
   .meta({ id: 'DashboardSummary' });
 
@@ -40,8 +34,11 @@ export class DashboardService {
         (select count(*)::int from m_users) as users_total,
         (select count(*)::int from m_users where is_active) as users_active,
         (select count(*)::int from m_roles) as roles_total,
+        (select count(*)::int from m_roles where is_active) as roles_active,
         (select count(*)::int from m_permissions) as permissions_total,
-        (select count(*)::int from m_menus) as menus_total
+        (select count(*)::int from m_permissions where is_active) as permissions_active,
+        (select count(*)::int from m_menus) as menus_total,
+        (select count(*)::int from m_menus where is_active) as menus_active
     `);
     const row = result.rows[0] ?? {};
     const value = (key: string) => Number(row[key] ?? 0);
@@ -51,9 +48,12 @@ export class DashboardService {
         active: value('products_active'),
       },
       users: { total: value('users_total'), active: value('users_active') },
-      roles: { total: value('roles_total') },
-      permissions: { total: value('permissions_total') },
-      menus: { total: value('menus_total') },
+      roles: { total: value('roles_total'), active: value('roles_active') },
+      permissions: {
+        total: value('permissions_total'),
+        active: value('permissions_active'),
+      },
+      menus: { total: value('menus_total'), active: value('menus_active') },
     };
   }
 }

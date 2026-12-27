@@ -887,9 +887,12 @@ describe('API CRUD (e2e)', () => {
       const res = await agent.get('/api/dashboard/summary').expect(200);
       expect(res.body.data.products.total).toBeGreaterThanOrEqual(0);
       expect(res.body.data.users.total).toBeGreaterThanOrEqual(3);
+      expect(res.body.data.roles.active).toBeGreaterThanOrEqual(0);
+      expect(res.body.data.permissions.active).toBeGreaterThanOrEqual(0);
+      expect(res.body.data.menus.active).toBeGreaterThanOrEqual(0);
     });
 
-    it('counts inactive roles in dashboard totals', async () => {
+    it('tracks inactive roles in dashboard totals and active counts', async () => {
       const before = await agent.get('/api/dashboard/summary').expect(200);
       const created = await agent
         .post('/api/roles')
@@ -901,6 +904,9 @@ describe('API CRUD (e2e)', () => {
       const afterCreate = await agent.get('/api/dashboard/summary').expect(200);
       expect(afterCreate.body.data.roles.total).toBe(
         before.body.data.roles.total + 1,
+      );
+      expect(afterCreate.body.data.roles.active).toBe(
+        before.body.data.roles.active + 1,
       );
 
       await agent
@@ -914,6 +920,9 @@ describe('API CRUD (e2e)', () => {
         .expect(200);
       expect(afterDeactivate.body.data.roles.total).toBe(
         before.body.data.roles.total + 1,
+      );
+      expect(afterDeactivate.body.data.roles.active).toBe(
+        before.body.data.roles.active,
       );
 
       await agent
