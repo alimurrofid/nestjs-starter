@@ -8798,13 +8798,16 @@
                       "active": 90
                     },
                     "roles": {
-                      "total": 3
+                      "total": 100,
+                      "active": 90
                     },
                     "permissions": {
-                      "total": 3
+                      "total": 100,
+                      "active": 90
                     },
                     "menus": {
-                      "total": 3
+                      "total": 100,
+                      "active": 90
                     }
                   }
                 }
@@ -11245,13 +11248,13 @@
             "$ref": "#/components/schemas/CountActive"
           },
           "roles": {
-            "$ref": "#/components/schemas/CountOnly"
+            "$ref": "#/components/schemas/CountActive"
           },
           "permissions": {
-            "$ref": "#/components/schemas/CountOnly"
+            "$ref": "#/components/schemas/CountActive"
           },
           "menus": {
-            "$ref": "#/components/schemas/CountOnly"
+            "$ref": "#/components/schemas/CountActive"
           }
         },
         "required": [
@@ -11281,20 +11284,6 @@
         "required": [
           "total",
           "active"
-        ]
-      },
-      "CountOnly": {
-        "type": "object",
-        "properties": {
-          "total": {
-            "type": "integer",
-            "minimum": -9007199254740991,
-            "maximum": 9007199254740991,
-            "example": 3
-          }
-        },
-        "required": [
-          "total"
         ]
       },
       "DashboardSummaryEnvelope": {
